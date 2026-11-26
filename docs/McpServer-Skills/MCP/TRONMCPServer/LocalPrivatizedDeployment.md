@@ -217,13 +217,23 @@ The Docker and source-checkout start scripts also read `MCP_LOG_DIR` (default `/
 
 ##### HTTP write mode in the unreleased source {#unreleased-http-write}
 
-The reviewed development branch starts Streamable HTTP in read-only mode by default. To enable writes from that checkout, supply a high-entropy `MCP_HTTP_WRITE_TOKEN` through the process environment and start the service with:
+The reviewed development commit starts Streamable HTTP in read-only mode by default and supports Bearer authentication for writes. The v1.1.11 checkout from Option B ignores `--allow-write` and `MCP_HTTP_WRITE_TOKEN`. Running the write command there would enable write tools without checking a token. Use a separate checkout for this example.
 
 ```bash
-npm run start:http -- --allow-write
+git clone https://github.com/BofAI/mcp-server-tron.git mcp-server-tron-write &&
+  cd mcp-server-tron-write &&
+  git checkout --detach 510df91abad70b3ab7b68e265fcb66f00ffd1908 &&
+  npm ci
 ```
 
-The application listens over HTTP. Put an HTTPS reverse proxy in front of the write endpoint and forward the `Authorization: Bearer <token>` header to every `POST /mcp`. With a missing or incorrect token, a valid MCP POST receives HTTP `401`. The service refuses to start write mode without a valid token. `--readonly` or `-r` takes precedence over `--allow-write`.
+Provide a high-entropy `MCP_HTTP_WRITE_TOKEN` through the service environment. Run both lines together from the new checkout. The revision check stops startup if the checkout is at a different commit.
+
+```bash
+test "$(git rev-parse --verify HEAD)" = 510df91abad70b3ab7b68e265fcb66f00ffd1908 &&
+  MCP_HOST=127.0.0.1 npm run start:http -- --allow-write
+```
+
+This example binds the service to loopback. For remote clients, run an HTTPS reverse proxy on the same host and forward the client's `Authorization: Bearer <token>` header to the service on each `POST /mcp`. With a missing or incorrect token, a valid MCP POST receives HTTP `401`. The service refuses to start write mode without a valid token. `--readonly` or `-r` takes precedence over `--allow-write`.
 
 The development branch's Debian 13 Distroless image also starts HTTP read-only. It runs as UID/GID `1000:1000`, omits npm from the runtime, and keeps `/app/logs` writable for the service. [Reviewed MCP source](https://github.com/BofAI/mcp-server-tron/tree/510df91abad70b3ab7b68e265fcb66f00ffd1908).
 

@@ -6,8 +6,8 @@ You don't need to write code or understand the technical details. Just copy the 
 BANK OF AI SKILLS can operate on **real on-chain assets**. Blockchain transactions are **irreversible** — there's no undo button, no customer service rollback.
 
 1. **Never paste your private key into a chat window.** Use [wallet-cli](/wallet-cli/quickstart/) instead (think of it as opening a dedicated "payment account" for your AI — you don't hand over your bank password directly).
-2. **Practice with play money first.** Every new operation should be tested on the Nile testnet — it uses free test tokens, so there's nothing to lose.
-3. **Read the confirmation prompt carefully.** Before any on-chain transaction, the AI will show you the full bill and wait for your explicit "yes."
+2. **Check which network the command supports.** With the `wallet-cli` Skill you can practice transfers and SunSwap V2/V3/V4 liquidity operations on Nile. Its SunSwap swaps and SunPump buys, sells, and launches run only on TRON Mainnet.
+3. **Check when confirmation is required.** The `wallet-cli` Skill previews mainnet transfers and DeFi writes and asks you to confirm before executing. On Nile or Shasta, your explicit request can authorize an ordinary transfer in one step. High-risk operations such as account permission changes require confirmation on every network.
 :::
 
 ---

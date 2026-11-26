@@ -17,7 +17,7 @@ wallet-cli bai recharge --json-schema -o json
 ## TRON 交易执行 {#tron-transaction-execution}
 
 - 广播 TRON 交易的命令默认等待确认。使用 `--no-wait` 时，主交易提交后即返回。`--wait` 和 `--no-wait` 最多传一个，且不带值。传值或同时传入会返回 `invalid_option`。
-- `--timeout <ms>` 是整个命令的时限，涵盖授权交易和确认等待。默认 90,000 毫秒，可通过 `timeoutMs` 配置，设为 `0` 则取消时限。此前使用 `--wait-timeout` 的集成请改用 `--timeout`。
+- `--timeout <ms>` 为命令设置统一时限。授权交易、等待链上确认，以及通过 `--password-stdin` 等 `*-stdin` 参数读取输入，都计入时限。CLI 在交互终端显示提示并等待用户回答时，计时会暂停。默认 90,000 毫秒，可通过 `timeoutMs` 配置，设为 `0` 则取消时限。此前使用 `--wait-timeout` 的集成请改用 `--timeout`。
 - 即使退出码为 `0`，也应检查 `data.stage`。对链上交易，`confirmed` 表示交易成功，`failed` 表示链上执行失败，`submitted` 表示结果仍待确认。用原交易 ID 在同一网络执行 `tx status` 查询。对于 `gasfree transfer`，用 `gasfree trace` 查询原 `traceId`。若返回 `error.details.outcome: "unknown"`，先核对已发起的操作再考虑重试。
 - 部分命令会先发送授权交易。即使设置 `--no-wait`，也会等授权确认后再提交主交易。成功时查 `data.approvalTxIds`，失败时查 `error.details.approvalTxIds`，可以找到已提交的授权交易。
 - `sunswap swap` 的 `--min-out` 以输出代币的最小单位指定最低到账量，不能与 `--slippage` 或 `--quote` 同时使用。主网换币前，可用 `--dry-run` 查看最低到账量和所需授权。

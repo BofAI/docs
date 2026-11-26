@@ -347,7 +347,9 @@ If `signAndBroadcast()` from `@bankofai/agent-wallet/integrations/wallet-cli` ti
 
 `broadcast()` and `signAndBroadcast()` use the optional TRON integration. With wallet-cli 4.16.0, `tx broadcast` waits for confirmation by default. Agent Wallet 3.0.0, 3.1.0-beta.1, and the reviewed 3.1.0 source expect a string `blockNumber` in that helper’s broadcast response. A numeric `blockNumber` from the CLI can therefore raise `contract_mismatch` after the transaction was already submitted.
 
-In `signAndBroadcast()`, `wait` and `waitTimeoutMs` control the SDK’s subsequent status polling. The CLI’s own confirmation wait happens during the broadcast call. If the helper returns an error after that call starts, check the original transaction by ID or in the sending account’s history before retrying. [Wallet CLI transaction results](/wallet-cli/command-reference/#tron-transaction-execution).
+When `signAndBroadcast()` successfully parses the broadcast response and `wait` is omitted or `false`, it returns `{ txId, stage: 'submitted' }` even if the CLI already observed an on-chain success or failure. Call `getTxStatus(client, txId, network)` on the same network to check the outcome.
+
+With `wait: true`, the SDK polls for status after the broadcast call returns. `waitTimeoutMs` sets the deadline for that polling. The CLI’s own confirmation wait takes place during the broadcast call. If the helper reports an error after broadcasting starts, check the original transaction by ID or in the sending account’s history before retrying. [Wallet CLI transaction results](/wallet-cli/command-reference/#tron-transaction-execution).
 
 ### Advanced Entry Points
 

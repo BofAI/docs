@@ -347,7 +347,9 @@ WalletError
 
 `broadcast()` 和 `signAndBroadcast()` 属于可选的 TRON 集成。wallet-cli 4.16.0 的 `tx broadcast` 默认等待确认。Agent Wallet 3.0.0、3.1.0-beta.1 和本次核对的 3.1.0 源码都要求该辅助函数收到字符串形式的 `blockNumber`。CLI 返回数字区块高度时，SDK 可能在交易已经提交后抛出 `contract_mismatch`。
 
-`signAndBroadcast()` 的 `wait` 和 `waitTimeoutMs` 控制 SDK 后续的状态轮询。CLI 在广播调用期间会自行等待确认。如果辅助函数在开始广播后报错，重试前请按原交易 ID 或从发送账户的历史记录核实交易状态。参见 [Wallet CLI 交易结果](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)。
+如果 `signAndBroadcast()` 成功解析了广播响应，且省略了 `wait` 或将其设为 `false`，它会返回 `{ txId, stage: 'submitted' }`，即使 CLI 已经查到链上交易成功或失败。在同一网络调用 `getTxStatus(client, txId, network)` 可核实交易结果。
+
+设置 `wait: true` 时，SDK 在广播调用返回后开始轮询交易状态，`waitTimeoutMs` 控制这段轮询的时限。CLI 自己的确认等待发生在广播调用期间。如果辅助函数在开始广播后报错，重试前请按原交易 ID 或从发送账户的历史记录核实交易状态。参见 [Wallet CLI 交易结果](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)。
 
 ### 进阶入口
 

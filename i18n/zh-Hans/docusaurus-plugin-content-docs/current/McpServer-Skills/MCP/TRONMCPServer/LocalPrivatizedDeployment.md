@@ -216,13 +216,23 @@ Docker 与源码检出的启动脚本还会读取 `MCP_LOG_DIR`（容器内默�
 
 ##### 未发布源码的 HTTP 写入模式 {#unreleased-http-write}
 
-本次核对的开发分支默认以只读模式启动 Streamable HTTP。使用该源码开启写入时，通过服务进程环境注入高熵 `MCP_HTTP_WRITE_TOKEN`，再执行：
+本次核对的开发版默认以只读模式启动 Streamable HTTP，并支持对写入模式启用 Bearer 令牌认证。方式 B 检出的 v1.1.11 会忽略 `--allow-write` 和 `MCP_HTTP_WRITE_TOKEN`。在该版本执行写入命令会启用写工具，服务端也不会校验令牌。请单独检出以下版本。
 
 ```bash
-npm run start:http -- --allow-write
+git clone https://github.com/BofAI/mcp-server-tron.git mcp-server-tron-write &&
+  cd mcp-server-tron-write &&
+  git checkout --detach 510df91abad70b3ab7b68e265fcb66f00ffd1908 &&
+  npm ci
 ```
 
-应用本身监听 HTTP。请通过 HTTPS 反向代理提供写入端点，并将 `Authorization: Bearer <token>` 请求头转发到每个 `POST /mcp`。有效的 MCP POST 在令牌缺失或错误时返回 HTTP `401`。服务只有在令牌有效时才会启动写入模式。`--readonly` 或 `-r` 优先于 `--allow-write`。
+通过服务进程的环境变量提供高熵随机令牌 `MCP_HTTP_WRITE_TOKEN`。在新检出的目录中一起运行下面两行。只有当前提交与核对过的版本一致时，服务才会启动。
+
+```bash
+test "$(git rev-parse --verify HEAD)" = 510df91abad70b3ab7b68e265fcb66f00ffd1908 &&
+  MCP_HOST=127.0.0.1 npm run start:http -- --allow-write
+```
+
+示例中的服务只监听本机回环地址。需要远程访问时，在同一台主机上配置 HTTPS 反向代理，并在每次转发 `POST /mcp` 时保留客户端的 `Authorization: Bearer <token>` 请求头。有效的 MCP POST 在令牌缺失或错误时返回 HTTP `401`。服务只有在令牌有效时才会启动写入模式。`--readonly` 或 `-r` 优先于 `--allow-write`。
 
 开发分支的 Debian 13 Distroless 镜像也以只读 HTTP 模式启动，运行身份为 UID/GID `1000:1000`，运行镜像省去 npm，服务仍可写入 `/app/logs`。[已核对的 MCP 源码](https://github.com/BofAI/mcp-server-tron/tree/510df91abad70b3ab7b68e265fcb66f00ffd1908)。
 
