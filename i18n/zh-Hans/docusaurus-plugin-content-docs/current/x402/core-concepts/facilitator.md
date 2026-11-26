@@ -165,6 +165,20 @@ Facilitator v2.3.3 使用 SDK 2.1.4 校验 TRON `exact` 付款。下表中的 SD
 | `invalid_exact_tron_payload_authorization` | 载荷缺少完整的授权，或同时包含两种授权格式。 |
 | `chain_read_failed` | 必需的余额或 Permit2 额度读取失败。SDK 会在广播新的结算交易前拒绝该笔付款。 |
 
+例如，TRON 主网付款金额为零时，可能收到以下 HTTP 200 响应。
+
+`POST /verify`
+
+```json
+{"isValid":false,"invalidReason":"invalid_exact_tron_amount"}
+```
+
+`POST /settle`
+
+```json
+{"success":false,"errorReason":"invalid_exact_tron_amount","network":"tron:728126428","transaction":""}
+```
+
 这些错误码由支付方案返回。服务层的请求校验和 Permit2 防重放检查也可能先返回各自的错误。参见 [TRON 转账方式](/zh-Hans/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method)。
 
 ---

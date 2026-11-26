@@ -16,7 +16,7 @@ BANK OF AI SKILLS can operate on **real on-chain assets**. Blockchain transactio
 
 | Skill | What It Does | What Key/Credential Do I Need? |
 | :--- | :--- | :--- |
-| **wallet-cli** | Standalone TRON wallet operations via the pinned `@tron-walletcli/wallet-cli@4.14.0` — transfers, staking, voting, contracts, signing, chain queries (machine-readable JSON) | A local wallet managed by wallet-cli; agent runs pass passwords via stdin only |
+| **wallet-cli** | TRON wallet operations, SunSwap swaps and liquidity, and SunPump trading and launches via `@tron-walletcli/wallet-cli@4.16.0` | A local wallet managed by wallet-cli; agent runs pass passwords via stdin only |
 | **sunswap**<br/>installs as `sunswap-dex-trading` | Check prices, get quotes, swap tokens, manage V2/V3/V4 liquidity pools | Read-only: none. Trading: `TRON_PRIVATE_KEY` (or `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`); optional `TRON_NETWORK`, `TRONGRID_API_KEY` |
 | **sunpump-agent-skill**<br/>installs as `sunpump-meme-token-toolkit` | SunPump meme coins: create tokens with one command (server-side, no wallet), market data/rankings/holders/portfolios, plus buy/sell meme coins (automatically picks the swap route based on whether the token has launched, TRON mainnet only) | Read-only & token creation: none. On-chain buy/sell: `TRON_PRIVATE_KEY` (or `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`); optional `TRONGRID_API_KEY`, `SUNPUMP_API_BASE_URL`, and `TRON_NETWORK`, which must be `mainnet` if set |
 | **sunperp-skill**<br/>installs as `sunperp-perpetual-futures-trading` | Market data, open/close positions, withdrawals | Market data: none. Trading: `SUNPERP_ACCESS_KEY` and `SUNPERP_SECRET_KEY`. Withdrawals additionally need `TRON_PRIVATE_KEY` to sign the confirmation (`TRONGRID_API_KEY`, if set, only switches the RPC host) |
@@ -39,7 +39,7 @@ Head over to **[Quick Start](./QuickStart.md)** — it takes about 1 minute. Com
 
 ## wallet-cli {#wallet-cli}
 
-A standalone TRON wallet toolbox. It teaches your AI to run TRON wallet operations through the pinned `@tron-walletcli/wallet-cli@4.14.0` npm package: account, staking, and delegation queries, TRX/token transfers, staking and resource delegation, SR voting and governance, contract calls, message signing, and transaction-status tracking. Every command runs through the CLI's machine-readable interface (`-o json`) — the AI branches on exit codes and structured fields, never on guessed text.
+The `wallet-cli` Skill uses `@tron-walletcli/wallet-cli@4.16.0` for TRON transfers, staking, resource delegation, SR voting, permissions, contract calls, signing, and chain queries. The agent runs commands with `-o json` and uses the exit code and structured result fields to determine the outcome.
 
 **Completely safe — looking only, no spending:**
 
@@ -63,9 +63,9 @@ wallet-cli is the official wallet and CLI entry point. Other Skills and server i
 In agent-driven runs, wallet passwords are only accepted via `--password-stdin` from an approved source — the AI never puts a password in command arguments, environment variables, or the chat, and never asks you to paste a password, mnemonic, or private key into the conversation. The root wallet-administration commands `import` / `backup` / `delete` / `change-password` are **human-only by skill policy**: the AI will not run them even if you confirm. This is the skill refusing, not a lock in the CLI — the CLI itself only forces a TTY for `import mnemonic` / `import private-key` / `import keystore` (not `import watch` or `import ledger`), `change-password`, and `delete` without `--yes`, and `backup` even documents a `--password-stdin` form. Any funds-moving operation on mainnet is previewed first and waits for your explicit confirmation.
 :::
 
-Note: wallet-cli canonically uses decimal CAIP-2 network ids — `tron:728126428` (Mainnet), `tron:3448148188` (Nile), `tron:2494104990` (Shasta); `tron:mainnet` / `tron:nile` / `tron:shasta` are accepted as input aliases only. This is distinct from the hex identifiers (`tron:0x…`) used in x402 protocol metadata; `wallet-cli x402` still uses wallet-cli network identifiers.
+Use decimal CAIP-2 network IDs in commands and configuration: `tron:728126428` (Mainnet), `tron:3448148188` (Nile), and `tron:2494104990` (Shasta). The CLI accepts `tron:mainnet`, `tron:nile`, and `tron:shasta` as network-selection aliases. Current x402 routes use the same decimal identifiers. [x402 network and token support](/x402/core-concepts/network-and-token-support/).
 
-This skill also covers TRC20/TRC10 transfers and token queries, staking and SR voting, and account-permission management (`permission show|update`).
+For DeFi operations, `sunswap swap` and `sunpump buy`, `sell`, and `launch` use TRON Mainnet. SunSwap V2/V3/V4 liquidity can also be tested on Nile. Before a mainnet write, the Skill runs `--dry-run` and asks you to confirm the preview in plain language, including any approvals and the minimum output for a swap. SunPump creates launched tokens through its service and chooses the token owner. [Wallet CLI command reference](/wallet-cli/command-reference/#tron-transaction-execution).
 
 ---
 

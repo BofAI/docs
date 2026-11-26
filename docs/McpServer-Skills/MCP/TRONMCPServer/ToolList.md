@@ -106,6 +106,8 @@ During testing, it is recommended to explicitly set `nile` each time to avoid un
 | `transfer_trx` | Transfer TRX to an address. | `to`, `amount`, `network` | Write |
 | `transfer_trc20` | Transfer TRC20 tokens to an address. | `tokenAddress`, `to`, `amount`, `network` | Write |
 
+**Unreleased source behavior:** After a successful broadcast, `transfer_trc20` allows up to two seconds to fetch token display metadata. If that read fails or times out, the result still includes `txHash`, with `amount: null`, `rawAmount` in the token's smallest units, and a `warning`. Check the original `txHash` before considering another transfer. TRC20 metadata reads also validate `decimals` as an integer from 0 to 255. [Source deployment notes](./LocalPrivatizedDeployment.md#unreleased-http-write).
+
 **Example prompts:**
 - "Transfer 50 TRX to address TXyz..."
 - "Send 100 USDT to TXyz... on Nile testnet"

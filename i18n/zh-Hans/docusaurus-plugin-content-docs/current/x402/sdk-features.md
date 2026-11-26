@@ -13,19 +13,21 @@ description: 'x402 TypeScript SDK 的功能支持矩阵：基于官方 @x402/* C
 
 > **2.1.1 Schema 迁移**：官方 Core 现使用原生 **Zod 4.6.6+**。应用若组合 `@x402/core/schemas` 中的 Schema，须使用 Zod 4，并通过 `error.issues` 读取校验详情；Zod 3 的 `error.errors` 别名已移除。付款选项数组（`accepts`）最多 **1,024 项**，超长集合会在逐项校验前被拒绝。升级两个 TRON 包时，同时升级精确版本的 Core peer 及对应传输包。
 
+## TRON SDK 未发布变更 {#unreleased-tron-sdk}
+
+本次核对的开发分支将 TRON 机制、资源扩展和接入示例同步到官方 x402 **2.32.0**。测试这套组合时，从同一源码检出构建两个 TRON 包。已发布的 **2.1.4** 包要求官方 Core **2.29.0**。
+
+- TRON 的 `exact`、`upto`、`exact_gasfree` 和 `batch-settlement` 对缺失或格式无效的支付字段返回结构化验证或结算错误。GasFree 返回 `missing_gasfree_payload`，并在 `invalidMessage` 或 `errorMessage` 中指明无效字段。Exact 的支付要求中收款地址无效时，返回 `invalid_exact_tron_pay_to`。
+- 批量结算按合约的 ECDSA 规则校验凭证签名。资源服务端因结算预检失败而取消已验证的付款时，会清除该请求的通道预留。
+- 开发工作区提高了旧版 HTTP 适配器的依赖最低版本。其中旧版 Next.js 适配器要求 Next.js **16.4.1+**。从源码测试时使用该工作区的锁文件。
+
+[已核对的 SDK 源码](https://github.com/BofAI/x402/tree/a6186ee90cae3bbd98fe6e2776e1567a6f560943)。
+
 ## 依赖安全 {#dependency-security}
 
 SDK **2.1.4** 仓库的锁文件将两个 TRON 包及 TypeScript 示例解析到 **TronWeb 6.5.2**。该版本加强了对节点交易响应和广播确认的校验。机制包声明 `tronweb: ^6.5.2`，资源扩展固定使用 `6.5.2`。实际安装版本以应用的锁文件为准。参见 [2.1.4 发布说明](https://github.com/BofAI/x402/blob/v2.1.4/RELEASE_NOTES.md)。
 
-SDK 工作区将 TronWeb 使用的 Axios 固定为 **1.21.0**，follow-redirects 固定为 **1.16.2**。请在应用根目录配置覆盖，刷新锁文件并检查实际依赖树。下面的 pnpm 配置也涵盖仍使用 TronWeb 6.5.1 的依赖，可将其合并到项目根目录的 `pnpm-workspace.yaml`。
-
-```yaml
-overrides:
-  "tronweb@^6.5.1>axios": "1.21.0"
-  "axios@1.21.0>follow-redirects": "1.16.2"
-```
-
-其他包管理器请使用项目根目录的依赖覆盖机制。
+2.1.4 源码工作区将 TronWeb 的 Axios 锁定为 **1.21.0**，将 follow-redirects 锁定为 **1.16.2**。这些版本对应发布源码的检出。通过 npm 包接入时，请检查应用自己的锁文件，并在应用根目录按需配置依赖覆盖。参见 [2.1.4 工作区锁文件与依赖覆盖](https://github.com/BofAI/x402/tree/v2.1.4/typescript)。
 
 ---
 

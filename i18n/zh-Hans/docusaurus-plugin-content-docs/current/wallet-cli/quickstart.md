@@ -16,7 +16,7 @@ wallet-cli --version
 wallet-cli x402 pay --json-schema -o json
 ```
 
-如果要配合 wallet-cli Skill 使用，请改装该 Skill 锁定的版本（目前是 4.14.0），见 [Skills 快速入门](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/)。
+Skills 3.1.0 的 `wallet-cli` Skill 使用同一 CLI 版本。参见 [Skill 安装步骤](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/)。
 
 :::tip 安装时报权限错误？
 在 macOS 或 Linux 上，如果 `npm install -g` 报权限错误（如 `EACCES`），请参考 npm 官方文档：[Resolving EACCES permissions errors when installing packages globally](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally)。

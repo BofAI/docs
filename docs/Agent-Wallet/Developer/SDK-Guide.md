@@ -16,9 +16,19 @@ Agent-wallet 3.x is TypeScript only. The Python package `bankofai-agent-wallet` 
 
 ## Step 1: Install
 
-**Check Your Node.js Version**
+### SDK version requirements {#sdk-version-requirements}
 
-Use Node.js `^22.23.4 || ^24.22.1 || >=26.12.1` — the October 2026 security releases. This is the `engines` range on the source `main` branch; the published npm `3.0.0` still declares `>=18.0.0`, but wallet-cli `4.16.0` itself declares the same range. On `main`, when the `wallet_cli` wallet type launches wallet-cli through a JavaScript entrypoint with the current Node (a locally installed package, or an `AGENT_WALLET_WALLET_CLI_PATH` pointing at a `.js` file), it checks the same range first; a `wallet-cli` executable found on `PATH` is not checked. (In the published `3.0.0`, that entrypoint check only requires Node.js 20+.) Check your current version:
+As of November 26, 2026, npm has published versions **3.0.0** and **3.1.0-beta.1**. [npm release tags](https://registry.npmjs.org/@bankofai%2fagent-wallet).
+
+| Version | Availability | Node.js declared by the SDK | Zod used by the SDK |
+| :--- | :--- | :--- | :--- |
+| `3.0.0` | npm `latest` | `>=18.0.0` | `^3.22.0` |
+| `3.1.0-beta.1` | npm `beta` | `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1` | `^4.6.6` |
+| `3.1.0` | Merged into `main`, npm publication pending | `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1` | `^4.6.6` |
+
+When using wallet-cli 4.16.0, use one of the patched Node.js versions in the 3.1 rows. Agent Wallet 3.1 also checks the full version and rejects prereleases with `unsupported_runtime` when it launches the wallet-cli JavaScript entrypoint with the current Node.js executable. When it runs an executable from `PATH`, that executable uses its own runtime. Agent Wallet 3.0.0 checks Node.js 20+ for the JavaScript entrypoint.
+
+Check the active runtime before installing.
 
 ```bash
 node -v
@@ -55,6 +65,20 @@ The package ships both ESM and CommonJS builds. Only if you use `wallet_cli` wal
 ```bash
 npm install '@tron-walletcli/wallet-cli@^4.13.0'
 ```
+
+### Upgrading an SDK integration to 3.1 {#upgrade-sdk-to-31}
+
+To test the published prerelease, install Agent Wallet and a matching Zod version for your own schemas.
+
+```bash
+npm install @bankofai/agent-wallet@3.1.0-beta.1 'zod@^4.6.6'
+```
+
+If your app supplies `WalletCliClient.run(..., { dataSchema, ... })`, construct `dataSchema` with Zod 4. For a string-keyed record, use `z.record(z.string(), z.unknown())`. `run()` returns the schema’s parsed output in `result.data`. A successful CLI envelope whose data fails validation raises `WalletCliExecutionError` with `code: "contract_mismatch"`. The core wallet methods `signTransaction()` and `signTypedData()` and the `wallets_config.json` format keep their 3.0 contracts.
+
+The 3.1 packages provide matching TypeScript declarations for ESM and CommonJS at the root, `/advanced`, and `/integrations/wallet-cli` entry points. The dependency update uses viem `^2.54.2`. The reviewed source lockfile resolves `ws` to **8.21.0**.
+
+To try the merged 3.1.0 source, go to `packages/typescript` in a checkout of the reviewed commit and run `pnpm install --frozen-lockfile` followed by `pnpm build`. That checkout also updates the Vitest toolchain to **4.1.12** and applies pnpm dependency overrides. [Reviewed source](https://github.com/BofAI/agent-wallet/tree/902293d3ccd06a82789150f252fee6314dfe81a8/packages/typescript)
 
 ---
 
@@ -318,6 +342,12 @@ WalletError
 :::tip Don't auto-retry wallet-cli timeouts
 If `signAndBroadcast()` from `@bankofai/agent-wallet/integrations/wallet-cli` times out, don't resend automatically — check the result first. Two timeouts are not exceptions: when the broadcast times out with a known `txId`, or when the `wait: true` polling deadline passes, the call returns `{ txId, stage: 'timeout' }`. A timeout while building or signing, or a broadcast timeout before any `txId` is known, throws `WalletCliExecutionError` with code `timeout`. `WalletCliSubmittedTransactionError` is thrown only when, with `wait: true`, a status query fails after the transaction was broadcast (including a status query that itself times out, in which case its `code` is `timeout`); it carries that `txId`. Plain `signTransaction()` never broadcasts, so it never throws this error.
 :::
+
+### TRON broadcast compatibility with wallet-cli 4.16.0 {#tron-broadcast-compatibility}
+
+`broadcast()` and `signAndBroadcast()` use the optional TRON integration. With wallet-cli 4.16.0, `tx broadcast` waits for confirmation by default. Agent Wallet 3.0.0, 3.1.0-beta.1, and the reviewed 3.1.0 source expect a string `blockNumber` in that helper’s broadcast response. A numeric `blockNumber` from the CLI can therefore raise `contract_mismatch` after the transaction was already submitted.
+
+In `signAndBroadcast()`, `wait` and `waitTimeoutMs` control the SDK’s subsequent status polling. The CLI’s own confirmation wait happens during the broadcast call. If the helper returns an error after that call starts, check the original transaction by ID or in the sending account’s history before retrying. [Wallet CLI transaction results](/wallet-cli/command-reference/#tron-transaction-execution).
 
 ### Advanced Entry Points
 

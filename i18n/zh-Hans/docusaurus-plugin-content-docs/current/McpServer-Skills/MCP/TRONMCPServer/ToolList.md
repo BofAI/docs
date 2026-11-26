@@ -105,6 +105,8 @@ TRON MCP Server 提供 **97 个工具**、**6 个提示词模板**和 **1 个资
 | `transfer_trx` | 向地址转账 TRX | `to`, `amount`, `network` | 写入 |
 | `transfer_trc20` | 向地址转账 TRC20 代币 | `tokenAddress`, `to`, `amount`, `network` | 写入 |
 
+**未发布源码的行为：** 广播成功后，`transfer_trc20` 最多等待两秒读取用于展示的代币元数据。读取失败或超时时，结果仍会返回 `txHash`，并包含 `amount: null`、按最小单位表示的 `rawAmount` 和 `warning`。考虑再次转账前，先查询原 `txHash`。读取 TRC20 元数据时也会校验 `decimals` 是否为 0 到 255 的整数。参见 [源码部署说明](./LocalPrivatizedDeployment.md#unreleased-http-write)。
+
 **试试这样说：** "向地址 TXyz... 转账 50 TRX" · "在 Nile 测试网上向 TXyz... 发送 100 USDT"
 
 :::warning

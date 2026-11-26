@@ -151,9 +151,9 @@ In SDK 2.1.4, the resource server resolves `extra.assetTransferMethod` in this o
 
 1. Use the explicit method in `accepts[].price.extra.assetTransferMethod` if it is valid for the token. For `eip3009`, the token must implement `transferWithAuthorization`. Supply the token's TIP-712 domain `name` and `version`.
 2. If the method is omitted, use the registered token's method when one is set. The USDT and USDD contracts listed above resolve to `permit2`. Setting `eip3009` for those contracts fails validation.
-3. If neither specifies a method, use `permit2` when it is the only method advertised in the facilitator's `/supported` entry at `extra.supportedAssetTransferMethods`. When both are advertised or the list is absent, use `eip3009`. The server rejects any resolved method excluded by the advertised list.
+3. If neither specifies a method, use `permit2` when it is the only method advertised in the facilitator's `/supported` entry at `extra.supportedAssetTransferMethods`. When `eip3009` is advertised or the list is absent, use `eip3009`. The server rejects any resolved method excluded by the advertised list.
 
-The resource server writes the resolved method into the quote's `extra.assetTransferMethod`. A client or facilitator receiving a quote that still omits it uses the registered method, with `eip3009` as the fallback.
+The resource server writes the resolved method into the quote's `extra.assetTransferMethod`. A client or facilitator receiving a quote that still omits it uses the registered method, with `eip3009` as the fallback. For an unregistered Permit2 token, ensure the requirements sent to the client and facilitator both specify `assetTransferMethod: "permit2"`.
 
 Use a TRC-20 token contract address and a positive decimal integer string in atomic units for `amount`. The SDK rejects malformed addresses and infrastructure contracts such as Permit2, the settlement proxies, and batch contracts and collectors. Use Base58 addresses in route configuration. The wallet-backed facilitator also normalizes 20-byte `0x` asset addresses before its contract reads. [TRON Exact specification](https://github.com/BofAI/x402/blob/v2.1.4/specs/schemes/exact/scheme_exact_tron.md).
 

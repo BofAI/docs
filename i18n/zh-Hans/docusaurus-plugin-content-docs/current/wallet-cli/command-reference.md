@@ -14,6 +14,17 @@ wallet-cli x402 pay --json-schema -o json
 wallet-cli bai recharge --json-schema -o json
 ```
 
+## TRON 交易执行 {#tron-transaction-execution}
+
+- 广播 TRON 交易的命令默认等待确认。使用 `--no-wait` 时，主交易提交后即返回。`--wait` 和 `--no-wait` 最多传一个，且不带值。传值或同时传入会返回 `invalid_option`。
+- `--timeout <ms>` 是整个命令的时限，涵盖授权交易和确认等待。默认 90,000 毫秒，可通过 `timeoutMs` 配置，设为 `0` 则取消时限。此前使用 `--wait-timeout` 的集成请改用 `--timeout`。
+- 即使退出码为 `0`，也应检查 `data.stage`。对链上交易，`confirmed` 表示交易成功，`failed` 表示链上执行失败，`submitted` 表示结果仍待确认。用原交易 ID 在同一网络执行 `tx status` 查询。对于 `gasfree transfer`，用 `gasfree trace` 查询原 `traceId`。若返回 `error.details.outcome: "unknown"`，先核对已发起的操作再考虑重试。
+- 部分命令会先发送授权交易。即使设置 `--no-wait`，也会等授权确认后再提交主交易。成功时查 `data.approvalTxIds`，失败时查 `error.details.approvalTxIds`，可以找到已提交的授权交易。
+- `sunswap swap` 的 `--min-out` 以输出代币的最小单位指定最低到账量，不能与 `--slippage` 或 `--quote` 同时使用。主网换币前，可用 `--dry-run` 查看最低到账量和所需授权。
+- 对于含 TRX 的 SunSwap V3 池，wallet-cli 将交易对的 TRX 一侧按 WTRX 处理。添加流动性时指定 `TRX` 会支出 WTRX。移除流动性和领取手续费时，这一侧以 WTRX 返还。路由换币需支出代币，或 V4 添加流动性需新的 Permit2 签名时，使用 `--dry-run` 预览，这些调用会拒绝 `--build-only`。
+
+使用 `config <key> --api-key-stdin` 从安全输入源写入服务凭据，例如网络的 `apiKey`。未配置 TronGrid API Key 时，请逐条执行命令。公共 TronGrid 节点限流可能表现为 `rpc_error`。参见 [wallet-cli Skill 机器接口说明](https://github.com/BofAI/skills/blob/v3.1.0/wallet-cli/references/machine-interface.md)。
+
 ## 支付参数
 
 - `--network`：指定支付网络；TRON 主网使用 `tron:728126428`。

@@ -13,19 +13,21 @@ This page tracks the feature support of the x402 SDK.
 
 > **2.1.1 schema migration:** official Core now uses native **Zod 4.6.6+**. If your application composes schemas from `@x402/core/schemas`, use Zod 4 and read validation details from `error.issues`; the Zod 3 `error.errors` alias is removed. Payment-option arrays (`accepts`) are limited to **1,024 entries**, with oversized collections rejected before element validation. Upgrade the exact Core peer and matching transports together with both TRON packages.
 
+## Unreleased TRON SDK changes {#unreleased-tron-sdk}
+
+The reviewed development branch aligns the TRON mechanism, resource extension, and example integrations with official x402 **2.32.0**. To test that combination, build both TRON packages from the same checkout. The published **2.1.4** packages require official Core **2.29.0**.
+
+- TRON `exact`, `upto`, `exact_gasfree`, and `batch-settlement` return structured verification or settlement failures for missing or malformed payment fields. GasFree uses `missing_gasfree_payload` and identifies the invalid field in `invalidMessage` or `errorMessage`. Exact uses `invalid_exact_tron_pay_to` for an invalid recipient in the payment requirements.
+- Batch settlement checks voucher signatures against the contract’s ECDSA rules. If the resource server cancels a verified payment because settlement preflight fails, it clears that request’s channel reservation.
+- The development workspace raises patched dependency minimums for the legacy HTTP adapters. Its legacy Next.js adapter requires Next.js **16.4.1+**. Follow the workspace lockfile when testing from source.
+
+[Reviewed SDK source](https://github.com/BofAI/x402/tree/a6186ee90cae3bbd98fe6e2776e1567a6f560943).
+
 ## Dependency security {#dependency-security}
 
 The SDK **2.1.4** repository lockfiles resolve both TRON packages and the TypeScript examples to **TronWeb 6.5.2**, which applies stricter validation to node transaction responses and broadcast acknowledgments. The mechanism declares `tronweb: ^6.5.2`, and the resource extension pins `6.5.2`. Check your application lockfile for the resolved versions. [2.1.4 release notes](https://github.com/BofAI/x402/blob/v2.1.4/RELEASE_NOTES.md).
 
-The SDK workspace pins TronWeb's Axios to **1.21.0** and follow-redirects to **1.16.2**. Apply the overrides in your application root, refresh its lockfile, and inspect the resolved dependency tree. The pnpm example below also covers dependencies that still resolve TronWeb 6.5.1. Merge the entries into your root `pnpm-workspace.yaml`.
-
-```yaml
-overrides:
-  "tronweb@^6.5.1>axios": "1.21.0"
-  "axios@1.21.0>follow-redirects": "1.16.2"
-```
-
-For other package managers, use their root-project override mechanism.
+The 2.1.4 source workspace pins TronWeb’s Axios to **1.21.0** and follow-redirects to **1.16.2**. These pins describe the release checkout. For an application that consumes the npm packages, inspect its own lockfile and apply any required dependency overrides at the application root. [2.1.4 workspace lockfile and overrides](https://github.com/BofAI/x402/tree/v2.1.4/typescript).
 
 ---
 

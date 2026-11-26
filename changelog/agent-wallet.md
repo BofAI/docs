@@ -8,6 +8,21 @@ description: 'Release notes for Agent Wallet.'
 Release notes for Agent Wallet.
 
 <div className="changelog-entry">
+<div className="changelog-date">Nov 26, 2026</div>
+<div className="changelog-body">
+
+### Agent Wallet 3.1.0 source and npm availability
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Agent Wallet</span></div>
+
+- The 3.1.0 source was merged into `main`. npm `latest` is 3.0.0 and `beta` is 3.1.0-beta.1.
+- Updated the SDK guide with the 3.1 Node.js requirements, native Zod 4 for custom `WalletCliClient.run` schemas, and ESM and CommonJS declarations for all public entry points.
+- The latest source also upgrades the test toolchain and applies pnpm transitive dependency overrides. See the [SDK installation and migration guide](/Agent-Wallet/Developer/SDK-Guide/#upgrade-sdk-to-31).
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">Oct 27, 2026</div>
 <div className="changelog-body">
 

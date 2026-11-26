@@ -16,9 +16,19 @@ Agent-wallet 3.x 只提供 TypeScript。PyPI 上的 Python 包 `bankofai-agent-w
 
 ## 第一步：安装
 
-**检查 Node.js 版本**
+### SDK 版本要求 {#sdk-version-requirements}
 
-请使用 Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`，即 2026 年 10 月的安全更新版本。这是源码 `main` 分支声明的 `engines` 范围；npm 上已发布的 `3.0.0` 仍声明 `>=18.0.0`，但 wallet-cli `4.16.0` 本身就声明了同一范围。在 `main` 上，当 `wallet_cli` 钱包类型用当前 Node 通过 JavaScript 入口启动 wallet-cli 时（本地安装的包，或指向 `.js` 文件的 `AGENT_WALLET_WALLET_CLI_PATH`），会先检查同一范围；从 `PATH` 找到的 `wallet-cli` 可执行文件则不做此检查。（已发布的 `3.0.0` 中，该入口检查只要求 Node.js 20+。）检查当前版本：
+截至 2026-11-26，npm 已发布 **3.0.0** 和 **3.1.0-beta.1**。参见 [npm 发布标签](https://registry.npmjs.org/@bankofai%2fagent-wallet)。
+
+| 版本 | 获取方式 | SDK 声明的 Node.js 版本 | SDK 使用的 Zod |
+| :--- | :--- | :--- | :--- |
+| `3.0.0` | npm `latest` | `>=18.0.0` | `^3.22.0` |
+| `3.1.0-beta.1` | npm `beta` | `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1` | `^4.6.6` |
+| `3.1.0` | 已合入 `main`，待发布到 npm | `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1` | `^4.6.6` |
+
+搭配 wallet-cli 4.16.0 时，请使用表中 3.1 对应的 Node.js 安全更新版本。Agent Wallet 3.1 通过当前 Node.js 运行 wallet-cli 的 JavaScript 入口时，会检查完整版本。版本不符合要求或为预发布版时返回 `unsupported_runtime`。从 `PATH` 调用可执行文件时，由该文件使用自己的运行环境。Agent Wallet 3.0.0 对 JavaScript 入口的检查要求 Node.js 20+。
+
+安装前先查看当前运行环境。
 
 ```bash
 node -v
@@ -55,6 +65,20 @@ npm install @bankofai/agent-wallet
 ```bash
 npm install '@tron-walletcli/wallet-cli@^4.13.0'
 ```
+
+### SDK 集成升级到 3.1 {#upgrade-sdk-to-31}
+
+如需测试已发布的预览版，可以安装 Agent Wallet 和用于编写自定义 Schema 的 Zod。
+
+```bash
+npm install @bankofai/agent-wallet@3.1.0-beta.1 'zod@^4.6.6'
+```
+
+如果应用为 `WalletCliClient.run(..., { dataSchema, ... })` 提供了自定义 `dataSchema`，请使用 Zod 4 构造它。对于字符串键的记录，使用 `z.record(z.string(), z.unknown())`。`run()` 将 Schema 解析后的结果放在 `result.data`。CLI 返回成功但数据未通过校验时，会抛出 `WalletCliExecutionError`，其 `code` 为 `"contract_mismatch"`。核心签名方法 `signTransaction()`、`signTypedData()` 和 `wallets_config.json` 格式沿用 3.0 的契约。
+
+3.1 的根入口、`/advanced` 和 `/integrations/wallet-cli` 都为 ESM 与 CommonJS 提供匹配的 TypeScript 声明。更新后的依赖使用 viem `^2.54.2`，本次核对的源码锁文件将 `ws` 解析为 **8.21.0**。
+
+如需试用已合入的 3.1.0 源码，请在对应检出的 `packages/typescript` 中执行 `pnpm install --frozen-lockfile`，然后执行 `pnpm build`。该源码也将 Vitest 工具链升级到 **4.1.12**，并配置了 pnpm 依赖覆盖。参见 [已核对的源码](https://github.com/BofAI/agent-wallet/tree/902293d3ccd06a82789150f252fee6314dfe81a8/packages/typescript)。
 
 ---
 
@@ -318,6 +342,12 @@ WalletError
 :::tip 不要自动重试 wallet-cli 超时
 `@bankofai/agent-wallet/integrations/wallet-cli` 的 `signAndBroadcast()` 超时后，不要自动重发——先核实结果。有两种超时不是异常：广播超时但已知 `txId`，或 `wait: true` 的轮询期限到了，调用都会返回 `{ txId, stage: 'timeout' }`。构建或签名阶段超时，或广播在拿到 `txId` 之前就超时，会抛 code 为 `timeout` 的 `WalletCliExecutionError`。`WalletCliSubmittedTransactionError` 只在 `wait: true` 且交易已广播、之后查询状态失败时抛出（包括状态查询本身超时，此时其 `code` 为 `timeout`），并带上该 `txId`。普通的 `signTransaction()` 不广播，也不会抛这个错误。
 :::
+
+### wallet-cli 4.16.0 的 TRON 广播兼容性 {#tron-broadcast-compatibility}
+
+`broadcast()` 和 `signAndBroadcast()` 属于可选的 TRON 集成。wallet-cli 4.16.0 的 `tx broadcast` 默认等待确认。Agent Wallet 3.0.0、3.1.0-beta.1 和本次核对的 3.1.0 源码都要求该辅助函数收到字符串形式的 `blockNumber`。CLI 返回数字区块高度时，SDK 可能在交易已经提交后抛出 `contract_mismatch`。
+
+`signAndBroadcast()` 的 `wait` 和 `waitTimeoutMs` 控制 SDK 后续的状态轮询。CLI 在广播调用期间会自行等待确认。如果辅助函数在开始广播后报错，重试前请按原交易 ID 或从发送账户的历史记录核实交易状态。参见 [Wallet CLI 交易结果](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)。
 
 ### 进阶入口
 

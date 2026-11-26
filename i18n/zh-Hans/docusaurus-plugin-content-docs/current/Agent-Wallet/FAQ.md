@@ -143,7 +143,9 @@ Agent-wallet 从不读取或解密 wallet-cli 的 keystore。每次签名时，�
 
 ### 支持哪些操作系统？
 
-macOS、Linux 和 Windows，需要 Node.js 22.23.4+（22.x）、24.22.1+（24.x）或 26.12.1+（使用 wallet-cli 时也是同一范围）。在不支持 Unix 权限的平台上，会跳过文件权限加固（`wallets_config.json` 设为 `chmod 600`、目录设为 `700`）。在 Windows 上，请把 `AGENT_WALLET_WALLET_CLI_PATH` 指向 wallet-cli 的 JavaScript 入口，而不是 `.cmd` / `.bat` 包装脚本。
+支持 macOS、Linux 和 Windows。Node.js 版本需同时满足所用 Agent Wallet 软件包与已安装的 wallet-cli。参见 [SDK 版本要求](./Developer/SDK-Guide.md#sdk-version-requirements)。
+
+在支持 Unix 权限的平台上，Agent Wallet 将配置文件权限设为 `600`、目录权限设为 `700`。在 Windows 上，请将 `AGENT_WALLET_WALLET_CLI_PATH` 指向 wallet-cli 的 JavaScript 入口。
 
 ### `npm install -g` 报权限错误？
 

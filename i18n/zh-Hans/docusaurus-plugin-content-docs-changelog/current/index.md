@@ -8,6 +8,19 @@ description: 'BANK OF AI 各产品的更新与公告——全部产品，按时�
 BANK OF AI 各产品的更新与公告。
 
 <div className="changelog-entry">
+<div className="changelog-date">2026-11-26</div>
+<div className="changelog-body">
+
+### Agent Wallet 3.1.0 源码与 npm 发布状态
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Agent Wallet</span></div>
+
+- 源码合入后补充 npm 发布状态与 3.1 SDK 迁移要求。[详情](./agent-wallet/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">2026-11-24</div>
 <div className="changelog-body">
 
@@ -16,6 +29,19 @@ BANK OF AI 各产品的更新与公告。
 <div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">x402</span></div>
 
 - 同步 TRON SDK 安装与 Facilitator 部署说明，补充 TronWeb 6.5.2 依赖以及 TRON `exact` 的校验规则。[详情](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">2026-11-18</div>
+<div className="changelog-body">
+
+### Skills 3.1.0 与 Wallet CLI 4.16.0
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span><span className="changelog-tag">Skills</span></div>
+
+- 同步 CLI 锁定版本，补充 SunSwap、SunPump 和 TRON 交易执行说明。[详情](./skills/)
 
 </div>
 </div>

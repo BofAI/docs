@@ -8,6 +8,21 @@ description: 'Agent Wallet 的版本发布记录。'
 Agent Wallet 的版本发布记录。
 
 <div className="changelog-entry">
+<div className="changelog-date">2026-11-26</div>
+<div className="changelog-body">
+
+### Agent Wallet 3.1.0 源码与 npm 发布状态
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Agent Wallet</span></div>
+
+- 3.1.0 源码已合入 `main`。npm `latest` 为 3.0.0，`beta` 为 3.1.0-beta.1。
+- SDK 指南补充 3.1 的 Node.js 版本要求、自定义 `WalletCliClient.run` Schema 的原生 Zod 4 迁移，以及所有公开入口的 ESM 和 CommonJS 类型声明。
+- 最新源码也升级了测试工具链，并为传递依赖配置 pnpm 覆盖。参见 [SDK 安装与迁移指南](/zh-Hans/Agent-Wallet/Developer/SDK-Guide/#upgrade-sdk-to-31)。
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">2026-10-27</div>
 <div className="changelog-body">
 

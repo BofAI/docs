@@ -1,7 +1,9 @@
 # Introduction
 
 :::note
-Agent Wallet documentation covers the `@bankofai/agent-wallet` 3.x SDK and CLI used by existing SDK, server, and community integrations. The official setup entry for new users is [wallet-cli](../wallet-cli/quickstart.md). Since 3.0, Agent-wallet can **link** an existing wallet-cli account through the `wallet_cli` wallet type, but it never imports, copies, or decrypts wallet-cli keys.
+Agent Wallet documentation covers the `@bankofai/agent-wallet` 3.x SDK and CLI used by existing SDK, server, and community integrations. For new wallet setup, use [wallet-cli](../wallet-cli/quickstart.md). Agent Wallet can link an existing account through the `wallet_cli` wallet type and delegate signing to that CLI.
+
+As of November 26, 2026, npm `latest` is **3.0.0** and `beta` is **3.1.0-beta.1**. The **3.1.0** source is on `main` and awaits npm publication. [npm release tags](https://registry.npmjs.org/@bankofai%2fagent-wallet) · [Installation and version requirements](./Developer/SDK-Guide.md#sdk-version-requirements).
 :::
 
 ## Enjoy the Convenience of AI Agents Without the Private Key Risk

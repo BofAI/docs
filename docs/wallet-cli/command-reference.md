@@ -14,6 +14,17 @@ wallet-cli x402 pay --json-schema -o json
 wallet-cli bai recharge --json-schema -o json
 ```
 
+## TRON transaction execution {#tron-transaction-execution}
+
+- TRON commands that broadcast a transaction wait for confirmation by default. With `--no-wait`, the main transaction returns after submission. Use at most one bare `--wait` or `--no-wait` flag. A value or a combination of both flags produces `invalid_option`.
+- `--timeout <ms>` covers the whole command, including approval transactions and confirmation waits. The default is 90,000 ms, configurable through `timeoutMs`, and `0` disables the deadline. Use `--timeout` for integrations that previously used `--wait-timeout`.
+- Inspect `data.stage` even when the command exits `0`. For on-chain transactions, `confirmed` means the transaction succeeded, `failed` means it failed on-chain, and `submitted` means the result is still pending. Query the original transaction ID with `tx status` on the same network. For `gasfree transfer`, query the original `traceId` with `gasfree trace`. On `error.details.outcome: "unknown"`, reconcile the existing operation before retrying.
+- A command can send approvals before its main transaction. They wait for confirmation even with `--no-wait`. Check `data.approvalTxIds` on success and `error.details.approvalTxIds` on failure to find approvals already submitted.
+- For `sunswap swap`, `--min-out` sets the minimum received in the output token's smallest units. It cannot be combined with `--slippage` or `--quote`. Use `--dry-run` to preview this limit and any approvals before a mainnet swap.
+- In SunSwap V3 pools that include TRX, wallet-cli uses WTRX for that side of the pair. Adding liquidity with `TRX` spends WTRX. Removing liquidity and collecting fees return that side in WTRX. Use `--dry-run` when a router swap spends a token or a V4 deposit needs a new Permit2 signature, since those calls reject `--build-only`.
+
+Use `config <key> --api-key-stdin` with a secure input source to set service credentials such as a network's `apiKey`. Run one invocation at a time when the network has no TronGrid API key. Public TronGrid throttling can surface as `rpc_error`. See the [wallet-cli Skill machine interface](https://github.com/BofAI/skills/blob/v3.1.0/wallet-cli/references/machine-interface.md).
+
 ## Payment options
 
 - `--network`: explicit payment network; use `tron:728126428` for TRON mainnet.

@@ -1,7 +1,9 @@
 # 简介
 
 :::note
-Agent Wallet 文档介绍现有 SDK、服务端和社区集成所使用的 `@bankofai/agent-wallet` 3.x SDK 与 CLI。官方新用户的钱包配置入口是 [wallet-cli](../wallet-cli/quickstart.md)。从 3.0 起，Agent-wallet 可以通过 `wallet_cli` 钱包类型**连结**已有的 wallet-cli 账户，但绝不会导入、复制或解密 wallet-cli 的密钥。
+Agent Wallet 文档介绍现有 SDK、服务端和社区集成所使用的 `@bankofai/agent-wallet` 3.x SDK 与 CLI。新钱包通过 [wallet-cli](../wallet-cli/quickstart.md) 配置。Agent Wallet 可通过 `wallet_cli` 钱包类型关联已有账户，并委托 CLI 签名。
+
+截至 2026-11-26，npm `latest` 为 **3.0.0**，`beta` 为 **3.1.0-beta.1**。**3.1.0** 源码已合入 `main`，待发布到 npm。参见 [npm 发布标签](https://registry.npmjs.org/@bankofai%2fagent-wallet)与 [安装和版本要求](./Developer/SDK-Guide.md#sdk-version-requirements)。
 :::
 
 ## 享受 AI Agent 便利，告别私钥泄露焦虑

@@ -65,7 +65,7 @@ Skills covering the most common TRON scenarios — the table below shows everyth
 
 | Skill | What it does | Try saying |
 | :-- | :-- | :-- |
-| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | Standalone TRON wallet toolbox — transfers, staking, voting, contracts, signing, chain queries via the pinned `wallet-cli` npm package; agent runs pass passwords via stdin only and wallet admin stays human-only | "Check my account balance and staking state on Nile with wallet-cli" |
+| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | Standalone TRON wallet toolbox — transfers, staking, voting, contract calls, signing, chain queries, SunSwap, and SunPump via the pinned `wallet-cli` npm package; agent runs pass passwords via stdin only and wallet admin stays human-only | "Check my account balance and staking state on Nile with wallet-cli" |
 | 💱 [sunswap](./BANKOFAISkill.md#sunswap)<br/>`sunswap-dex-trading` | Check prices, compare rates, swap tokens in one go | "How much TRX can I get for 100 USDT?" |
 | 🚀 [sunpump-agent-skill](./BANKOFAISkill.md#sunpump-agent-skill)<br/>`sunpump-meme-token-toolkit` | Launch a meme token in one sentence, trade and track SunPump (TRON mainnet only; creation needs no wallet) | "Launch a meme token on SunPump" |
 | 📈 [sunperp-skill](./BANKOFAISkill.md#sunperp-skill)<br/>`sunperp-perpetual-futures-trading` | SunPerp perpetuals — market data, open/close positions; built-in guardrails: ≤20x leverage, mandatory stop-loss | "Open a 5x long with a 5% stop-loss" |

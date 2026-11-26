@@ -143,7 +143,9 @@ Agent-wallet never reads or decrypts the wallet-cli keystore. For each signature
 
 ### What operating systems are supported?
 
-macOS, Linux, and Windows, with Node.js 22.23.4+ (22.x), 24.22.1+ (24.x), or 26.12.1+ (the same range applies when you use wallet-cli). File permission hardening (`chmod 600` on `wallets_config.json`, `700` on the directory) is skipped on platforms that don't support Unix-style permissions. On Windows, point `AGENT_WALLET_WALLET_CLI_PATH` at wallet-cli's JavaScript entrypoint rather than a `.cmd` / `.bat` shim.
+Agent Wallet supports macOS, Linux, and Windows. Use the Node.js version required by the Agent Wallet package and any installed wallet-cli. See [SDK version requirements](./Developer/SDK-Guide.md#sdk-version-requirements).
+
+On platforms supporting Unix permissions, Agent Wallet sets the config file to `600` and its directory to `700`. On Windows, point `AGENT_WALLET_WALLET_CLI_PATH` to wallet-cli's JavaScript entrypoint.
 
 ### `npm install -g` gives a permission error?
 

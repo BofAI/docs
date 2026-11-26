@@ -185,10 +185,10 @@ npm run build
 
 #### 方式 C：以 HTTP 模式运行
 
-启动服务器的 HTTP 模式，然后通过 HTTP 端点连接你的 MCP 客户端。用已发布的包时传 `--http` 即可，无需克隆源码：
+以只读 HTTP 模式启动服务，再通过 HTTP 端点连接 MCP 客户端。使用已发布的 npm 包时，可在同一个命令中传入两个参数。
 
 ```bash
-npx -y @bankofai/mcp-server-tron --http
+npx -y @bankofai/mcp-server-tron --http --readonly
 ```
 
 :::caution `-h`是启动 HTTP 模式，不是显示帮助
@@ -198,10 +198,10 @@ npx -y @bankofai/mcp-server-tron --http
 如果已经按「方式 B」检出了源码，也可以用脚本：
 
 ```bash
-npm run start:http
+npm run start:http -- --readonly
 ```
 
-这会启动一个本地无状态 Streamable HTTP 服务器（默认：`http://localhost:3001/mcp`），对 `/mcp` 的 `GET` 和 `DELETE` 返回 `405`（不支持 SSE），`GET /` 返回服务信息。每个请求独立处理，不维护会话状态。
+将 MCP 客户端连接到 `http://localhost:3001/mcp`。服务使用无状态 Streamable HTTP，对 `/mcp` 的 `GET` 和 `DELETE` 返回 `405`，在 `GET /` 返回服务信息。npm 1.1.7 和 v1.1.11 标签源码通过 `--readonly` 隐藏写工具。将 `MCP_HOST` 设为 `127.0.0.1` 可将监听限制在本机。
 
 源码 v1.1.11 的 HTTP 入口只接受 **1 MiB 以内的未压缩 JSON**；压缩请求体返回 **415**，超大请求体返回 **413**。stdio 与 HTTP 两种模式下，工具参数中的**数组元素与对象键合计最多 10,000 个**，在 schema 校验前检查。这些是源码 v1.1.11 的限制，不能直接套用于 npm 1.1.7 或尚未核实版本的云部署。
 
@@ -213,6 +213,18 @@ export MCP_HOST=0.0.0.0   # 默认：0.0.0.0
 ```
 
 Docker 与源码检出的启动脚本还会读取 `MCP_LOG_DIR`（容器内默认 `/app/logs`，源码检出默认 `./logs`）。已发布的 npm 包只包含 `build/`、`bin/`、`package.json`、`README.md` 与 `LICENSE`，因此该变量不适用于上面的 `npx` 方式。
+
+##### 未发布源码的 HTTP 写入模式 {#unreleased-http-write}
+
+本次核对的开发分支默认以只读模式启动 Streamable HTTP。使用该源码开启写入时，通过服务进程环境注入高熵 `MCP_HTTP_WRITE_TOKEN`，再执行：
+
+```bash
+npm run start:http -- --allow-write
+```
+
+应用本身监听 HTTP。请通过 HTTPS 反向代理提供写入端点，并将 `Authorization: Bearer <token>` 请求头转发到每个 `POST /mcp`。有效的 MCP POST 在令牌缺失或错误时返回 HTTP `401`。服务只有在令牌有效时才会启动写入模式。`--readonly` 或 `-r` 优先于 `--allow-write`。
+
+开发分支的 Debian 13 Distroless 镜像也以只读 HTTP 模式启动，运行身份为 UID/GID `1000:1000`，运行镜像省去 npm，服务仍可写入 `/app/logs`。[已核对的 MCP 源码](https://github.com/BofAI/mcp-server-tron/tree/510df91abad70b3ab7b68e265fcb66f00ffd1908)。
 
 #### 方式 D：Docker 部署
 
@@ -247,7 +259,7 @@ v1.1.11 镜像以 **`node`（UID/GID 1000:1000）** 运行，应用文件归 roo
 容器暴露 3001 端口，日志按日期写入挂载的 `logs/` 目录。健康检查端点：`http://localhost:3001/health`。
 
 :::tip
-Docker 镜像适用于只读云部署。如需本地写入操作（转账、质押等），请使用方式 A、B 或 C 并配置 Agent Wallet。
+Docker 镜像适用于只读部署。如需在本地转账或质押，请使用方式 A 或 B 的 stdio 模式，并配置 Agent Wallet。
 :::
 
 #### 配置说明

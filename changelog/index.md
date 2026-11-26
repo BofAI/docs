@@ -8,6 +8,19 @@ description: 'Product updates and announcements for BANK OF AI — all products,
 Product updates and announcements for BANK OF AI.
 
 <div className="changelog-entry">
+<div className="changelog-date">Nov 26, 2026</div>
+<div className="changelog-body">
+
+### Agent Wallet 3.1.0 source and npm availability
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Agent Wallet</span></div>
+
+- Documented npm availability and 3.1 SDK migration requirements after the source merge. [Details](./agent-wallet/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">Nov 24, 2026</div>
 <div className="changelog-body">
 
@@ -16,6 +29,19 @@ Product updates and announcements for BANK OF AI.
 <div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">x402</span></div>
 
 - Updated TRON SDK installation and Facilitator deployment guidance, including TronWeb 6.5.2 and the new TRON `exact` validation rules. [Details](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">Nov 18, 2026</div>
+<div className="changelog-body">
+
+### Skills 3.1.0 and Wallet CLI 4.16.0
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span><span className="changelog-tag">Skills</span></div>
+
+- Updated the CLI pin and documented SunSwap, SunPump, and the TRON transaction lifecycle. [Details](./skills/)
 
 </div>
 </div>

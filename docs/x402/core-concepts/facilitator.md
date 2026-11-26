@@ -165,6 +165,20 @@ Facilitator v2.3.3 uses SDK 2.1.4 to validate TRON `exact` payments. The SDK err
 | `invalid_exact_tron_payload_authorization` | The payload lacks a complete authorization or contains both authorization formats. |
 | `chain_read_failed` | A required balance or Permit2 allowance read failed. The SDK rejects the payment before broadcasting a new settlement transaction. |
 
+For example, a zero amount on TRON Mainnet can produce these HTTP 200 responses.
+
+`POST /verify`
+
+```json
+{"isValid":false,"invalidReason":"invalid_exact_tron_amount"}
+```
+
+`POST /settle`
+
+```json
+{"success":false,"errorReason":"invalid_exact_tron_amount","network":"tron:728126428","transaction":""}
+```
+
 These codes describe the scheme result. The service's request and Permit2 replay checks can return their own errors before the SDK evaluates the payment. [TRON transfer methods](/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method).
 
 ---

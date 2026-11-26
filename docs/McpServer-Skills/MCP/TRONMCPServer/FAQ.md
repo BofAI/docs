@@ -32,7 +32,7 @@ This is the most common issue. Troubleshoot in the following order:
 
 ### "Connection refused" in HTTP mode
 
-When using HTTP mode (`npx -y @bankofai/mcp-server-tron --http`, or `npm run start:http` from a source checkout) and clients cannot connect, the usual causes are:
+When using HTTP mode (`npx -y @bankofai/mcp-server-tron --http --readonly`, or `npm run start:http -- --readonly` from a source checkout) and clients cannot connect, the usual causes are:
 
 1. **Server is not running**. Confirm first:
    ```bash

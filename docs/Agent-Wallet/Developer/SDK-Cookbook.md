@@ -359,7 +359,7 @@ The Agent-wallet repository includes additional ready-to-run examples covering m
 See the [TypeScript examples](https://github.com/BofAI/agent-wallet/tree/main/packages/typescript/examples).
 
 :::tip TRON transfers through wallet-cli
-With a `wallet_cli` wallet you can also let wallet-cli build and broadcast TRON transfers: `signAndBroadcast` from `@bankofai/agent-wallet/integrations/wallet-cli` runs build → sign → broadcast and returns `stage: "submitted"`; pass `wait: true` to also poll the transaction status until it is confirmed, fails, or times out. These helpers are TRON-only, and mainnet (`tron:728126428`) requires `confirmMainnet: true`.
+The optional `signAndBroadcast()` helper builds, signs, and broadcasts a TRON transfer. `wait: true` adds polling by the SDK after the broadcast call. Review [wallet-cli 4.16.0 broadcast compatibility](./SDK-Guide.md#tron-broadcast-compatibility) before using this helper. Mainnet (`tron:728126428`) requires `confirmMainnet: true`.
 :::
 
 ---

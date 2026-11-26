@@ -16,7 +16,7 @@ wallet-cli --version
 wallet-cli x402 pay --json-schema -o json
 ```
 
-If you will use the wallet-cli Skill, install the version that Skill pins instead (currently 4.14.0) — see the [Skills quick start](/McpServer-Skills/SKILLS/QuickStart/).
+The same CLI version is used by the `wallet-cli` Skill in Skills 3.1.0. [Install the Skill](/McpServer-Skills/SKILLS/QuickStart/).
 
 :::tip Permission error on install?
 If `npm install -g` fails with a permission error (such as `EACCES`) on macOS or Linux, see npm's official guide: [Resolving EACCES permissions errors when installing packages globally](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally).

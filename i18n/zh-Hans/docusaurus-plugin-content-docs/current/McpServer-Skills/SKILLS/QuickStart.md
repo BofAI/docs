@@ -11,7 +11,7 @@ description: "按需安装 Skills，并使用 wallet-cli 配置官方钱包入�
 ## 安装 wallet-cli
 
 ```bash
-npm install -g @tron-walletcli/wallet-cli@4.14.0
+npm install -g @tron-walletcli/wallet-cli@4.16.0
 wallet-cli --version
 ```
 
@@ -25,7 +25,7 @@ wallet-cli --version
 npx skills add https://github.com/BofAI/skills/tree/main --skill wallet-cli -g
 ```
 
-`npx skills add` 只安装 Skill 定义，不安装外部 CLI。自 Skills 3.0.0 起，`wallet-cli` Skill 固定依赖 `@tron-walletcli/wallet-cli@4.14.0`，与上面安装的版本一致。请保留 `/tree/main` 后缀：仓库默认分支是 `develop`，其中可能包含尚未发布、且固定到其他 CLI 版本的 Skill。
+`npx skills add` 安装 Skill 定义。请按上面的命令单独安装 CLI。Skills **3.1.0** 将 `wallet-cli` 锁定为 **4.16.0**。安装地址请保留 `/tree/main`，以使用稳定分支。参见 [Skills 3.1.0 更新日志](https://github.com/BofAI/skills/blob/v3.1.0/CHANGELOG.md)。
 
 需要 DeFi 与数据业务（SunSwap、SunPump、SunPerp、TronScan、USDD）时，使用交互式选择安装：
 
@@ -33,7 +33,7 @@ npx skills add https://github.com/BofAI/skills/tree/main --skill wallet-cli -g
 npx skills add https://github.com/BofAI/skills/tree/main -g
 ```
 
-只选择所需 Skills，并查看各自的依赖和凭据要求。SunSwap、SunPump、SunPerp、USDD 的现有实现不应被假定已经全部迁移到 wallet-cli。
+按需安装 Skill 并查看各自的依赖。独立的 SunSwap、SunPump Skill 使用 `sun-cli`。`wallet-cli` Skill 也可以通过自己的命令组操作这两个协议。
 
 `npx skills add` 不会做的两步，需要自己完成：
 
@@ -44,7 +44,7 @@ npx skills add https://github.com/BofAI/skills/tree/main -g
 
 按 [Wallet CLI 快速入门](/zh-Hans/wallet-cli/quickstart/)在本地配置和选择账户。不要把密码、助记词、私钥粘贴到聊天中。
 
-- 基础钱包与 TRON 操作：使用 `wallet-cli` Skill。该 Skill 本身只覆盖 TRON 钱包流程；`x402`、`bai`、`8004` 是 wallet-cli 的命令组，不在 Skill 范围内，请按下面各自的参考文档使用。
+- TRON 钱包、SunSwap 换币与 V2/V3/V4 流动性、SunPump 买卖与发币都可使用 `wallet-cli` Skill。CLI 还提供 `x402`、`bai` 和 `8004` 命令组，按各自的使用说明调用。
 - x402 支付：使用 [wallet-cli x402](/zh-Hans/wallet-cli/command-reference/)。
 - B.AI 充值与记录：用 `wallet-cli bai --help` 查看 `bai` 下的命令（单个命令的输入 schema 用 `wallet-cli bai recharge --json-schema`；`wallet-cli bai --json-schema` 返回的是完整命令目录，而不只是 `bai`），并配置 B.AI API Key。
 - DeFi 与数据业务：按对应 Skill 的说明配置。

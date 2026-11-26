@@ -32,7 +32,7 @@
 
 ### HTTP 模式下"连接被拒绝"
 
-使用 HTTP 模式（`npx -y @bankofai/mcp-server-tron --http`，或源码检出后的 `npm run start:http`）时客户端无法连接，通常是以下原因：
+使用 HTTP 模式（`npx -y @bankofai/mcp-server-tron --http --readonly`，或源码检出后的 `npm run start:http -- --readonly`）时客户端无法连接，通常是以下原因：
 
 1. **服务器没有在运行**。先确认一下：
    ```bash

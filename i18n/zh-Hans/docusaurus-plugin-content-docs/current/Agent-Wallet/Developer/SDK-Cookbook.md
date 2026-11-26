@@ -358,7 +358,7 @@ Agent-wallet 仓库中还包含更多可直接运行的进阶示例：
 参见 [TypeScript 示例](https://github.com/BofAI/agent-wallet/tree/main/packages/typescript/examples)。
 
 :::tip 通过 wallet-cli 完成 TRON 转账
-使用 `wallet_cli` 钱包时，也可以让 wallet-cli 负责构建和广播 TRON 转账：`@bankofai/agent-wallet/integrations/wallet-cli` 中的 `signAndBroadcast` 会依次完成构建 → 签名 → 广播，并返回 `stage: "submitted"`；传入 `wait: true` 时还会轮询交易状态，直到确认、失败或超时。这些工具仅支持 TRON，主网（`tron:728126428`）需要显式传入 `confirmMainnet: true`。
+可选的 `signAndBroadcast()` 辅助函数会构建、签名并广播 TRON 转账。`wait: true` 会让 SDK 在广播调用结束后继续轮询状态。使用前请查看 [wallet-cli 4.16.0 广播兼容性](./SDK-Guide.md#tron-broadcast-compatibility)。主网（`tron:728126428`）需要显式传入 `confirmMainnet: true`。
 :::
 
 ---

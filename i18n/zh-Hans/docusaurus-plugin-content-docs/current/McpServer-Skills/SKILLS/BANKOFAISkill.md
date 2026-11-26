@@ -16,7 +16,7 @@ BANK OF AI SKILLS 可以操作**真实的链上资产**。区块链交易一旦�
 
 | 技能 | 能干什么 | 需要什么钥匙/密码？ |
 | :--- | :--- | :--- |
-| **wallet-cli** | 通过锁定版 `@tron-walletcli/wallet-cli@4.14.0` 直接完成 TRON 钱包操作——转账、质押、投票、合约、签名、链上查询（机器可读 JSON） | wallet-cli 本地管理的钱包；Agent 执行时密码仅经 stdin 传入 |
+| **wallet-cli** | 通过 `@tron-walletcli/wallet-cli@4.16.0` 执行 TRON 钱包操作、SunSwap 换币与流动性管理、SunPump 买卖与发币 | wallet-cli 本地管理的钱包；Agent 执行时密码仅经 stdin 传入 |
 | **sunswap**<br/>安装后目录名 `sunswap-dex-trading` | 查价、报价、换币，管理 V2/V3/V4 流动性池 | 查询不需要；交易需要 `TRON_PRIVATE_KEY`（或 `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`）；可选 `TRON_NETWORK`、`TRONGRID_API_KEY` |
 | **sunpump-agent-skill**<br/>安装后目录名 `sunpump-meme-token-toolkit` | SunPump meme 币：一句话发币（服务端创建，无需钱包），查行情/排行/持有人/钱包持仓，买卖 meme 币（根据代币是否已发射自动选择兑换路线，仅 TRON 主网） | 只读查询与发币免配置；链上买卖需 `TRON_PRIVATE_KEY`（或 `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`）；可选 `TRONGRID_API_KEY`、`SUNPUMP_API_BASE_URL`，以及 `TRON_NETWORK`（如设置必须为 `mainnet`） |
 | **sunperp-skill**<br/>安装后目录名 `sunperp-perpetual-futures-trading` | 看行情、开仓、平仓、提现 | 看行情不需要；交易需要 `SUNPERP_ACCESS_KEY` 和 `SUNPERP_SECRET_KEY`；提现还需要 `TRON_PRIVATE_KEY` 用于签署确认（设置 `TRONGRID_API_KEY` 只会切换 RPC 节点） |
@@ -39,7 +39,7 @@ B.AI 的 API Key 在 [控制台](https://chat.bankofai.io/key)获取，通过 wa
 
 ## wallet-cli {#wallet-cli}
 
-一个独立的 TRON 钱包工具箱。它教你的 AI 通过锁定版 `@tron-walletcli/wallet-cli@4.14.0` npm 包完成 TRON 钱包操作：账户、质押与代理状态查询，TRX/代币转账、质押与资源代理、SR 投票与治理、合约调用、消息签名、交易状态跟踪。所有命令都走 CLI 的机器可读接口（`-o json`）——AI 先看退出码、再看结构化字段，从不靠猜文本。
+`wallet-cli` Skill 使用 `@tron-walletcli/wallet-cli@4.16.0` 执行 TRON 转账、质押、资源代理、SR 投票、权限管理、合约调用、签名和链上查询。Agent 通过 `-o json` 调用 CLI，根据退出码和结构化字段判断结果。
 
 **绝对安全，只看不花钱：**
 
@@ -63,9 +63,9 @@ wallet-cli 是官方钱包与 CLI 接入入口；其他 Skill 和服务端可能
 Agent 执行时，钱包密码只能通过 `--password-stdin` 从受信来源传入——AI 不会把密码放进命令行参数、环境变量或对话里，也永远不会让你在聊天中粘贴密码、助记词或私钥。`import` / `backup` / `delete` / `change-password` 这几类根钱包管理命令**按技能策略仅限你本人执行**：即使你给出确认，AI 也不会代跑。这是技能层面的拒绝，而非 CLI 的强制锁——CLI 自身只对 `import mnemonic` / `import private-key` / `import keystore`（`import watch` 和 `import ledger` 不需要）、`change-password`，以及不带 `--yes` 的 `delete` 强制要求 TTY，`backup` 甚至公开提供了 `--password-stdin` 的用法。主网上任何动钱的操作都会先预览、再等你明确确认。
 :::
 
-注意：wallet-cli 的规范网络标识是十进制 CAIP-2 ID——`tron:728126428`（主网）、`tron:3448148188`（Nile）、`tron:2494104990`（Shasta）；`tron:mainnet` / `tron:nile` / `tron:shasta` 仅作为输入别名被接受。这与 x402 协议元数据中的十六进制标识符（`tron:0x…`）不同；`wallet-cli x402` 仍使用 wallet-cli 的网络标识。
+命令和配置使用十进制 CAIP-2 网络标识 `tron:728126428`（主网）、`tron:3448148188`（Nile）、`tron:2494104990`（Shasta）。CLI 选择网络时也接受 `tron:mainnet`、`tron:nile` 和 `tron:shasta`。当前 x402 路由使用相同的十进制标识。参见 [x402 网络与代币支持](/zh-Hans/x402/core-concepts/network-and-token-support/)。
 
-本技能还支持 TRC20/TRC10 转账与代币查询、质押与 SR 投票，以及账户权限管理（`permission show|update`）。
+DeFi 操作中，`sunswap swap` 和 `sunpump buy`、`sell`、`launch` 使用 TRON 主网。SunSwap V2/V3/V4 流动性操作也可以在 Nile 测试。主网写操作前，Skill 会先执行 `--dry-run`，用自然语言说明预览结果并请求确认，包括所需授权和换币的最低到账量。SunPump 发币由平台创建，代币所有者也由平台选定。参见 [Wallet CLI 命令参考](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)。
 
 ---
 

@@ -186,10 +186,10 @@ Source v1.1.11 pins **TronWeb 6.5.2**, uses MCP SDK **^1.32.2** and Zod **^4.6.7
 
 #### Option C: Run in HTTP Mode
 
-Start the server in HTTP mode, then connect your MCP client via the HTTP endpoint. From the published package, pass the `--http` flag — no clone needed:
+Start the server in read-only HTTP mode, then connect your MCP client to its HTTP endpoint. The published npm package accepts both flags in one command.
 
 ```bash
-npx -y @bankofai/mcp-server-tron --http
+npx -y @bankofai/mcp-server-tron --http --readonly
 ```
 
 :::caution `-h` starts HTTP mode — it does not print help
@@ -199,10 +199,10 @@ The launcher treats `-h` as the short alias for `--http`, and `-r` as the short 
 From a source checkout (Option B) you can use the script instead:
 
 ```bash
-npm run start:http
+npm run start:http -- --readonly
 ```
 
-This will start a local stateless Streamable HTTP server (default: `http://localhost:3001/mcp`) that your MCP client can connect to. `GET` and `DELETE` on `/mcp` return `405` (SSE is not supported), and `GET /` returns server information. Each request is handled independently — no session state is maintained between requests.
+Connect your MCP client to `http://localhost:3001/mcp`. The server uses stateless Streamable HTTP. It returns `405` for `GET` and `DELETE` on `/mcp`, and serves server information at `GET /`. The released npm 1.1.7 and v1.1.11 source builds use `--readonly` to suppress write tools. Use `MCP_HOST=127.0.0.1` to restrict the listener to your own machine.
 
 In source v1.1.11, HTTP accepts **uncompressed JSON up to 1 MiB**. Compressed request bodies return **415**; oversized bodies return **413**. In both stdio and HTTP modes, tool arguments have a combined limit of **10,000 array elements and object keys**, checked before schema validation. These are source v1.1.11 limits, not guarantees for npm 1.1.7 or an unverified hosted deployment.
 
@@ -214,6 +214,18 @@ export MCP_HOST=0.0.0.0   # default: 0.0.0.0
 ```
 
 The Docker and source-checkout start scripts also read `MCP_LOG_DIR` (default `/app/logs` in the container, `./logs` from a checkout). The published npm package ships only `build/`, `bin/`, `package.json`, `README.md` and `LICENSE`, so that variable does not apply to the `npx` route above.
+
+##### HTTP write mode in the unreleased source {#unreleased-http-write}
+
+The reviewed development branch starts Streamable HTTP in read-only mode by default. To enable writes from that checkout, supply a high-entropy `MCP_HTTP_WRITE_TOKEN` through the process environment and start the service with:
+
+```bash
+npm run start:http -- --allow-write
+```
+
+The application listens over HTTP. Put an HTTPS reverse proxy in front of the write endpoint and forward the `Authorization: Bearer <token>` header to every `POST /mcp`. With a missing or incorrect token, a valid MCP POST receives HTTP `401`. The service refuses to start write mode without a valid token. `--readonly` or `-r` takes precedence over `--allow-write`.
+
+The development branch's Debian 13 Distroless image also starts HTTP read-only. It runs as UID/GID `1000:1000`, omits npm from the runtime, and keeps `/app/logs` writable for the service. [Reviewed MCP source](https://github.com/BofAI/mcp-server-tron/tree/510df91abad70b3ab7b68e265fcb66f00ffd1908).
 
 #### Option D: Docker Deployment
 
@@ -249,7 +261,7 @@ The v1.1.11 image runs as **`node` (UID/GID 1000:1000)**. Application files are 
 The container exposes port 3001 and writes date-stamped logs to the mounted `logs/` directory. A health check endpoint is available at `http://localhost:3001/health`.
 
 :::tip
-The Docker image is designed for read-only cloud deployments. For local write operations (transfers, staking, etc.), use Option A, B, or C with a configured Agent Wallet.
+The Docker image is designed for read-only deployments. For local write operations such as transfers or staking, use stdio with Option A or B and a configured Agent Wallet.
 :::
 
 #### Configuration Notes

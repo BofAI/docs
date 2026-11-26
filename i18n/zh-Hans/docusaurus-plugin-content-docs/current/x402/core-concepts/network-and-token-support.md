@@ -133,9 +133,9 @@ x402 定义了五种命名支付方案。其中四种按链族提供完整的 cl
 
 1. 优先使用 `accepts[].price.extra.assetTransferMethod` 中为代币显式指定的有效方式。使用 `eip3009` 时，代币合约须实现 `transferWithAuthorization`，配置中须提供代币 TIP-712 域的 `name` 和 `version`。
 2. 未显式指定时，采用代币注册表中配置的方式。上表中的 USDT 和 USDD 合约均使用 `permit2`，指定 `eip3009` 会校验失败。
-3. 如果两处均未指定，且 Facilitator 在 `/supported` 对应条目的 `extra.supportedAssetTransferMethods` 中只公布了 `permit2`，则使用 `permit2`。两种方式都已公布或没有公布列表时，使用 `eip3009`。若已公布列表，服务端会拒绝列表之外的转账方式。
+3. 如果两处均未指定，且 Facilitator 在 `/supported` 对应条目的 `extra.supportedAssetTransferMethods` 中只公布了 `permit2`，则使用 `permit2`。如果列表包含 `eip3009`，或 Facilitator 未公布列表，则使用 `eip3009`。若已公布列表，服务端会拒绝列表之外的转账方式。
 
-资源服务端将选定的方式写入报价的 `extra.assetTransferMethod`。如果客户端或 Facilitator 收到的报价仍缺少该字段，则使用注册表中的方式，无注册值时默认采用 `eip3009`。
+资源服务端将选定的方式写入报价的 `extra.assetTransferMethod`。如果客户端或 Facilitator 收到的报价仍缺少该字段，则使用注册表中的方式，无注册值时默认采用 `eip3009`。 对于注册表之外的 Permit2 代币，发给客户端和 Facilitator 的支付要求均应包含 `assetTransferMethod: "permit2"`。
 
 资产应为 TRC-20 代币合约地址，`amount` 应为按最小单位表示的十进制正整数字符串。SDK 会拒绝格式无效的地址，以及 Permit2、结算代理、批量结算合约和资金收集合约等基础设施地址。路由配置使用 Base58 地址。基于钱包的 Facilitator 在读取合约时也会规范化 20 字节的 `0x` 资产地址。参见 [TRON Exact 规范](https://github.com/BofAI/x402/blob/v2.1.4/specs/schemes/exact/scheme_exact_tron.md)。
 

@@ -65,7 +65,7 @@
 
 | 技能 | 一句话能干嘛 | 试试这句话 |
 | :-- | :-- | :-- |
-| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | 独立的 TRON 钱包工具箱——转账、质押、投票、合约、签名、链上查询，走锁定版 `wallet-cli` npm 包；Agent 执行时密码只经 stdin，钱包管理仅限人工 | "用 wallet-cli 查我在 Nile 上的余额和质押状态" |
+| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | 独立的 TRON 钱包工具箱——转账、质押、投票、合约、签名、链上查询、SunSwap 和 SunPump，使用锁定版 `wallet-cli` npm 包；Agent 执行时密码只经 stdin，钱包管理仅限人工 | "用 wallet-cli 查我在 Nile 上的余额和质押状态" |
 | 💱 [sunswap](./BANKOFAISkill.md#sunswap)<br/>`sunswap-dex-trading` | 查价格、比报价、一键换币 | "100 USDT 在 SunSwap 能换多少 TRX？" |
 | 🚀 [sunpump-agent-skill](./BANKOFAISkill.md#sunpump-agent-skill)<br/>`sunpump-meme-token-toolkit` | 一句话发 meme 币、SunPump 买卖与行情（仅 TRON 主网；发币无需钱包） | "帮我在 SunPump 上发一个 meme 币" |
 | 📈 [sunperp-skill](./BANKOFAISkill.md#sunperp-skill)<br/>`sunperp-perpetual-futures-trading` | SunPerp 永续合约看行情、开平仓；内置风控：≤20 倍杠杆、强制止损 | "开一张 5 倍多单，亏 5% 自动止损" |
