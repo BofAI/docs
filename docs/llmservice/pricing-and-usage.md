@@ -28,6 +28,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 
 | Model | Input<br/>(USD / 1M Tokens) | Cache Write<br/>(USD / 1M Tokens) | Cache Read<br/>(USD / 1M Tokens) | Output<br/>(USD / 1M Tokens) | Web Search<br/>(USD / use) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
+| MiniMax-M4 | `$0.80` | `$0.80` | `$0.05` | `$3.10` | - |
 | MiniMax-M3.1-Flash | `$0.15` | `$0.15` | `$0.015` | `$0.60` | - |
 | MiniMax M3 | `$0.30` | `$0.30` | `$0.06` | `$1.20` | - |
 | MiniMax M2.7 | `$0.30` | `$0.375` | `$0.06` | `$1.20` | - |
@@ -52,6 +53,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 | MiMo-V2.6-Flash | `$0.14` | `$0.14` | `$0.0028` | `$0.28` | - |
 | MiMo-V2.5-Pro | `$0.435` | `$0.435` | `$0.0036` | `$0.87` | - |
 | MiMo-V2.5 | `$0.14` | `$0.14` | `$0.0028` | `$0.28` | - |
+| GLM-5.4 | `$1.40` | `$1.40` | `$0.26` | `$4.40` | - |
 | GLM-5.3-FlashX | `$0.37` | `$0.37` | `$0.075` | `$1.25` | - |
 | GLM-5.3-Flash | `$0.15` | `$0.15` | `$0.03` | `$0.50` | - |
 | GLM-5.3 | `$1.40` | `$1.40` | `$0.28` | `$4.40` | - |
