@@ -1,66 +1,37 @@
 # 快速开始
 
-这个页面的目标很简单：**让你在 1 分钟内完成接入，发起第一次区块链查询。**
-
-我们会使用[官方云服务](./OfficialServerAccess.md)来完成这次快速体验。云服务是只读的，不需要安装任何依赖、不需要配置钱包、不需要申请 API Key——你只需要把一段安装提示词粘贴给 AI Agent，就能开始提问。
-
----
+[TRON MCP 官方云服务](./OfficialServerAccess.md)支持通过公开地址或交易 ID 查询链上数据，无需钱包或 API Key。
 
 ## 准备工作
 
-在开始之前，确保你已经安装了以下工具：
-
-- 所有支持 MCP 的 AI 客户端
-- **Node.js**——用于执行 `npx` 命令（[Node.js 下载](https://nodejs.org/)）。推荐使用 2026 年 10 月的安全更新版本：22.23.4+（22.x）或 24.22.1+（24.x）
-
-验证 Node.js 版本：
-
-```bash
-node --version  # 推荐：v22.23.4+ 或 v24.22.1+
-```
-
----
+使用支持 Streamable HTTP 远程 MCP 的客户端。下方的命令行安装方式还需要 Node.js 和 `npx`。
 
 ## 安装
 
-最简单的安装方式是**直接在 AI Agent 对话框里让 AI 完成**——不用自己打开终端，不用手动复制文件。如果你已经在使用支持 shell 命令的 AI Agent（OpenClaw、Telegram Bot、Web 聊天页面、Claude Code、Cursor 等），这一步即可搞定。
+如果客户端支持直接添加远程 MCP 服务，可在 MCP 设置中填入 `https://tron-mcp-server.bankofai.io/mcp`，然后执行下方的查询。也可以把下面的指令交给能运行终端命令的助手，在当前项目配置服务。示例以 Codex 为目标。
 
-**操作步骤：**
+```text
+在当前项目运行 npx --yes add-mcp@2.6.1 list -a codex。
+如果已经注册 https://tron-mcp-server.bankofai.io/mcp，展示现有条目。
+需要新增条目时使用下方命令。如果名称 tron-mcp-server 已被占用，先在命令末尾加上 --name 和一个未使用的名称。
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
+安装后再列出 Codex 服务，展示保存的名称和 URL。
+```
 
-1. 打开你的 AI Agent 对话框
-2. 复制下面这段 prompt 发送给 AI：
-
-   ```
-   运行 npx add-mcp https://tron-mcp-server.bankofai.io/mcp -y 安装 TRON MCP Server。
-   注意：请安装到当前 Agent 对应的 MCP 配置中。
-   ```
-
-3. AI 会自动完成以下流程（无需人工干预）：
-   - 识别远程 MCP 服务地址
-   - 自动检测当前正在使用的 AI 客户端
-   - 把 `tron-mcp-server` 配置写入对应的 MCP 配置文件（无需手动改 JSON）
-   - 完成后给出 ✅ 确认信息
-
-AI 给出 ✅ 确认后，TRON MCP Server 就已就位，可以直接开始提问。
-
-:::tip 想用命令行？
-如果你更习惯自己跑命令或需要更精细的控制（比如手动选择要安装到哪些 AI 工具），请参阅[官方云服务接入](./OfficialServerAccess.md)里的命令行和交互式安装方式。
-:::
-
----
+如果使用 Claude Code，请在各条命令中将 `codex` 换成 `claude-code`；使用 Cursor 则换成 `cursor`。请在该客户端将要打开的项目目录内运行。
 
 ## 试用一下
 
-在对话框中输入你的第一条查询：
+在对话框中输入：
 
+```text
+用 get_chain_info 查询 TRON 主网，告诉我当前区块高度和 RPC 地址。
 ```
-查一下 TRON 地址 TXyz... 的 TRX 余额
-```
 
-如果一切正常，AI 会自动调用 `get_balance` 工具并返回该地址的 TRX 余额。看到结果，说明你已经成功接入了。
+成功时，结果包含 `network: "mainnet"`、以十进制字符串表示的区块高度 `blockNumber`，以及节点的 `rpcUrl`。这条查询无需钱包或账户地址。
 
-:::info 关于云服务的能力范围
-以上安装连接的是**官方云只读服务**，支持所有查询类操作（查余额、查交易、查合约状态等），但不支持写操作（转账、合约调用等）。如需完整的读写功能，请参阅[本地私有化部署](./LocalPrivatizedDeployment.md)。
+:::info 云服务的能力范围
+云服务支持公开数据查询，包括读取合约状态。要签署转账或提交合约写入交易，请在[本地部署](./LocalPrivatizedDeployment.md)中配置签名钱包。
 :::
 
 ---
@@ -71,14 +42,11 @@ AI 给出 ✅ 确认后，TRON MCP Server 就已就位，可以直接开始提�
 
 | 试试这样说 | 它会做什么 |
 | :--- | :--- |
-| "查一下地址 TXyz... 的 USDT 余额" | 查询指定地址的 TRC20 代币余额 |
-| "查一下交易哈希 abc123... 的详细信息" | 获取交易详情、资源消耗和状态 |
-| "TRON 主网当前最新区块号是多少？" | 查询最新区块高度和链信息 |
-| "查询 TRON 主网当前的能量和带宽价格" | 获取实时资源价格 |
-| "把地址 41abc... 转换成 Base58 格式" | 地址格式转换 |
-| "查看账户 TXyz... 的资源使用情况" | 获取账户的能量、带宽和质押详情 |
-| "获取合约 TXyz... 的 ABI" | 读取智能合约接口定义 |
-| "查询合约 TXyz... 最近触发的事件" | 获取合约事件日志 |
+| 查询主网第 65000000 个区块，显示它的区块 ID。 | 按区块高度查询 |
+| 查询主网能量和带宽的单价。 | 读取以 SUN 为单位的链参数 |
+| 把 41eca9bc828a3005b9a3b909f2cc5c2a54794de05f 转为 Base58。 | 返回 Nile USDT 合约地址 `TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf` |
+| 查询主网 USDT 合约 TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t 最近五条已确认的 Transfer 事件，最新的排在前面。 | 按合约查询，传入 `eventName: "Transfer"`、`onlyConfirmed: true`、`limit: 5` 和 `orderBy: "block_timestamp,desc"`。 |
+| 如果查到了事件，用第一条事件的交易 ID 在主网查询回执。 | 将该事件的 `transactionId` 作为 `txHash` 传给 `get_transaction_info`。 |
 
 这些只是冰山一角。完整的 97 个工具和 6 个提示词模板（只读云服务提供其中 68 个读取工具和 4 个提示词模板），请查阅 [完整能力清单](./ToolList.md)。
 

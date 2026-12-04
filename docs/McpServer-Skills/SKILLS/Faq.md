@@ -12,7 +12,7 @@ Questions are ordered by urgency — the ones you're most likely to hit first ar
 
 ### The AI says "skill not found" or gives a completely wrong answer
 
-Tell the AI exactly where to find the skill file:
+Point the assistant at the installed `SKILL.md`. This example uses the shared global directory. Substitute the actual path for your installation.
 
 ```
 Please read ~/.agents/skills/sunswap-dex-trading/SKILL.md and check the current price of TRX.
@@ -22,9 +22,9 @@ If that works, the issue was just the AI's auto-matching. Add clearer keywords n
 
 If that doesn't work either, check these in order:
 
-1. Does the skill directory exist? Run `ls ~/.agents/skills` in your terminal.
-2. Are dependencies installed? Go to the skill folder and run `npm install` (e.g., `cd ~/.agents/skills/tronscan-data-lookup && npm install`).
-3. Are credentials configured? See [How do I configure credentials?](#how-do-i-configure-credentials) below.
+1. Run `npx skills@1.7.4 list -g` for a user-level installation, or omit `-g` for a project installation. If the Skill is listed, open `SKILL.md` in the directory shown for your client when installation finished.
+2. Check the dependency for the Skill you selected. For the SunSwap price example above, `sun --version` should report `1.2.2`. SunPump uses the same version. For SunPerp, TronScan, and USDD, run `npm install` in each installed Skill directory. [Skills quick start](./QuickStart.md)
+3. The SunSwap price query works without wallet credentials. For a command that signs or requires an API key, check the settings for that Skill. [Credential setup](#how-do-i-configure-credentials)
 
 ### Installation failed
 
@@ -38,21 +38,13 @@ Run `node --version` in your terminal. Skills require **22.23.4+ (22.x), 24.22.1
 
 ### How do I know the skills installed successfully?
 
-Run this in your terminal:
+List the installed Skills.
 
 ```bash
-ls ~/.agents/skills
+npx skills@1.7.4 list -g
 ```
 
-The installed set depends on your release and selection. Check for the requested Skill and its `SKILL.md`; do not use a fixed directory count to determine success.
-
-Then verify in your AI chat:
-
-```
-Read the sunswap skill and tell me what it can do.
-```
-
-If the AI accurately describes the skill's capabilities, you're good to go.
+Use `list` without `-g` in the project for project-level installations. Check that the selected Skill’s directory contains `SKILL.md`, then run a read-only example in the intended client. For instance, ask the SunSwap Skill for a TRX quote. If you used the dedicated wallet-cli shell installer with a custom directory, check the destination printed by that script.
 
 ---
 
@@ -60,51 +52,45 @@ If the AI accurately describes the skill's capabilities, you're good to go.
 
 ### Will the AI secretly transfer my funds?
 
-**No.** Every operation that involves spending money will pause first and show you the full "bill" — what it's doing, how much, where to, which chain, estimated fees. **Nothing happens until you explicitly say "yes."**
+For a mainnet transfer, the `wallet-cli` Skill previews the network, recipient, amount, and estimated fee, then asks you to confirm. On Nile or Shasta, a clear request can authorize one ordinary transfer without another prompt.
 
 That said, we recommend using a dedicated wallet with only the funds you intend to trade. Don't load your life savings — just like you wouldn't carry all your cash to the grocery store.
 
 ### What if my private key is compromised?
 
-**First — don't panic. Check which network you were using.**
+Stop using the exposed key for new activity. The same private key produces the same TRON address on Nile, Shasta, and Mainnet. Even if you only remember using Nile, check the address on Mainnet and each testnet you used. [TRON accounts and keys](https://developers.tron.network/docs/account).
 
-If you've been using the **Nile testnet** (which we strongly recommend for beginners), then congratulations — testnet tokens are free play money. Losing them means nothing. Just create a new wallet and move on.
-
-If it's a **mainnet** private key, act immediately:
-
-1. Stop using your current AI tool.
-2. Create a new wallet.
-3. Transfer all assets from the old wallet to the new one.
-4. Update all your configurations to point to the new key.
-5. Revoke token approvals on all protocols (SunSwap, SunPerp, etc.) connected to the old wallet.
+1. Check balances and review any accounts where that address is listed as an Owner or Active signer, including multisig accounts.
+2. Create a wallet with a fresh key on a trusted device. Move any assets you control with the exposed key to the new wallet. For shared accounts, coordinate with the other signers to replace the exposed key and keep the signing threshold reachable. [TRON account permissions](https://developers.tron.network/docs/multi-signature).
+3. Update the wallet used by your Skills and any saved receiving addresses. Retire the exposed key on every network.
 
 :::tip Prevention is better than cure
-Use [wallet-cli](/wallet-cli/quickstart/) from the start instead of plaintext private keys. wallet-cli keeps your keys in a local keystore protected by a master password — even if someone sees your environment variables, they can't use the keys without that password. Two locks broken at once? Extremely unlikely.
+Keep separate keys for Mainnet and testing. The wallet-cli setup stores the private key in a local, password-protected keystore. [Wallet CLI quick start](/wallet-cli/quickstart/).
 :::
 
-### Why does the AI ask for confirmation before every transaction?
+### What should I check when asked to confirm? {#why-does-the-ai-ask-for-confirmation-before-every-transaction}
 
-By design. Every time the AI wants to spend your money, it shows you the full details first: what operation, which tokens and amounts, which chain, estimated fees.
-
-**This is your last safety checkpoint before real money moves. Don't skip it.**
+Check the network, signing account, recipient or contract, amount, fees, and any token approvals against your request. The `wallet-cli` Skill also asks for confirmation before high-risk operations such as account permission changes on any network.
 
 ### How do I switch between testnet and mainnet?
 
-Just tell the AI:
+Name the Skill and network in your request. For example, the standalone SunSwap Skill supports swaps on Nile through `sun-cli`.
 
 ```
-Swap 100 TRX for USDT on the Nile testnet.
+Use the standalone SunSwap Skill to quote a swap of 100 TRX for USDT on Nile.
 ```
 
-The AI switches to testnet automatically. **We strongly recommend testing every new operation on testnet first** — testnet tokens are free, so there's nothing to lose.
+In `sun-cli` 1.2.2, `--network nile` selects the Nile router for `swap:quote`. The `pool list` and `pool top-apy` commands use the same SUN analytics API for Mainnet and Nile and send no network parameter. Their results cannot establish which pools are on Nile.
+
+If you use the `wallet-cli` Skill, its `sunswap swap` command supports Mainnet only. You can test transfers and SunSwap V2/V3/V4 liquidity operations on Nile.
+
+The standalone TronScan Skill queries Mainnet. To check a Nile transaction, set `TX_ID` to its transaction ID and run `wallet-cli tx info --txid "$TX_ID" --network tron:3448148188 -o json`. For Shasta use `tron:2494104990`.
 
 ### Why is there a difference between the quoted and actual price?
 
-Because the blockchain doesn't pause while you're reading the quote. Between seeing the quote and confirming the transaction, a few seconds to a few minutes may pass, and the price can shift.
+A quote reflects the route and price at the time of the request. The price can change before execution. By default, `wallet-cli sunswap swap` calculates the minimum output from the quote for that run and a 0.5% slippage tolerance. Use `--dry-run` to review the expected output, minimum output, and any approvals before a mainnet swap.
 
-The AI handles this with a two-step approach: it shows you a quote first, then right before submitting, it fetches the latest price and uses slippage protection to ensure you don't get a drastically worse deal.
-
-If extreme volatility causes a transaction to fail, try increasing the tolerance: "Swap 100 TRX for USDT with 1% slippage."
+To require a fixed minimum, pass the same `--min-out` in both the preview and execution, in the output token’s smallest units. The CLI returns `slippage_exceeded` if the quote falls below that amount. Changing the minimum or widening the tolerance calls for a new preview and confirmation. [Wallet CLI command reference](/wallet-cli/command-reference/#tron-transaction-execution)
 
 ---
 
@@ -116,7 +102,7 @@ Use the [wallet-cli setup flow](/wallet-cli/quickstart/) for the official wallet
 
 ### Which AI tools support Skills?
 
-The installer targets a broad set of coding agents and assistants — Claude Code, Cursor, Codex, Cline, Gemini CLI, Amp, Zed and many more — either by symlinking into the tool's own skill directory or by copying the files where the tool has no such directory. The OpenClaw one-click installer is paused and is not the recommended entry point for new users. Any AI assistant that can read local skill files works too: point it at `~/.agents/skills/<skill>/SKILL.md`.
+Skills 1.7.4 copies files when installing to one client. With default settings, global installs for Codex use `~/.agents/skills` and those for Claude Code use `~/.claude/skills`. Clients with different directories can share files through symlinks when installed together, or receive separate copies with `--copy`. Within each scope, `skills list` groups same-name installations into one entry and shows one path. If you installed separate copies, use the destination shown for your client when installation finished. The separate OpenClaw one-click installer is paused.
 
 ---
 
@@ -124,25 +110,22 @@ The installer targets a broad set of coding agents and assistants — Claude Cod
 
 ### Can I modify a skill's rules?
 
-Absolutely. Skills are just regular folders on your computer. Edit anything you want.
-
-For example, if you think 20x leverage is still too risky for perpetual trading, open `~/.agents/skills/sunperp-perpetual-futures-trading/resources/sunperp_config.json` and lower the number. Your AI, your rules.
+To lower SunPerp’s default 20x leverage cap, open the SunPerp directory installed for your client and edit `safety.max_leverage` in `resources/sunperp_config.json`. The script checks this cap when you request a leverage change. To check the leverage already set on the exchange, use `position.js get_leverage` with the contract code and margin mode.
 
 ### How do I uninstall or update?
 
-**Uninstall:** Delete the folder.
+**Uninstall a named Skill.** For a global SunSwap installation managed by `npx skills`, run the following in a terminal. This removes the named Skill across clients at that scope, including its managed links and installation record. For a project installation, run both commands in that project and omit `-g`.
 
 ```bash
-rm -rf ~/.agents/skills/sunswap-dex-trading
+npx skills@1.7.4 remove sunswap-dex-trading -g
+npx skills@1.7.4 list -g
 ```
 
-**Update:** Re-run the install command (keep `-g` so it refreshes the global copy) and select the skills to update in the list it shows; they are reinstalled from the latest stable release on `main`. A reinstall replaces each selected Skill folder, so run `npm install` again in the SunPerp, TronScan and USDD folders afterwards.
+**Update a named Skill.** Reinstall from the stable branch with the original client and scope. This example updates SunSwap for Claude Code. Save any local edits you want to keep before reinstalling. For SunPerp, TronScan and USDD, rerun `npm install` in the refreshed Skill directory.
 
 ```bash
-npx skills add https://github.com/BofAI/skills/tree/main -g
+npx --yes skills@1.7.4 add https://github.com/BofAI/skills/tree/main --skill "SunSwap DEX Trading" -a claude-code -g -y
 ```
-
-Do not add `-y`: it also skips the agent selection, so the skills CLI installs into every agent it detects on your machine (plus the universal directories) and overwrites their existing copies — and into all 79 agents it knows (skills 1.7.4) when it detects none. To target one agent and skip the agent prompt, pass `-a <agent>`, for example `-a claude-code`; the skill selection and `Proceed with installation?` still ask. Lines such as `✗ … does not support global skill installation` refer to agents that have no global skill directory; the other agents are installed normally.
 
 ---
 
@@ -150,12 +133,8 @@ Do not add `-y`: it also skips the agent selection, so the skills CLI installs i
 
 ### What's the relationship between "skills" and the "toolbox"?
 
-In one sentence: **The toolbox gives the AI abilities. Skills teach it how to use them.**
-
-The toolbox (MCP Server) provides individual capabilities — "check balance," "send transfer." A skill teaches the AI how to string these capabilities together into a complete workflow — "swap tokens" requires checking balance, getting a quote, confirming price, then executing. The skill defines that sequence.
-
-Analogy: Toolbox = knives, pots, and a stove. Skill = the recipe.
+An MCP server exposes tools to connected clients. Each BANK OF AI Skill describes how to run its own workflow. For example, the standalone SunSwap Skill gets a quote with `sun swap:quote`, and the TronScan Skill runs Node.js scripts. Both work independently of an MCP server. [Skill dependencies](./QuickStart.md)
 
 ### Will installing lots of skills slow things down?
 
-No. The AI only loads a "table of contents" at startup (like glancing at shelf labels). It reads the full skill content only when you actually use it. Hundreds of skills? Still lightning fast.
+Clients that support on-demand loading read Skill names and descriptions first, then load the full instructions for the selected Skill. Startup overhead depends on the client and the number of installed Skills.

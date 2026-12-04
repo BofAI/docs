@@ -7,27 +7,52 @@ description: 'x402 TypeScript SDK 的功能支持矩阵：基于官方 @x402/* C
 
 本页跟踪 x402 SDK 的功能支持情况。
 
-> **SDK（仅 TypeScript）**：x402 是一个**仅 TypeScript** 的 SDK。TRON 机制与 TRON 资源赞助扩展以 `@bankofai/x402-tron` 与 `@bankofai/x402-tron-extensions` npm 包发布，Core、EVM、HTTP/MCP 集成和通用扩展则直接使用 x402 Foundation 官方的 `@x402/*` 包。源码由 pnpm/turbo monorepo 维护，但应用应依赖已发布的包。上一代 Python + TypeScript SDK 的 `legacy/` 归档已在 2.0.0 中从仓库移除，`typescript/packages/legacy/` 下的兼容包也已在 2.1.0 中移除。
+> **SDK（仅 TypeScript）**：BANK OF AI 的 TRON SDK 使用 TypeScript。TRON 机制与 TRON 资源赞助扩展以 `@bankofai/x402-tron` 与 `@bankofai/x402-tron-extensions` npm 包发布，Core、EVM、HTTP/MCP 集成和通用扩展则直接使用 x402 Foundation 官方的 `@x402/*` 包。源码由 pnpm/turbo monorepo 维护，但应用应依赖已发布的包。上一代 Python + TypeScript SDK 的 `legacy/` 归档已在 2.0.0 中从仓库移除，`typescript/packages/legacy/` 下的兼容包也已在 2.1.0 中移除。
 >
-> **当前版本：2.1.4**（2026-11-23）。付款调用链改为基于官方 `@x402/core` `2.29.0`，`@bankofai/x402-tron` `2.1.4` 将其声明为精确版本的 peer 依赖；请搭配对应的官方 HTTP/MCP 集成（`@x402/fetch`、`@x402/axios`、`@x402/express`、`@x402/fastify`、`@x402/hono`、`@x402/next` 或 `@x402/mcp`，均为 `2.29.0`）。TRON 资源赞助由独立的 `@bankofai/x402-tron-extensions` `2.1.4` 提供，它锁定机制包的精确版本——两个 TRON 包需一起升级。EVM 直接使用官方 `@x402/evm` `2.29.0`，通用扩展使用官方 `@x402/extensions` `2.29.0`；本地 EVM 包与 `@bankofai/x402-extensions` 已移除。`@bankofai/x402-core` 及基于它的 `@bankofai/x402-*` HTTP/MCP 适配器不能与 2.1 机制混用——新的 TRON 集成请使用官方 Core 与适配器。从 2.0 升级需要迁移源码，见 [TRON 2.1 迁移指南](https://github.com/BofAI/x402/blob/v2.1.4/docs/migrations/tron-2.1.md)。SDK 要求 **Node.js 24.22.1+（24.x）或 26.12.1+**；可运行示例使用 `@bankofai/agent-wallet` **3.0+**。
+> **稳定版 2.1.6**（2026-12-02）。TRON 机制使用官方 `@x402/core@2.32.0`。根据应用选择同版的 HTTP 或 MCP 适配器。EVM 使用 `@x402/evm@2.32.0`，通用扩展使用 `@x402/extensions@2.32.0`。从 2.0 升级时，需要将旧版 Core 和适配器的导入迁移到官方包。SDK 要求 Node.js **24.22.1+（24.x）或 26.12.1+**。发行版仓库中的钱包示例使用 `@bankofai/agent-wallet@3.1.0-beta.1`。[TRON 2.1 迁移指南](https://github.com/BofAI/x402/blob/v2.1.6/docs/migrations/tron-2.1.md)。
 
 > **2.1.1 Schema 迁移**：官方 Core 现使用原生 **Zod 4.6.6+**。应用若组合 `@x402/core/schemas` 中的 Schema，须使用 Zod 4，并通过 `error.issues` 读取校验详情；Zod 3 的 `error.errors` 别名已移除。付款选项数组（`accepts`）最多 **1,024 项**，超长集合会在逐项校验前被拒绝。升级两个 TRON 包时，同时升级精确版本的 Core peer 及对应传输包。
 
-## TRON SDK 未发布变更 {#unreleased-tron-sdk}
+<span id="unreleased-tron-sdk" />
 
-本次核对的开发分支将 TRON 机制、资源扩展和接入示例同步到官方 x402 **2.32.0**。测试这套组合时，从同一源码检出构建两个 TRON 包。已发布的 **2.1.4** 包要求官方 Core **2.29.0**。
+## TRON SDK 2.1.6 {#tron-sdk-2-1-6}
 
-- TRON 的 `exact`、`upto`、`exact_gasfree` 和 `batch-settlement` 对缺失或格式无效的支付字段返回结构化验证或结算错误。GasFree 返回 `missing_gasfree_payload`，并在 `invalidMessage` 或 `errorMessage` 中指明无效字段。Exact 的支付要求中收款地址无效时，返回 `invalid_exact_tron_pay_to`。
-- 批量结算按合约的 ECDSA 规则校验凭证签名。资源服务端因结算预检失败而取消已验证的付款时，会清除该请求的通道预留。
-- 开发工作区提高了旧版 HTTP 适配器的依赖最低版本。其中旧版 Next.js 适配器要求 Next.js **16.4.1+**。从源码测试时使用该工作区的锁文件。
+两个 TRON 包均已发布 2.1.6 正式版。机制包要求精确版本的官方 Core，资源赞助扩展也锁定同版本的机制包。[2.1.6 发行说明](https://github.com/BofAI/x402/blob/v2.1.6/RELEASE_NOTES.md)。
 
-[已核对的 SDK 源码](https://github.com/BofAI/x402/tree/a6186ee90cae3bbd98fe6e2776e1567a6f560943)。
+| 获取方式 | `@bankofai/x402-tron` 与 `@bankofai/x402-tron-extensions` | `@x402/core` |
+| --- | --- | --- |
+| npm 稳定版（`latest`） | `2.1.6` | `2.32.0` |
+| npm 预发布版（`beta`） | `2.1.6-beta.0` | `2.32.0` |
+| 上一稳定版 | `2.1.5` | `2.32.0` |
+
+独立 Facilitator `v2.3.6` 和 `v2.3.5` 均使用 TRON SDK `2.1.6`，`v2.3.4` 使用 `2.1.5`。[Facilitator 版本说明](/zh-Hans/x402/core-concepts/facilitator/#facilitator-236)
+
+第一条命令安装稳定版机制包。仅在使用 TRON 资源赞助时执行第二条命令。[机制包](https://registry.npmjs.org/@bankofai/x402-tron/2.1.6) · [资源扩展](https://registry.npmjs.org/@bankofai/x402-tron-extensions/2.1.6)。
+
+```bash
+npm install --save-exact @bankofai/x402-tron@2.1.6 @x402/core@2.32.0
+npm install --save-exact @bankofai/x402-tron-extensions@2.1.6
+```
+
+- **核对回执。** 使用 Core 客户端钩子时，SDK 自动取得原支付载荷。手动处理时，调用 `scheme.processSettleResponse(settle, paymentPayload)`，或用 `processPaymentResponse(storage, getHeader, paymentPayload)` 处理响应头。省略原载荷时，本地通道状态不会更新。
+- **恢复通道。** 客户端按原支付的网络及通道核对成功回执。对于充值和凭证付款，累计扣款须处于此前已记账金额与本次凭证及本地授权上限之间。旧缓存缺少可信上限时，客户端会在再次签名前从链上恢复状态。多个进程共用同一存储时，应在存储后端实现原子的 `updateChannel`。默认锁只协调同一进程内共用该存储实例的操作。
+- **协作退款。** 资源服务端须取得通道收款方授权者的退款签名。退款同时包含领取操作时，还须附上领取签名。买家调用 `await scheme.refund(url, options)` 时，HTTP `200` 也可能带回失败回执。记录退款前请核对回执的 `success` 和网络。若 `success` 为 `false`，请查看 `errorReason`。[退款签名与升级说明](/zh-Hans/x402/core-concepts/facilitator/#facilitator-235)。
+- **选择退款通道。** `scheme.refund(url, options)` 会重新发起一次未付款的 GET 请求，并选择新报价中的第一个 TRON `batch-settlement` 选项。退款时请使用仅提供原 TRON 通道的路由，确保网络、代币、收款地址、收款方授权者和 `withdrawDelay` 与原通道一致，并沿用建通道时的买家钱包、付款方授权者和 salt。[SDK 退款实现](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/batch-settlement/client/refund.ts)。
+
+### 2.1.5 引入的支付校验 {#tron-sdk-2-1-5}
+
+- TRON 的 `exact`、`upto`、`exact_gasfree` 和 `batch-settlement` 对缺失或格式无效的支付字段返回结构化验证或结算错误。Exact 的支付要求中收款地址无效时，返回 `invalid_exact_tron_pay_to`。
+- GasFree 的内层支付载荷缺失或不是对象时，返回 `missing_gasfree_payload`，诊断信息为 `Missing or invalid GasFree payload`。如果缺少 `gasfree.receiver` 等必填字段，错误码相同，诊断信息会指明字段名。验证时诊断信息位于 `invalidMessage`，结算时位于 `errorMessage`。载荷通过上述检查后，若金额校验发现 `requirements.amount` 无效，或签名金额低于要求金额，则返回 `gasfree_amount_mismatch`。
+- GasFree 中继以 JSON 数字接收签名许可中的 `deadline`、`version` 和 `nonce`。这些字段须为无符号整数字符串，且数值不超过 `Number.MAX_SAFE_INTEGER`。超限时返回 `missing_gasfree_payload`，诊断信息会指明字段。
+- 批量结算按合约的 ECDSA 规则校验凭证签名。若验证后取消付款、业务处理失败或结算预检失败，资源服务端会释放该请求的通道预留。当校正用的 HTTP 402 报告累计金额不一致，或累计金额低于链上已领取金额时，客户端会校验响应中的金额和凭证签名。如果缺少 `chargedCumulativeAmount`、`signedMaxClaimable` 或 `signature` 中的任一项，客户端会读取链上通道，将本地累计扣款额设为链上的 `totalClaimed`。如果字段齐全但校验失败，则保留原有本地状态。
+
+2.1.5 发布时，旧版 `@bankofai` HTTP 适配器也提高了依赖下限。`@bankofai/x402-axios` 的包版本为 `1.1.2`，Express、Fastify、Hono 和 Next.js 的 `@bankofai` 适配器版本为 `1.1.4`，其中 Next.js 适配器要求 Next.js **16.4.1+**。从源码测试时使用工作区锁文件。[适配器源码](https://github.com/BofAI/x402/tree/v2.1.6/typescript/packages/http)。
 
 ## 依赖安全 {#dependency-security}
 
-SDK **2.1.4** 仓库的锁文件将两个 TRON 包及 TypeScript 示例解析到 **TronWeb 6.5.2**。该版本加强了对节点交易响应和广播确认的校验。机制包声明 `tronweb: ^6.5.2`，资源扩展固定使用 `6.5.2`。实际安装版本以应用的锁文件为准。参见 [2.1.4 发布说明](https://github.com/BofAI/x402/blob/v2.1.4/RELEASE_NOTES.md)。
+SDK **2.1.6** 仓库的锁文件将两个 TRON 包及 TypeScript 示例解析到 **TronWeb 6.5.2**。该版本加强了对节点交易响应和广播确认的校验。机制包声明 `tronweb: ^6.5.2`，资源扩展固定使用 `6.5.2`。实际安装版本以应用的锁文件为准。参见 [2.1.6 发布说明](https://github.com/BofAI/x402/blob/v2.1.6/RELEASE_NOTES.md)。
 
-2.1.4 源码工作区将 TronWeb 的 Axios 锁定为 **1.21.0**，将 follow-redirects 锁定为 **1.16.2**。这些版本对应发布源码的检出。通过 npm 包接入时，请检查应用自己的锁文件，并在应用根目录按需配置依赖覆盖。参见 [2.1.4 工作区锁文件与依赖覆盖](https://github.com/BofAI/x402/tree/v2.1.4/typescript)。
+2.1.6 源码工作区将 TronWeb 的 Axios 锁定为 **1.21.0**，将 follow-redirects 锁定为 **1.16.2**。这些版本对应发布源码的检出。通过 npm 包接入时，请检查应用自己的锁文件，并在应用根目录按需配置依赖覆盖。参见 [2.1.6 工作区锁文件与依赖覆盖](https://github.com/BofAI/x402/tree/v2.1.6/typescript)。
 
 ---
 
@@ -38,7 +63,7 @@ SDK **2.1.4** 仓库的锁文件将两个 TRON 包及 TypeScript 示例解析到
 | `@bankofai/x402-tron` | TRON 机制：`exact`、`upto`、`batch-settlement`、`exact_gasfree`；TRON signer 工厂、`/rpc` 与 `/transactions` 工具、TRON logger |
 | `@bankofai/x402-tron-extensions` | TRON 授权资源赞助（`trc20ApprovalResourceSponsoring`）：声明、client 预签名扩展、facilitator runtime 与协调器——2.1.0 起移入此包 |
 | `@x402/core`（官方） | 协议类型、client/facilitator/server 引擎、`HTTPFacilitatorClient` |
-| `@x402/evm`（官方） | EVM 机制：`exact`、`upto`、`batch-settlement`，另含 `auth-capture` 的 client（`@x402/evm/auth-capture/client`，不导出 server 与 facilitator） |
+| `@x402/evm`（官方） | EVM 付款方案：`exact`、`upto`、`batch-settlement` 与 `auth-capture` |
 | `@x402/fetch`（官方） | 包装 `fetch` 的 client（`wrapFetchWithPayment`） |
 | `@x402/express`（官方） | Express server 中间件 |
 | `@x402/hono`（官方） | Hono server 中间件 |
@@ -79,47 +104,51 @@ SDK **2.1.4** 仓库的锁文件将两个 TRON 包及 TypeScript 示例解析到
 | `eip155:8453`（Base 主网） | - | ✅ |
 | `eip155:84532`（Base Sepolia） | - | ✅（CLI/SDK 测试） |
 
-> **TRON 标识格式**：自 `@bankofai/x402-tron` 2.0.0 起，SDK 常量使用十进制 CAIP-2 引用。旧的十六进制形式（`tron:0x2b6653dc`、`tron:0xcd8690dc`、`tron:0x94a9059e`）仍可作为输入别名使用，并会被规范化为十进制形式。官方 facilitator 的 `/supported` 返回十进制标识。
+> 报价和方案注册请使用上表中的十进制标识。通过 Core 直接注册时，先用 `normalizeTronNetwork()` 转换旧配置中的十六进制 TRON 标识。[TRON 网络标识](/zh-Hans/x402/core-concepts/network-and-token-support/)。
 
-> EVM 支持来自官方 `@x402/evm` 2.29.0。其默认资产注册表覆盖 Base、Base Sepolia、Ethereum、Polygon、Arbitrum One/Sepolia、Avalanche、Celo、Sei、MegaETH、Monad、Stable、XDC、Flare、Mezo、Radius、ADI、HPP、Igra 等链，但**不包括 BSC**。在 BSC 上，路由价格须写成显式的 `{ asset, amount, extra }` 对象（写 `$` 价格会报 `No default asset configured for network eip155:56`），client 也须把该资产加入 `spendControls.allowedAssets`。Base Sepolia 保留用于 CLI/SDK 测试。
+> EVM 支持来自官方 `@x402/evm` 2.32.0。其默认资产注册表覆盖 Base、Base Sepolia、Ethereum、Polygon、Arbitrum One/Sepolia、Avalanche、Celo、Sei、MegaETH、Monad、Stable、XDC、Flare、Mezo、Radius、ADI、HPP、Igra 等链，但**不包括 BSC**。在 BSC 上，路由价格须写成显式的 `{ asset, amount, extra }` 对象（写 `$` 价格会报 `No default asset configured for network eip155:56`），客户端也须把该资产加入 `spendControls.allowedAssets`，并在该条目中以最小单位设置 `maxAmountPerPayment` 才能限制单笔金额。Base Sepolia 保留用于 CLI/SDK 测试。
 
 ---
 
 ## 付款方案
 
-x402 定义了五种命名付款方案。其中四种按链族提供 client + server + facilitator 三件套；`auth-capture` 目前仅提供 EVM client 实现。
+下表列出五种付款方案及各自支持的链。
 
 | 方案 | EVM | TRON | 说明 |
 |--------|-----|------|-------------|
 | `exact` | ✅ | ✅ | 支付精确金额。ERC-3009 `transferWithAuthorization`（无 gas）或 Permit2（一次性 `approve(Permit2)`）用于普通 ERC-20。 |
 | `upto` | ✅ | ✅ | 按量计费——client 签署最高至最大金额的 Permit2 授权；server 仅结算实际用量（≤ max）。 |
-| `batch-settlement` | ✅ | ✅ | 支付通道：链上一次性存入，然后用链下凭证支付多次请求；facilitator 批量 claim 并在一笔交易中结算。含退款路径。 |
+| `batch-settlement` | ✅ | ✅ | 付款人存入通道资金，按请求签署链下累计凭证。`claim` 将凭证金额记入应付余额，随后单独的 `settle` 交易向收款方转账。支持退款。 |
 | `exact_gasfree` | ❌ | ✅ | 仅 TRON。用 USDT/USDD 付款**无需持有 TRX 支付 gas**——由 relayer 通过 GasFree API 支付链上 energy。 |
-| `auth-capture` | ⚠️ 仅 Client | ❌ | 可退款的 Base Commerce Payments 授权/扣款流程。当前发布包尚未提供对应的 server 或 facilitator 实现。 |
+| `auth-capture` | ✅ | ❌ | Base Commerce Payments。官方 EVM 包提供客户端、资源服务端和 Facilitator，支持扣款、撤销授权和退款。 |
 
-SDK 2.1.4 会在客户端签名前校验 TRON `exact` 的资产地址、正整数最小单位金额与转账方式。Facilitator 还会核对授权格式是否匹配选定方式，并在结算前读取付款方余额及适用的 Permit2 额度。 [TRON 转账方式](/zh-Hans/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method) · [Facilitator 错误](/zh-Hans/x402/core-concepts/facilitator/#tron-exact-errors)
+SDK 2.1.6 会在客户端签名前校验 TRON `exact` 的资产地址、正整数最小单位金额与转账方式。Facilitator 还会核对授权格式是否匹配选定方式，并在结算前读取付款方余额及适用的 Permit2 额度。 [TRON 转账方式](/zh-Hans/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method) · [Facilitator 错误](/zh-Hans/x402/core-concepts/facilitator/#tron-exact-errors)
 
 ### 付款流程（1.1.0 新增）
 
-scheme/network server 现在会按资产转账方式声明自己支持哪些付款流程。`upfront` 与 `escrow` 会通过 `extra.paymentFlow` 在协议中传递；`authorization` 是默认流程，不会写入 `extra`——字段缺失即代表它：
+每种付款方案按资产转账方式声明支持的流程。`extra.paymentFlow` 可指定流程。若省略该字段，则使用方案为该转账方式声明的默认值。
 
 | 流程 | 含义 |
 |------|------|
-| `authorization` | client 签署授权，facilitator 在结算时划走资金——即 `exact` / `upto` 的经典行为，也是默认流程。 |
-| `upfront` | client 在资源交付前先转出资金。 |
-| `escrow` | 资金先锁进托管，之后再捕获、作废或退款，而不是直接转给卖家。 |
+| `authorization` | 处理付费资源请求时，服务端先验证授权，再执行业务处理函数，结算成功后向客户端返回结果。 |
+| `upfront` | 客户端签署付款授权，资源服务端先请求 facilitator 结算，再执行受保护的业务处理函数。 |
+| `escrow` | 服务端先锁定资金，再执行业务处理函数。EVM 的 `auth-capture` 默认使用 `sync` 模式，在业务成功后扣款。选择 `deferred` 时可以稍后扣款。 |
 
-v1.0 的 `SchemeNetworkServer` 实现可以不声明付款流程，它们会继续沿用 authorization 流程。
+对于 TRON 的 `batch-settlement` 凭证，如果资源服务器保存了仍在有效期内的通道快照，且通道的 `payerAuthorizer` 为非零地址，就可以在本地验证签名。缺少这些条件时可交由 Facilitator 验证。业务处理成功后，服务端在本地记录本次凭证对应的费用，结算结果为 `success: true`、`transaction: ""`。收款随后在链上完成。
 
-TRON 的 server 方案（`exact`、`upto`、`batch-settlement`、`exact_gasfree`）以及 EVM 的 `upto` 与 `batch-settlement` 只声明 `authorization`。官方 EVM `exact` 方案（`@x402/evm`）在 `eip3009` 和 `permit2` 下还支持 `upfront`：路由在该付款选项上设置 `extra: { paymentFlow: "upfront" }` 即可启用，只有这时 `extra.paymentFlow` 才会出现在协议数据里。没有任何内置方案声明 `escrow`，它仍是留给自定义方案的钩子。
+将自定义 `SchemeNetworkServer` 迁移到 Core 2.32.0 时，请声明 `defaultAssetTransferMethod`，并为每种支持的转账方式填写 `paymentFlows`。若某种转账方式只使用授权流程，对应条目应为 `{ supported: ["authorization"], default: "authorization" }`。缺少流程表会导致服务端生成付款报价失败。
 
-> **x402 Foundation v2 兼容性**：`exact` 方案（EVM 和 TRON）符合 **x402 Foundation** 发布的 v2 线格式。标准 v2 client 可与本 SDK 的 server 互通，反之亦然。详见[网络与代币支持 → `exact` 方案](./core-concepts/network-and-token-support.md#exact-scheme)。
+TRON 的四种方案及 EVM 的 `upto`、`batch-settlement` 仅支持 `authorization`。EVM 的 `exact` 默认使用 `authorization`，在 `eip3009` 和 `permit2` 下也可以显式选择 `upfront`。EVM 的 `auth-capture` 对这两种转账方式均默认使用 `escrow`，也支持显式选择 `authorization`。
+
+> **与 x402 Foundation v2 的兼容性**。TRON 和 EVM 的 `exact` 使用相同的 v2 消息格式。付款客户端仍须注册报价所用网络的方案，并支持该代币和转账方式。[网络与代币支持](./core-concepts/network-and-token-support.md#exact-scheme)。
 
 ---
 
 ## 扩展（Extensions） {#extensions}
 
-通用协议扩展——`bazaar`、`sign-in-with-x`、`offer-receipt`、`payment-identifier`、`eip2612-gas-sponsoring`、`erc20-approval-gas-sponsoring` 与 `builder-code`——来自官方 `@x402/extensions` `2.29.0`：大多通过 `@x402/extensions/bazaar` 这类子路径导入，两个 EVM gas 赞助扩展从包根导入。TRON 的 `trc20-approval-resource-sponsoring` 单独发布在 `@bankofai/x402-tron-extensions` 中，从包根及 `/trc20-approval-resource-sponsoring`（其下另有 `/client`、`/facilitator`、`/resourceService`）导出。由 resource server 在 `PaymentRequired.extensions` 中声明某个扩展；赞助类扩展与 `payment-identifier` 只在 server 声明后才生效，而 `builder-code` 的归属码由注册了它的一方自行附加，不依赖 server 声明。
+通用协议扩展——`bazaar`、`sign-in-with-x`、`offer-receipt`、`payment-identifier`、`eip2612-gas-sponsoring`、`erc20-approval-gas-sponsoring` 与 `builder-code`——来自官方 `@x402/extensions` `2.32.0`：大多通过 `@x402/extensions/bazaar` 这类子路径导入，两个 EVM gas 赞助扩展从包根导入。TRON 的 `trc20-approval-resource-sponsoring` 单独发布在 `@bankofai/x402-tron-extensions` 中，从包根及 `/trc20-approval-resource-sponsoring`（其下另有 `/client`、`/facilitator`、`/resourceService`）导出。资源服务端在 `PaymentRequired.extensions` 中声明赞助类扩展或 `payment-identifier` 后，对应扩展才会生效。
+
+使用 `builder-code` 时，将 `declareBuilderCodeExtension(appCode)` 放在路由的 `extensions["builder-code"]` 下，402 报价才会包含应用归属码。仅注册 `builderCodeResourceServerExtension` 时，报价中没有应用归属码。客户端可独立注册 `BuilderCodeClientExtension`，在付款时附加自己的服务码。Facilitator 也可在构造结算交易时附加自己配置的归属码。
 
 ### TRON 授权资源赞助（1.2.0 新增，2.1.0 起为独立包）
 
@@ -127,34 +156,33 @@ TRON 的 server 方案（`exact`、`upto`、`batch-settlement`、`exact_gasfree`
 
 | 角色 | 做什么 |
 |------|--------|
-| Resource server | **主动启用**——将 `declareTrc20ApprovalResourceSponsoringExtension()` 展开到路由的 `extensions` 里。该路由必须使用 `extra.assetTransferMethod: "permit2"`。 |
-| Client | **主动启用**（2.1.0 起）——注册完付款 scheme 后，调用 `client.registerExtension(createTrc20ApprovalResourceSponsoringClientExtension(signer))`。当 server 声明了版本 `1`、所选路径为 Permit2、且当前 Permit2 授权额度不足时，它会附上已签名的授权交易。未注册时，受赞助的付款会报 `trc20_approval_client_extension_not_registered`。 |
-| Facilitator | **主动启用**——用 `createTrc20ResourceSponsoringRuntime({ ... })` 构造 runtime，再注册 `createTrc20ApprovalResourceSponsoringExtension(runtime)`，两者均来自 `@bankofai/x402-tron-extensions`。facilitator 缺少 runtime 时返回 `sponsor_runtime_unavailable`。 |
+| Resource server | **主动启用**——将 `declareTrc20ApprovalResourceSponsoringExtension()` 展开到路由的 `extensions` 里。所选报价须使用 Permit2。 |
+| Client | 注册支付方案后，调用 `client.registerExtension(createTrc20ApprovalResourceSponsoringClientExtension(signer))`。路由声明版本 `1` 且需要 Permit2 授权时，支持 `signPermit2Approval` 的签名器可以附上已签名的授权交易。客户端漏注册扩展会触发 `trc20_approval_client_extension_not_registered`。 |
+| Facilitator | **主动启用**——用 `createTrc20ResourceSponsoringRuntime({ ... })` 构造 runtime，再注册 `createTrc20ApprovalResourceSponsoringExtension(runtime)`，两者均来自 `@bankofai/x402-tron-extensions`。请求附带授权交易而 SDK 机制缺少 runtime 时，会返回 `sponsor_runtime_unavailable`。独立 HTTP 服务先检查访问权限。已认证请求在未启用赞助的网络上申请赞助时，收到 HTTP `403 sponsor_network_disabled`。 |
+
+扩展声明对整个路由生效。客户端扩展会在签名前核对所选网络和签名器网络。如果同一 URL 还提供其他网络，注册了 Nile 扩展的客户端选中其他网络时会收到 `approval_signer_network_mismatch`。可为需要赞助的 Nile 路由使用独立 URL。
+
+如果自定义签名器缺少 `signPermit2Approval`，已注册的扩展会在需要授权时调用 `ensureAllowance`。该方法返回 `true` 时，付款继续，载荷中没有附带的授权交易。返回 `false` 时报 `approval_allowance_insufficient`。若两种方法都未提供，则报 `approval_signing_capability_missing`。
 
 适用于 TRON 的 `exact`（`assetTransferMethod: "permit2"`）、TRON 的 `upto`，以及 `batch-settlement` 的 Permit2 **存入/补充**路径；不用于 EIP-3009 转账，也不用于批量结算的凭证、claim、settle 与退款路径。它只赞助那一笔 `approve` 交易——付款金额、收款方、nonce、截止时间仍然只由 scheme 载荷决定，且这笔 `approve` 内部不会向用户收取任何费用。也没有新增接口：流程仍为 `402 Payment Required` → `PAYMENT-SIGNATURE` → `/verify` → `/settle`。
 
+沿用 Nile 卖家快速入门中已导入的 `TRON_NILE` 和已校验的 `payTo`，将下列路由配置传给 `new x402HTTPResourceServer(server, routes)`，并使用已有的 `GET /credit` 处理函数。TRON 方案会把 `1 USDT` 解析为 Nile USDT 合约并选择 Permit2。
+
 ```typescript
 import type { RoutesConfig } from "@x402/core/http";
-import { TRON_NILE } from "@bankofai/x402-tron";
 import { declareTrc20ApprovalResourceSponsoringExtension } from "@bankofai/x402-tron-extensions";
 
 const routes: RoutesConfig = {
-  "GET /weather": {
+  "GET /credit": {
     accepts: [
       {
         scheme: "exact",
         network: TRON_NILE,
-        payTo: "T...",
-        price: {
-          amount: "1000000",
-          asset: "T...",
-          extra: { assetTransferMethod: "permit2" },
-        },
+        payTo,
+        price: "1 USDT",
       },
     ],
-    extensions: {
-      ...declareTrc20ApprovalResourceSponsoringExtension(),
-    },
+    extensions: declareTrc20ApprovalResourceSponsoringExtension(),
   },
 };
 ```
@@ -191,16 +219,40 @@ EVM 签名使用官方 `@x402/evm` 的公开 signer 适配器（例如 `toClient
 | 授权额度检查 | ✅ |
 | 签名（TRON，TIP-712） | ✅ |
 | 签名（EVM，EIP-712） | ✅ |
-| 余额感知的付款选择（`filterAffordableRequirements`） | ✅ 仅 TRON |
-| 最低价代币选择策略 | ✅ 仅 TRON |
+| 按余额筛选报价（`filterAffordableRequirements`） | ✅ 仅 TRON，应用显式调用 |
+| 选择最低价报价（`createCheapestTokenSelector`） | ✅ 仅 TRON，由应用启用 |
 | GasFree（零 gas TRON 付款） | ✅ |
 | 消费管控（默认资产白名单 + 单笔上限） | ✅ —— **1.1.0 起默认开启** |
 | 按资产的原子单位上限（`allowedAssets[].maxAmountPerPayment`） | ✅ |
 | 付款选择策略（`PaymentPolicy`） | ✅ |
 | 生命周期钩子（`onBeforePaymentCreation`、`onAfterPaymentCreation`、`onPaymentCreationFailure`、`onPaymentResponse`） | ✅ |
 
+`new x402Client()` 先筛选兼容报价并应用消费限制和付款策略。同一批候选中，它优先选择 `extra.paymentFlow` 为 `authorization` 或省略该字段的报价，然后按卖家给出的顺序选第一条。
+
+TRON 的 `createCheapestTokenSelector()` 按已注册精度换算代币金额，对未知合约默认采用六位小数。比较自定义代币前请先注册其实际精度。选择器使用 JavaScript `Number`，数值相等时保留第一条。例如，Nile Permit2 USDD 的 `1000000000000000001` 和 `1000000000000000000` 个最小单位会被视为相等。同一种代币若需精确排序，请用 `BigInt` 比较最小单位金额。排序不计手续费和汇率。
+
+调用 `await filterAffordableRequirements(scheme, offers)` 时，请传入与该方案及其签名器网络匹配的报价。即使报价指定另一条链，TRON `exact` 仍会在签名器所属网络读取余额。该辅助函数会剔除预计所需总额超过余额的报价。如果余额读取或费用估算失败，则保留该报价。两个辅助函数都从 `@bankofai/x402-tron` 导入。
+
 :::caution 消费管控默认开启
-1.1.0 起，client 只会支付默认资产注册表中认识的资产，且每笔付款上限为 `DEFAULT_MAX_AMOUNT_PER_PAYMENT`（约合 `$1`）。要提高上限，用 `spendControls.maxAmountPerPayment`（`Money` 值，或 `false` 取消上限）。要支付自定义代币，把它列入 `spendControls.allowedAssets`（可单独设置 `maxAmountPerPayment`，但该值必须是最小单位的整数，而非美元金额），或设 `allowedAssets: true` 放行任意资产。`spendControls: false` 则整体关闭该防护。
+自 1.1.0 起，客户端默认只接受默认资产，每笔上限为 `$1`（`DEFAULT_MAX_AMOUNT_PER_PAYMENT`）。`spendControls.maxAmountPerPayment` 用于调整默认资产的美元限额，设为 `false` 可取消该限额。
+
+非默认代币加入允许列表后，只有在其 `allowedAssets` 条目中按代币最小单位设置 `maxAmountPerPayment`，才有单笔上限。沿用买家快速入门中的 `client` 和 `TRON_NILE`，以下配置将 Nile 上用于 Permit2 的 USDD 合约（18 位小数）的单笔上限设为 **1 USDD**，Nile USDT 仍使用默认的 `$1` 上限。
+
+```typescript
+client.setSpendControls({
+  allowedAssets: [
+    {
+      network: TRON_NILE,
+      asset: "TGjgvdTWWrybVLaVeFqSyVqJQWjxqRYbaK",
+      maxAmountPerPayment: "1000000000000000000",
+    },
+  ],
+});
+```
+
+若要用买家快速入门支付 1 USDD，请同步将报价策略的 `expectedAsset` 改为上面的 USDD 合约，并将 `expectedAmount` 设为 `"1000000000000000000"`。卖家报价中的代币、收款地址和金额也须匹配。
+
+`allowedAssets: true` 放行所有资产，此时非默认代币没有单笔上限。`spendControls: false` 关闭全部消费管控。
 :::
 
 ---
@@ -229,13 +281,13 @@ EVM 签名使用官方 `@x402/evm` 的公开 signer 适配器（例如 `toClient
 | 确认交易（回执轮询） | ✅ |
 | 扩展钩子（`onBeforeSettle` / `onAfterSettle` / `onSettleFailure`） | ✅ |
 | EVM 智能账户——已部署账户、ERC-7702 委托、ERC-6492 反事实钱包 | ✅ —— 签名验证在 facilitator 侧；ERC-6492 需显式配置 `eip6492AllowedFactories` 白名单 |
-| 待确认结算（`settlement_pending`） | ✅ —— 2.0.0 新增。交易已广播但回执尚未确定时，结算返回非终态的 `settlement_pending` 并保留原交易 ID；应对账该交易，而不是重新提交。TRON 回执等待默认 90 秒（`createFacilitatorTronSigner` 的 `confirmationTimeoutMs`） |
+| 待确认结算（`settlement_pending`） | ✅，2.0.0 新增。若 `transaction` 中有哈希，请到对应网络查询回执。使用 TRON `exact_gasfree` 时，中继可能已受理请求，但尚无链上哈希。若 `transaction` 为空且结算响应含 `extra.gasfreeTraceId`，请保存该追踪编号，凭它与服务方核对原请求。TRON 签名器等待链上回执的默认时间为 90 秒（`createFacilitatorTronSigner` 的 `confirmationTimeoutMs`）。 |
 | 待确认结算恢复（TRON） | ✅ —— 2.1.0 新增。TRON facilitator 各 scheme 在等待回执前先保存原交易 ID（或 GasFree 中继 trace），同一笔付款重试时会续接该交易，而不会再次广播。默认的 `InMemoryTronPendingSettlementStore` 只覆盖单个进程；需要重启恢复或多副本部署时，通过构造参数 `pendingSettlementStore` 注入持久化、可共享的 `TronPendingSettlementStore`。广播后保存失败返回 `settlement_store_unavailable`（保留已知交易 ID）；结算回调未处理的异常返回 `settlement_execution_failed` |
 | `upto` 预检读取（TRON） | ✅ —— 2.1.0 新增。授权额度/余额读取失败或返回格式异常时，在广播任何结算交易之前返回 `chain_read_failed` |
 
-> 自托管示例 facilitator（`facilitator/basic`）暴露 `/verify`、`/settle`、`/supported`。官方托管 facilitator 额外提供结算记录查询 `GET /payments/tx/{tx_hash}` 与 `GET /payments`，以及 `/health`——详见[官方 Facilitator](./core-concepts/OfficialFacilitator.md)。Prometheus 指标在独立的监控端口上（发布配置中为 `9001`），不在对外 API 端口。没有 `/fee/quote` 端点：SDK 的各方案不收取 facilitator 费用。
+> 自托管示例 facilitator（`facilitator/basic`）暴露 `/verify`、`/settle`、`/supported`。官方托管 facilitator 额外提供结算记录查询 `GET /payments/tx/{tx_hash}` 与 `GET /payments`，以及 `/health`——详见[官方 Facilitator](./core-concepts/OfficialFacilitator.md)。独立服务的内置配置默认用 `8001` 提供 API、用 `9001` 提供 Prometheus 指标。API 与监控端口配置相同时，两者共用同一监听端口。上述服务均未提供 `/fee/quote` 端点。
 >
-> 2.1.0 起，`HTTPFacilitatorClient` 来自官方 `@x402/core`（当前为 `2.29.0`）：使用带类型的超时错误，默认超时为 90 秒；仓库示例显式设置了 `timeoutMs: 120_000`。切换到官方 HTTP/MCP 包后，请重新核对请求超时设置。其限流重试（3 次）只作用于 `getSupported()`——`verify()` 与 `settle()` 遇到 429 会直接抛给调用方，不会重试。
+> 自 2.1.0 起，`HTTPFacilitatorClient` 来自官方 `@x402/core` 包。2.32.0 版使用带类型的超时错误，默认超时为 90 秒。仓库示例显式设置了 `timeoutMs: 120_000`。使用 `exact_gasfree` 时，提交请求后，SDK 轮询中继状态的默认超时就有 120 秒。若 HTTP 超时也设为 120 秒，卖家可能在收到追踪 ID 前超时。配置 GasFree 路由时，应为校验、提交、轮询及返回响应都留出时间。遇到 HTTP `429` 时，`getSupported()` 总共最多请求 3 次，含首次请求和最多 2 次重试。`verify()` 和 `settle()` 会将首次收到的 `429` 直接报告给调用方。
 
 ---
 

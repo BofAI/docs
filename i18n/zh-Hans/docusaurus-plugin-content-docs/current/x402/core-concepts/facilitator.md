@@ -16,7 +16,7 @@ Facilitator 是一种中间件服务，主要负责：
 
 - **验证载荷**：校验客户端提交的支付载荷的有效性。
 - **执行结算**：代表服务端将交易提交至区块链进行结算。
-- **代币转移**：执行对应方案的链上结算——ERC-3009 `transferWithAuthorization`、通过 `x402ExactPermit2Proxy`（`exact`）或 `x402UptoPermit2Proxy`（`upto`）的 Permit2 转账、批量 settlement claim，或 GasFree relay。
+- **代币转移。** Facilitator 根据支付方案提交 ERC-3009 `transferWithAuthorization`、通过 `x402ExactPermit2Proxy`（`exact`）或 `x402UptoPermit2Proxy`（`upto`）执行的 Permit2 转账，或向 GasFree 中继发起请求。`batch-settlement` 的 `claim` 在链上登记应付金额，后续的 `settle` 才把资金转给收款人。
 
 通过引入 Facilitator，服务端无需维护与区块链节点的直连，也无需自行实现复杂的签名验证逻辑。这不仅降低了运维复杂度，还能确保交易验证的准确性与实时性。
 
@@ -24,7 +24,7 @@ Facilitator 是一种中间件服务，主要负责：
 
 - **支付验证**：确认客户端提交的签名载荷严格符合服务端声明的支付要求。
 - **支付结算**：将验证通过的交易提交至区块链网络，并监控上链状态。
-- **结算记录**：每次拿到结算机制结果（成功或失败）的 settle 尝试写入一行，因此失败与重试都会累积。在结算之前或结算过程中被拒绝的请求不写记录：请求体格式错误（400）、赞助访问被拒（403/503）、Permit2 重放防护错误，以及内部错误（500）。表上有一个针对 (`network`, `asset`, `payer`, `nonce`) 且条件为 `status = 'success'` 的部分唯一索引，保证每笔授权至多一条*成功*记录，与链上的重放保护（同一笔授权只能结算一次）互为补充。它同时支持记录查询，调用方认证后才按卖家过滤。保存失败只会记日志，绝不影响 `/settle` 的返回。
+- **结算记录**。服务按结算机制返回的结果记录每次尝试，已广播但尚待回执的交易也可能留下失败记录。请求体校验失败、赞助访问被拒、没有交易哈希的 Permit2 预检错误，以及结算调用抛出的内部错误会在写入前返回。当 `network`、`asset`、`payer`、`nonce` 均有值时，数据库仅允许这一组合保留一条成功记录。失败记录可以重复，批量结算的空 nonce 也允许多次记账。保存失败会写日志，调用方仍收到原始结算结果。
 - **结果反馈**：将验证与结算结果返回给服务端，作为服务端决定是否交付资源的依据。
 
 > **注意**：Facilitator **不持有资金**，也不充当托管方——它仅根据客户端签名的指令执行验证与链上操作。
@@ -36,7 +36,7 @@ Facilitator 是一种中间件服务，主要负责：
 - **降低运维门槛**：服务端无需直接处理区块链节点交互或 RPC 管理。
 - **协议标准化**：确保跨服务的支付验证与结算流程保持一致。
 - **快速集成**：服务端仅需极少的区块链开发工作即可开始接收支付。
-- **资源费管理**：Facilitator 负责支付交易执行所需的 TRX（能量 Energy 和带宽 Bandwidth）/BNB，降低了服务端的持有成本。自 SDK 1.2.0 起，TRON 的 Facilitator 还可以选择启用 `trc20ApprovalResourceSponsoring` 扩展，向付款方临时委托自己的 Stake 2.0 能量（必要时还有带宽），使付款方的首笔 `approve(Permit2)` 无需 TRX。该能力需要主动启用：Facilitator 必须注册赞助 runtime，并配套有界的赞助策略与持久化的操作协调器。无论哪种代付，资源服务端都还要在路由上声明对应扩展——正是这个声明让 SDK 客户端附带代付载荷（Facilitator 本身并不校验它，因此非 SDK 客户端可以绕过这一步）。EVM 网络上有对应的能力——为付款方的 ERC-20 `approve` 代付 gas——但 SDK 不会替你接好：自建 Facilitator 必须自行注册该扩展。官方 Facilitator 已为其服务的 EVM 网络注册，并在 Nile 上为持有 API Key 的调用方启用了 TRON 授权资源赞助，详见[官方 Facilitator](./OfficialFacilitator.md)。
+- **资源费管理**：由 Facilitator 广播的结算交易消耗其钱包的 TRON 能量和带宽，或由该钱包支付 EVM gas 费。自 SDK 1.2.0 起，TRON 的 Facilitator 还可以选择启用 `trc20ApprovalResourceSponsoring` 扩展，向付款方临时委托自己的 Stake 2.0 能量（必要时还有带宽），使付款方的首笔 `approve(Permit2)` 无需 TRX。该能力需要主动启用：Facilitator 必须注册赞助 runtime，并配套有界的赞助策略与持久化的操作协调器。资源服务端在路由上声明该扩展，SDK 客户端据此在需要赞助时附上授权载荷。Facilitator 按已配置的策略校验收到的请求。EVM 网络上有对应的能力——为付款方的 ERC-20 `approve` 代付 gas——但 SDK 不会替你接好：自建 Facilitator 必须自行注册该扩展。官方 Facilitator 已为其服务的 EVM 网络注册，并在 Nile 上为持有 API Key 的调用方启用了 TRON 授权资源赞助，详见[官方 Facilitator](./OfficialFacilitator.md)。
 
 虽然开发者可以选择在本地自行实现验证与结算逻辑，但使用 Facilitator 能显著加速开发周期并确保协议实现的规范性。
 
@@ -51,7 +51,7 @@ Facilitator 是一种中间件服务，主要负责：
 | **适合人群** | 大多数卖家，特别是刚开始使用 x402 的用户 | 需要完全掌控结算钱包、RPC 节点以及注册哪些网络/方案的高级用户 |
 | **是否需要维护服务器** | 不需要 | 需要 |
 | **是否需要结算钱包** | 不需要 | 需要——通过 `@bankofai/agent-wallet` 解析的有余额钱包（用于支付网络手续费）|
-| **上手难度** | 低（申请 API Key 即可）| 中（需部署和配置服务）|
+| **上手难度** | 低（配置服务地址即可）| 中（需部署和配置服务）|
 | **网络与方案控制** | 固定集合 | 完全自定义 |
 | **推荐场景** | 测试、快速上线、中小规模应用 | 大规模生产、私有化或合规要求场景 |
 
@@ -61,7 +61,7 @@ Facilitator 是一种中间件服务，主要负责：
 
 官方托管的 Facilitator 服务已上线，您无需自行维护任何基础设施。
 
-**工作流程：** 申请 API Key → 配置到项目中 → 将 `FACILITATOR_URL` 指向官方服务即可。
+将 `FACILITATOR_URL` 指向官方服务端点。普通验签和结算可在每个 IP 的限额内匿名调用。需要更高限额、查询卖家收款记录流或使用官方 Nile USDT 授权资源赞助时，通过 `X-API-KEY` 发送服务已识别的有效密钥。
 
 **官方服务涉及两个地址，用途不同，请注意区分：**
 
@@ -78,11 +78,53 @@ Facilitator 是一种中间件服务，主要负责：
 
 如果您希望完全掌控结算钱包、RPC 节点、能量管理，或注册哪些网络与方案，又或有特定的隐私/合规要求，可以选择自己部署 Facilitator 服务。
 
-当前源码版本为 **v2.3.3**（2026-11-24）：使用官方 `@x402/core`、`@x402/evm`、`@x402/extensions` **2.29.0**，TRON 机制与独立资源扩展 **2.1.4**，并将 `@bankofai/agent-wallet` 精确锁定到 **3.1.0-beta.1**。源码安装要求 Node.js **24.22.1+（24.x）或 26.12.1+**；Docker 与 CI 固定为 24.22.2，不再支持 Node.js 22。安装配置将 Zod 固定到 **4.6.7**，升级依赖时应保留此覆盖。部署说明见 [Facilitator v2.3.3 README](https://github.com/BofAI/x402-facilitator/blob/v2.3.3/README.md)。
+从正式标签 **v2.3.6** 部署。源码安装要求 Node.js **24.22.1+（24.x）或 26.12.1+**，Docker 与 CI 使用 24.22.2。安装配置将 Zod 锁定在 **4.6.7**。[v2.3.6 部署说明](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/README.md)。
 
-v2.3.3 使用单份 **TronWeb 6.5.2**。服务自身的安装覆盖将其 Axios 固定为 **1.21.1**，follow-redirects 的要求为 **^1.16.3**，发布版本的锁文件实际解析到 **1.16.3**；Hono Node Server 在锁文件中解析到 **2.1.6**。请使用发布版本的锁文件安装，更新依赖时保留这些覆盖。
+应用可独立升级到 TRON SDK 2.1.6 和官方 Core 2.32.0。接入已有 Facilitator 时，请在其 `/supported` 响应中核对目标网络和付款方案。[SDK 版本对照](/zh-Hans/x402/sdk-features/#tron-sdk-2-1-6)。
+
+v2.3.6 的锁文件将 TronWeb 解析为 **6.5.2**、Axios 解析为 **1.21.1**、follow-redirects 解析为 **1.16.3**、Hono Node Server 解析为 **2.1.6**。更新依赖时请保留安装配置中的版本覆盖。
 
 本节部署说明针对完整的 `BofAI/x402-facilitator` 服务。SDK 的最小示例 `examples/typescript/facilitator/basic` 仅暴露 `/verify`、`/settle` 与 `/supported`，无需数据库；下述数据库与 DevCenter 要求适用于完整服务。
+
+### 启动配置
+
+将 `FACILITATOR_SERVICE_ENV` 设为 `dev` 或 `prod` 可选择对应的内置 YAML。使用自定义 YAML 时，将 `FACILITATOR_CONFIG_PATH` 设为进程或容器内可读取的文件路径。两个变量同时设置时，自定义路径优先。两者均未设置时，服务会在启动阶段报错。
+
+| 内置配置 | 容器内的日志文件 | Nile USDT 授权资源赞助所需的 API Key |
+| --- | --- | --- |
+| `dev` | `/data/logs/facilitator/app.log` | 可选 |
+| `prod` | `/app/logs/app.log` | 必填 |
+
+要在宿主机保留日志，请把可写目录挂载到所选日志文件的父目录。镜像进程使用 UID/GID `1000:1000`。生产配置应挂载到 `/app/logs`，开发配置应挂载到 `/data/logs/facilitator`。
+
+自定义 YAML 中，每个网络的 `schemes` 列表接受 `exact`、`upto` 和 `batch-settlement`，省略列表时启用全部三项。要启用 `exact_gasfree`，请在 Nile 或 TRON 主网上启用 `exact`，并提供该网络的 GasFree 中继 key 和 secret。直接把 `exact_gasfree` 填入 `schemes` 会导致启动校验失败。启动后，请在 `GET /supported` 响应的 `kinds` 中核对路由所需的网络和方案。
+
+### v2.3.6 版本变更 {#facilitator-236}
+
+**确认部署版本。** 对 API 端口发送 `GET /health`，读取响应头 `X-Facilitator-Version`。当 `FACILITATOR_BUILD_REVISION` 为 40 位小写十六进制 Git 提交号时，服务还会返回 `X-Facilitator-Revision`。启动日志 `Facilitator initialized` 也包含这些构建信息。CI 为稳定版发布镜像 `bankofai/x402-tron-facilitator:v2.3.6`，为 TN 候选版同时发布对应的 `dev-v…` 标签和滚动标签 `dev`。
+
+**定位 GasFree 请求失败。** 排查时可在请求中设置 `X-Request-ID`（1 至 80 个 ASCII 字母、数字、下划线或连字符），再在服务日志中按 `requestId` 查找 `GasFree HTTP request failed`。缺少有效 ID 时，Facilitator 为该日志生成 UUID。日志的 `method`、`handler`、`status` 对应 Prometheus 的 `http_requests_total` 标签，例如 `POST`、`/nile/*`、`4xx`。查看 `statusCode` 和 `source` 可区分本地请求体超限（`413`、`middleware`、`body_too_large`）与上游返回的 `413`（`upstream`）。代理生成的 `502` 仍向调用方返回 `code: "bad_gateway"`。更具体的原因（如 `upstream_timeout`）可在日志中查看。提交失败时，日志只摘录指定的交易字段，并对上游错误文本中识别出的凭据和签名脱敏。[版本说明](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/CHANGELOG.md)
+
+### v2.3.5 版本变更 {#facilitator-235}
+
+`v2.3.5` 使用 TRON 机制包和资源扩展 `2.1.6`、官方 Core / EVM / extensions `2.32.0` 和 Agent Wallet `3.0.0`。锁文件中的 `ws` 为 `8.23.1`。[版本变更](https://github.com/BofAI/x402-facilitator/blob/v2.3.5/CHANGELOG.md)。
+
+对于新的 TRON `batch-settlement` 协作退款，资源服务端发给 `/settle` 的载荷必须含有通道收款方授权者的 `refundAuthorizerSignature`。若 `claims` 非空，还需要 `claimAuthorizerSignature`。缺少所需签名时，结算返回 `success: false`、`errorReason: "invalid_batch_settlement_tron_refund_authorization_required"` 和空字符串 `transaction`。升级已有通道时，请使用创建该通道时绑定的授权者。独立的 `claim` 仍可由配置好的 Facilitator 授权者签名。[TRON 批量结算规范](https://github.com/BofAI/x402/blob/v2.1.6/specs/schemes/batch-settlement/scheme_batch_settlement_tron.md)。
+
+<span id="facilitator-234-candidate" />
+
+### v2.3.4 版本变更 {#facilitator-234}
+
+正式标签 `v2.3.4` 对应提交 `46c07d9`。该版本将 TRON 机制包与资源扩展锁定为 `2.1.5`，官方 Core、EVM 与扩展锁定为 `2.32.0`，Agent Wallet 锁定为 `3.0.0`。较早的 `dev-v2.3.4` 标签尚未包含对 Permit2 十六进制输入的支持。[该标签的更新日志](https://github.com/BofAI/x402-facilitator/blob/v2.3.4/CHANGELOG.md)。
+
+- **EVM `exact` 授权**。`/verify` 和 `/settle` 接受以 `0x` 开头的十六进制无符号 256 位整数字符串。EIP-3009 支持 `value`、`validAfter`、`validBefore`，Permit2 支持 `nonce`、`deadline`、`permitted.amount`、`witness.validAfter`。结算记录的 nonce 字段最多容纳 80 个字符。[支付记录查询](#支付记录查询)
+- **验证和结算错误**。SDK 返回 `invalid_exact_evm_payload` 时，服务在 `/verify` 的 `invalidReason` 或 `/settle` 的 `errorReason` 中返回 `invalid_payload`。如果写入失败结算记录，其错误原因也是 `invalid_payload`。
+- **Permit2 结算预检**。授权正被占用、存储不可用或无法检查 nonce 时，`/settle` 返回 HTTP `503` 和 `Retry-After: 15`。授权格式错误时返回 `400`，nonce 已被消费时返回 `200` 且 `success: false`。这些预检失败若没有交易哈希，就不会生成结算记录。
+- **结算记录**。可选字段（如 `asset` 或 `payer`）超出数据库列长度时，仅该字段存为 SQL `NULL`，其余结算数据仍可保存。批量结算记录的 nonce 为 `NULL`。付款人取自 SDK 结果或可识别的通道数据，两者都未提供时，`payer` 也为 `NULL`。
+
+Docker 运行镜像基于 Debian 13 Distroless，以非 root 用户运行，TLS 使用 Node.js 内置的 OpenSSL。
+
+镜像预设 `SERVER_PORT=8001`，其优先级高于挂载的 YAML 中的 `server.port`。本机测试若要通过宿主机的 8080 端口访问 API，可使用端口映射 `127.0.0.1:8080:8001`。要修改**容器内**的监听端口，请设置 `SERVER_PORT` 并映射相应端口。内置健康检查访问该端口的 `/health`。两份内置配置的 `monitoring.port` 均为 `9001`。API 使用默认端口 `8001` 时，监控独立监听。如果把 `SERVER_PORT` 也改为 `9001`，同一端口将同时提供 API 和 `/metrics`。[该版本的 Dockerfile](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/Dockerfile)
 
 ### 运行时密钥配置
 
@@ -90,7 +132,7 @@ v2.3.3 使用单份 **TronWeb 6.5.2**。服务自身的安装覆盖将其 Axios 
 
 1Password 引用使用 `vault/item/field` 格式。TronGrid 与 GasFree 凭据优先读取各自支持的环境变量；TronGrid 还会在查询 1Password 前检查 YAML 中的值。数据库配置使用独立规则：显式配置的 `onepassword.database_url` 优先于 `database.url`，解析失败会阻止启动，不会回退到 YAML URL。若通过独立的 1Password 字段提供数据库凭据，须同时配置 `onepassword.database_user` 与 `onepassword.database_password`，并保持 URL 不含凭据。
 
-自定义配置仍可选择 `onepassword.mode: service_account`，使用 `OP_SERVICE_ACCOUNT_TOKEN` 或 `onepassword.token`；省略 `mode` 时默认仍为 `service_account`，两种模式不会互相回退使用凭据。使用 `FACILITATOR_SERVICE_ENV=prod` 选择内置生产配置，或通过 `FACILITATOR_CONFIG_PATH` 指定自定义文件。
+自定义配置仍可选择 `onepassword.mode: service_account`，使用 `OP_SERVICE_ACCOUNT_TOKEN` 或 `onepassword.token`；省略 `mode` 时默认仍为 `service_account`，两种模式不会互相回退使用凭据。
 
 ### DevCenter API Key 数据库
 
@@ -123,7 +165,7 @@ v2.3.0 的 EVM 钱包桥按网络与钱包共享进程内 nonce 队列，保存�
 > ⚠️ **自托管安全提示：**
 > - 自托管 Facilitator 需要一个**有余额的专用钱包**来支付区块链手续费。该钱包通过 `@bankofai/agent-wallet` v3 解析：使用 `privy` 或 `wallet_cli` provider 时私钥留在服务进程之外；`raw_secret` provider 会把明文私钥存在配置中，仅适用于开发环境
 > - **这个 Facilitator 钱包应与您的收款钱包分开**，请专门创建一个新钱包
-> - Facilitator 钱包只需存入少量代币（用于手续费），不要存入大量资金
+> - 按目标网络为结算钱包准备所需资源：TRON 上准备能量和带宽或 TRX，BSC 上准备 BNB，Base 上准备 ETH。
 > - 不要把原始私钥写进 `.env`、配置文件或命令行，**更不要提交到 Git 或分享给任何人**
 
 快速使用示例可参考 [卖家快速入门](../getting-started/quickstart-for-sellers.md) 中示例。
@@ -139,23 +181,29 @@ v2.3.0 的 EVM 钱包桥按网络与钱包共享进程内 nonce 队列，保存�
 | GET | `/health` | 服务健康检查 |
 | GET | `/supported` | 查询支持的支付能力和配置 |
 | POST | `/verify` | 验证支付载荷有效性（**受限速保护**，见下文） |
-| POST | `/settle` | 执行链上结算（**受限速保护**，见下文）；并持久化一条结算记录 |
+| POST | `/settle` | 提交付款进行结算（**受限速保护**）。预检阶段拒绝的请求可能在写入付款记录前就返回。 |
 | GET | `/payments/tx/{tx_hash}` | 按结算交易哈希查询支付记录（认证后仅返回当前卖家的记录） |
 | GET | `/payments?network=&nonce=[&asset=&payer=]` | 按链上授权身份查询支付记录（认证后仅返回当前卖家的记录） |
 | GET | `/payments` | 已认证卖家的结算记录流（`?limit=&offset=`；`limit` 默认 `50`、上限 `200`——超过 `200` 会被静默压到 `200`，不会报错；`offset` 默认 `0`） |
 | GET | `/sponsoring/ready` | TRON 授权资源赞助的就绪状态（`?network=` 只查单个网络）；就绪返回 HTTP `200`，否则（启动中、恢复中、降级或未启用赞助）返回 `503` |
 | GET | `/metrics` | Prometheus 指标（运维用途；仅当监控与主端口共用时才在主端口暴露） |
-| ALL | `/mainnet/*` · `/nile/*` | GasFree Open API 透明代理（HMAC 签名）——由 TRON `exact_gasfree` 方案内部使用 |
+| GET | `/{profile}/api/v1/config/provider/all` · `/{profile}/api/v1/config/token/all` | GasFree 服务商和代币列表 |
+| GET | `/{profile}/api/v1/address/{address}` · `/{profile}/api/v1/gasfree/{traceId}` | 查询 GasFree 账户或已提交请求的状态 |
+| POST | `/{profile}/api/v1/gasfree/submit` | 提交已签名的 GasFree 请求 |
 
-记录查询的失败会返回以下错误码：无匹配记录时 `404 not_found`；身份查询参数不完整（传了 `network`/`nonce`/`asset`/`payer` 中的部分，但缺少必需的 `network`+`nonce` 组合）时 `400 invalid_identity_query`；调用 `/payments` 但既未提供身份参数也未通过有效 API Key 认证时 `400 missing_identity_or_auth`。
+按授权查询时，`network` 和 `nonce` 都须有值。查不到匹配记录时返回 `404 not_found`。如果至少一个身份筛选项有值，但缺少必需的两个值之一，则返回 `400 invalid_identity_query`。空字符串按未提供处理。例如，带有效 Key 访问 `/payments?network=&nonce=` 会得到卖家记录列表，匿名访问则返回 `400 missing_identity_or_auth`。
 
-`/verify` 与 `/settle` 保持 x402 的响应结构（`invalidReason` / `errorReason`）。除 SDK 自身的原因外，服务还会返回：请求体格式错误时 `400 invalid_json` 或 `missing_parameters`；`413` `{"code":"body_too_large","message":…}`（默认上限 1 MiB）；`429` `{"error":"rate_limit_exceeded"}`；请求携带 `trc20ApprovalResourceSponsoring` 但部署不予赞助时 `403 sponsor_auth_required`、`sponsor_network_disabled` 或 `sponsor_pay_to_invalid`；暂时性状况返回 `503` 并带 `Retry-After`（`sponsor_owner_busy`、`sponsor_recovery_in_progress`、`sponsor_storage_unavailable`，以及仅 `/settle` 会返回的 `permit2_authorization_busy`、`permit2_storage_unavailable`、`permit2_nonce_check_unavailable`）。`/settle` 时 nonce 已被消耗的 Permit2 授权会以 `permit2_nonce_consumed`（HTTP 200）失败，不会广播新交易；授权格式错误时 `/settle` 返回 `400 permit2_invalid_authorization`。受赞助的授权还可能在协议层失败（HTTP 200，放在 `invalidReason` / `errorReason` 里）：`approval_transaction_reused`（已签名的 approve 已被用于另一笔不同的支付请求）、`sponsor_approval_lifetime_exceeded`（已签名 approve 的有效期超过 630 秒），以及仅 `/settle` 会返回的 `sponsor_existing_delegation`。未预期的异常返回 `500 internal_error`。GasFree 代理只挂在 `/mainnet` 和 `/nile` 下（其他路径直接返回普通的 `404`），上游失败或响应过大时返回 `502 bad_gateway`。
+`/verify` 与 `/settle` 保持 x402 的响应结构（`invalidReason` / `errorReason`）。除 SDK 自身的原因外，服务还会返回：请求体格式错误时 `400 invalid_json` 或 `missing_parameters`；`413` `{"code":"body_too_large","message":…}`（默认上限 1 MiB）；`429` `{"error":"rate_limit_exceeded"}`；请求携带 `trc20ApprovalResourceSponsoring` 但部署不予赞助时 `403 sponsor_auth_required`、`sponsor_network_disabled` 或 `sponsor_pay_to_invalid`；暂时性状况返回 `503` 并带 `Retry-After`（`sponsor_owner_busy`、`sponsor_recovery_in_progress`、`sponsor_storage_unavailable`，以及仅 `/settle` 会返回的 `permit2_authorization_busy`、`permit2_storage_unavailable`、`permit2_nonce_check_unavailable`）。`/settle` 时 nonce 已被消耗的 Permit2 授权会以 `permit2_nonce_consumed`（HTTP 200）失败，不会广播新交易；授权格式错误时 `/settle` 返回 `400 permit2_invalid_authorization`。受赞助的授权还可能在协议层失败（HTTP 200，放在 `invalidReason` / `errorReason` 里）：`approval_transaction_reused`（已签名的 approve 已被用于另一笔不同的支付请求）、`sponsor_approval_lifetime_exceeded`（已签名 approve 的有效期超过 630 秒），以及仅 `/settle` 会返回的 `sponsor_existing_delegation`。未预期的异常返回 `500 internal_error`。
 
-> **不存在** `/fee/quote` 端点，各方案也完全不收取 facilitator 费用。支付记录以链上授权身份（`network` + `scheme` + `asset` + `payer` + `nonce`）为键，而非客户端提供的 payment ID。
+若赞助请求在访问检查阶段被拒，`/settle` 的 HTTP `403` 响应也会附带 `Retry-After: 15`。请根据 `errorReason` 更正 API Key、网络或收款地址后再重试。`/verify` 对应的 `403` 响应不带此标头。
+
+表中 GasFree 路径的 `{profile}` 取 `mainnet` 或 `nile`。例如，`GET /nile/api/v1/config/provider/all` 成功时返回上游的 HTTP `200`，服务商列表在 `data.providers`。代理已初始化时，未支持的方法或路径组合返回 HTTP `404` 和 `{"error":"route_not_found","message":"Unsupported GasFree method or path"}`。代理拒绝上游重定向，返回 `502 bad_gateway`。连接失败、超时、响应不可读或超出 16 MiB 也返回 `502`。可读取且未超限的上游错误（如 `429`）保留原状态。缺少代理配置或所选网络的凭据时返回 `503`，响应体含 `detail`。[代理实现](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/gasfree-proxy.ts)。
+
+> **不存在** `/fee/quote` 端点，各方案也完全不收取 facilitator 费用。支付记录的查询条件见[支付记录查询](#支付记录查询)。
 
 ### TRON `exact` 错误 {#tron-exact-errors}
 
-Facilitator v2.3.3 使用 SDK 2.1.4 校验 TRON `exact` 付款。下表中的 SDK 错误通过 HTTP `200` 响应返回。`/verify` 响应包含 `isValid: false` 与 `invalidReason`。`/settle` 响应包含 `success: false` 与 `errorReason`，广播前拒绝时 `transaction` 为空字符串。
+这些 TRON `exact` 校验适用于 Facilitator 2.3.3 至 2.3.6。下表中的 SDK 错误通过 HTTP `200` 响应返回。`/verify` 响应包含 `isValid: false` 与 `invalidReason`。`/settle` 响应包含 `success: false` 与 `errorReason`，广播前拒绝时 `transaction` 为空字符串。
 
 | 错误码 | 触发条件 |
 |--------|----------|
@@ -212,6 +260,8 @@ Facilitator v2.3.3 使用 SDK 2.1.4 校验 TRON `exact` 付款。下表中的 SD
 
 其他端点（`/supported`、`/payments/*`、`/sponsoring/ready`、`/health`）不限速。超出限额时返回 HTTP `429` `{"error":"rate_limit_exceeded"}`，并带 `Retry-After` 头。
 
+自建服务默认按 TCP 对端 IP 统计匿名请求。若所有请求都经同一个反向代理到达，它们会共享该代理的额度。只有在直接连接 Facilitator 的对端均为可信代理、且代理会写入客户端地址时，才设置 `TRUST_PROXY_FOR_RATELIMIT=true`。此时服务使用 `X-Forwarded-For` 中最右侧的非空地址。
+
 > **计数按实例进行。** 官方生产配置使用 `rate_limit.store: memory`，每个 facilitator 实例各自维护计数器；落到不同实例上的请求不会累计到同一个总数里。自建部署默认同样使用内存存储——如需在多个副本间共享计数，请设置 `rate_limit.store: redis`（并配置 `redis_url`）。
 
 > **提示**：任何生产级别的工作负载都建议通过[管理后台](https://admin-facilitator.bankofai.io)申请 API Key，以解锁更高的限速配额。
@@ -220,19 +270,37 @@ Facilitator v2.3.3 使用 SDK 2.1.4 校验 TRON `exact` 付款。下表中的 SD
 
 ## 支付记录查询
 
-`/payments/tx/{tx_hash}` 和 `/payments?network=&nonce=[&asset=&payer=]` 端点支持查询历史支付记录；`/payments` 单独返回已认证卖家的结算记录流。记录以链上授权身份（`network` + `scheme` + `asset` + `payer` + `nonce`）为键，而非客户端提供的 payment ID。
+按交易哈希查询可用 `GET /payments/tx/{tx_hash}`。按授权查询则须同时提供 `network` 和 `nonce`，可加 `asset`、`payer` 缩小范围。单独请求 `GET /payments` 返回已认证卖家的记录。数据库对成功记录按 `network`、`asset`、`payer`、`nonce` 四项去重，四项都非空时才限制重复。`scheme` 记录支付方案，不参与去重。
 
-当请求携带有效的 `X-API-KEY` 时，返回结果会**自动按该 API Key 关联的卖家进行过滤**——您只能看到自己名下的支付记录。
+账本可以记录成功、失败和待确认的结算尝试。部分请求会在写入前返回。例如，Permit2 预检发现 nonce 已被消耗时，接口返回 HTTP `200`、`permit2_nonce_consumed` 和空交易 ID，这次请求不会新增记录。若写入失败，`/settle` 仍返回原结算结果，按交易哈希查询可能得到 `404`，卖家列表也可能缺少该笔记录。请用原回执的交易 ID 在对应网络核对结果，再决定是否重试付款。
+
+使用 `GET /payments/tx/{tx_hash}` 时，原样复制回执的 `transaction`，保留大小写以及可能存在的 `0x` 前缀。更改格式后，即使已有记录也可能返回 `404`。
+
+授权查询按数据库中保存的字符串精确匹配。请沿用结算时的网络标识和 nonce 原文。按 `asset` 或 `payer` 筛选时，地址格式和大小写也要与记录一致。例如，Nile 记录若保存为 `tron:3448148188`，用 `tron:0xcd8690dc` 查询会漏掉该记录。
+
+查询 Nile USDT 的 Permit2 示例时，使用签名付款中的 `accepted.network` 和 `payload.permit2Authorization.nonce` 原文，保留 nonce 的 `0x` 前缀。如需用 `asset` 缩小范围，传入 `accepted.asset` 中的 Base58 合约地址。该 SDK 成功付款的 `payer` 则是 `permit2Authorization.from` 中的 20 字节十六进制地址。若用 `permitted.token` 的十六进制地址筛选代币，或用 Base58 钱包地址筛选付款方，都可能漏掉已有记录。
+
+`status` 是本次结算调用写入的结果。若记录为 `failed`、`errorReason` 为 `settlement_pending` 且带有 `txHash`，请先在该记录的 `network` 上查询原交易回执，再决定是否重新付款。重新读取记录不会刷新链上状态。
+
+`exact_gasfree` 的 nonce 取自签名账户。在同一网络上向同一卖家付款的两个买家都可能使用 nonce `"0"`。查询参数的值取自签名付款。`network` 取 `accepted.network`，`asset` 取 `accepted.asset`，`payer` 取 `payload.gasfree.user`，`nonce` 取 `payload.gasfree.nonce`。`payload.gasfreeAddress` 是另一个派生钱包地址。即便四项都匹配，重试也可能留下多条记录。请核对各次尝试的交易哈希和结果，再把付款对应到订单。
+
+使用 `exact_gasfree` 时，中继可能已接受付款，但查询状态超时时仍未返回交易哈希。这时 `/settle` 返回 HTTP `200`，响应包含 `success: false`、`errorReason: "settlement_pending"`、`transaction: ""` 和 `extra.gasfreeTraceId`。请从这次响应保存追踪 ID。这次尝试可能被记为 `failed`，且 `txHash` 为 `null`。若 GasFree 代理连接的是接受该请求的中继，请在原付款网络通过 `GET /{profile}/api/v1/gasfree/{traceId}` 查询状态。响应中出现 `data.txnHash` 后，用它查询原链上回执。若状态仍不明确，请在再次授权前凭追踪 ID 向服务方核对。[GasFree 结算实现](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/gasfree/facilitator/scheme.ts)。
+
+EVM Permit2 的 nonce 原文不超过 80 个字符时，用付款网络和提交时的 nonce 原文查询，保留原有的 `0x` 前缀和前导零。十六进制 nonce 补零后即使超过 80 个字符，其数值仍可能是有效的 uint256。此时结算记录中的 nonce 字段存为 SQL `NULL`，按 nonce 查不到这笔记录。如果结算已返回交易哈希，可用 `GET /payments/tx/{tx_hash}` 查询。
+
+Facilitator 按 `POST /settle` 时识别到的 API Key 确定记录归属。即使 `payTo` 是卖家的地址，匿名结算的记录也不会进入该卖家的列表。卖家带 Key 按哈希或 nonce 查询时，如果自己名下没有匹配记录，会收到 `404`。
+
+只有卖家列表支持 `limit` 和 `offset`。结果是 JSON 数组，翻过最后一条记录时返回 `200` 和 `[]`。按哈希或授权查询会返回当前查询范围内的全部匹配记录。`batch-settlement` 记录没有逐笔授权 nonce，链上操作可按交易哈希查询。TRON 资源服务器在本地记录凭证扣款时会跳过 Facilitator 的 `/settle`，逐笔对账应查资源服务器的通道记录和回执。
 
 :::danger 匿名的标识符查询不做卖家过滤
 当前的访问行为如下：
 
 - **携带有效 `X-API-KEY`**——查询结果按该 Key 对应的卖家过滤。
 - **匿名调用 `tx_hash` 或 `network` + `nonce` 查询接口**——当前实现**不添加卖家过滤**，返回结果可能包含已绑定卖家的记录。
-- **`/payments` 列表接口**——仍要求身份验证：不带身份参数又不带 API Key 时返回 `400`，只给部分身份参数同样返回 `400`，不会退化成记录流。
+- **`/payments` 列表接口**——仍要求身份验证：所有身份筛选项均省略或为空时，须提供有效的 API Key，否则返回 `400`。
 - **这两个查询接口没有限流**——官方服务的匿名限流只作用于 `/verify` 与 `/settle`，记录查询接口没有单独限流。
 
-结算 tx hash 属于链上公开数据，而 `network` + `nonce` 查询还能查到**失败**的结算——包括广播前就失败的那些，它们根本没有 tx hash，也就无从通过其他途径查到。实际后果是：**结算元数据应当被视为事实上公开的**，尽管并不存在免认证的列表接口。响应体从不包含卖家 id，因此查询暴露的是某条已绑定卖家记录的支付元数据，而不是卖家归属本身。
+结算交易哈希是链上公开数据。广播前失败的结算如果已写入记录并保存了 nonce，也可以用 `network` 和 `nonce` 查到。持有匹配标识符的人即可查询相应的结算元数据。响应中省略卖家 ID。
 
 **以上描述的是当前实现行为，不代表推荐的访问控制策略。** 请勿依赖它做设计：绝不要把结算 tx hash 或授权 nonce 当作秘密；希望查询限定在自己账户范围内时，请带上 API Key。该行为在后续版本中可能收紧。
 :::
@@ -241,11 +309,11 @@ Facilitator v2.3.3 使用 SDK 2.1.4 校验 TRON `exact` 付款。下表中的 SD
 
 ## 费用
 
-当前各方案**不收取 facilitator 费用**：没有 `base_fee` 配置，支付要求中没有费用对象，也没有 `/fee/quote` 端点——它们已在 SDK 1.0.1 中移除。一次结算向卖家转移的是签名中的金额——不会少于公布金额；使用官方 SDK/CLI 付款时即为公布金额本身。
+独立 Facilitator 2.3.3 至 2.3.6 注册的方案均不收取服务费。使用官方客户端支付 `exact` 时，付款金额为报价金额。使用 `upto` 时，付款人签署金额上限，服务端按实际用量指定最终金额，可以低于上限。完成校验后，TRON 上实际金额为零的 `upto` 结算会返回成功，`amount` 为 `"0"`，`transaction` 为空字符串。[TRON upto 结算实现](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/upto/facilitator/permit2.ts)。
 
 实际存在的成本只有：
 
-- **网络手续费**（TRON 的能量/带宽 TRX、BNB 或 ETH gas）由 Facilitator 的结算钱包承担。
+- **结算交易的网络费用**由广播方承担。Facilitator 广播时使用其结算钱包的 TRON 资源（或 TRX）、BSC 上的 BNB 或 Base 上的 ETH。买家另行广播的 Permit2 授权需要买家自己的资源或原生代币。
 - **GasFree 中继费**：即中继方代付网络能量所收的服务费（每笔转账费，新 GasFree 账户首笔另加一次性激活费），TRON `exact_gasfree` 下由中继方自行定价，在付款金额之外从支付代币中扣除——客户端应显式设置上限。
 
 ---
@@ -255,7 +323,7 @@ Facilitator v2.3.3 使用 SDK 2.1.4 校验 TRON `exact` 付款。下表中的 SD
 x402 协议的设计核心在于**最小化信任假设**：
 
 - **授权签名**：Facilitator 仅能划转客户端签名授权范围内的资金。
-- **资金直达**：在 `exact` 与 `upto` 下，资金从客户端直接流向卖家，中间不经过资金池。`batch-settlement` 是有意为之的例外——付款方先存入链上托管合约，由它保管通道余额，直到一次 settle 操作把多笔认领汇总成一次转账。所有方案都不收取 facilitator 费用。
+- **资金流向。** `exact` 和 `upto` 的结算款直接付给卖家。TRON 与 EVM 上的 `batch-settlement` 由付款方先把资金存入通道合约，认领时记录应付金额，结算时再付给收款方。EVM SDK 还支持 `auth-capture`，其默认流程把资金锁在托管合约中。配置该方案前，请核对 Facilitator 的 `/supported` 响应。
 - **链上验证**：所有交易记录均在区块链上公开可查。
 
 即使是**恶意的 Facilitator** 也无法执行以下操作：

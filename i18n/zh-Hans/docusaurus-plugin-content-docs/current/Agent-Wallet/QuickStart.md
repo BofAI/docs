@@ -79,7 +79,7 @@ agent-wallet --help
 **2.1 安装兼容版本的 wallet-cli**（Agent-wallet 3.x 支持 `>=4.13.0 <5.0.0`）：
 
 ```bash
-npm install -g '@tron-walletcli/wallet-cli@^4.13.0'
+npm install -g @tron-walletcli/wallet-cli@4.16.0
 wallet-cli --version
 ```
 
@@ -89,7 +89,7 @@ wallet-cli --version
 wallet-cli create --label main-1 -o json
 ```
 
-如果要恢复已有钱包，改为执行 `wallet-cli import mnemonic --label main-1 -o json` 或 `wallet-cli import private-key --label main-1 -o json`。助记词、私钥和密码都通过隐藏提示输入——绝不要放进命令参数、环境变量、日志或聊天里。备份方法见 [wallet-cli 快速开始](../wallet-cli/quickstart.md)。
+如果要恢复已有钱包，改为执行 `wallet-cli import mnemonic --label main-1 -o json` 或 `wallet-cli import private-key --label main-1 -o json`。助记词、私钥和密码都通过隐藏提示输入——绝不要放进命令参数、环境变量、日志或聊天里。备份方法见 [wallet-cli 软件账户备份](../wallet-cli/quickstart.md#back-up-account)。
 
 **2.3 写一个密码脚本**，这样 wallet-cli 密码不会落到 Agent-wallet 的配置里。脚本只负责把密码打印到 stdout——例如使用 1Password CLI：
 
@@ -98,15 +98,15 @@ wallet-cli create --label main-1 -o json
 op read 'op://Private/wallet-cli-password/password'
 ```
 
-保存（例如保存为 `~/bin/fetch-wallet-cli-password.sh`），并用 `chmod +x` 赋予可执行权限。
+将 `op://…` 替换为保存该 wallet-cli 主密码的条目引用。如果 `~/bin` 目录尚不存在，先创建目录，再将脚本保存为 `~/bin/fetch-wallet-cli-password.sh`，运行 `chmod 700 "$HOME/bin/fetch-wallet-cli-password.sh"`。代理运行脚本时也需要有权读取该密码。
 
-**2.4 把账户连结到 Agent-wallet：**
+**2.4 将账户绑定到 Agent-wallet。** 把下方的 `<account-id>` 替换为步骤 2.2 返回的 `data.accountId`。恢复钱包时，先核对 `data.addresses` 中对应链的地址与原地址是否一致。如果导入返回 `data.status: "existing"`，wallet-cli 会保留账户原有的标签，命令中指定的 `main-1` 可能属于另一个账户。
 
 ```bash
 agent-wallet start wallet_cli \
   --wallet-id my_cli_wallet \
-  --account main-1 \
-  --cli-password-exec /absolute/path/to/fetch-wallet-cli-password.sh
+  --account '<account-id>' \
+  --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh"
 ```
 
 Agent-wallet 会先确认 wallet-cli 版本兼容、账户存在（这一步不索要密码），然后保存规范的账户 ID。输出结尾应为：
@@ -137,7 +137,9 @@ Agent-wallet 3.x 不生成私钥——请导入一把已有的测试私钥：
 agent-wallet start raw_secret --wallet-id dev_wallet
 ```
 
-按提示选择 `private_key`（或 `mnemonic`）并粘贴。预期输出：
+按提示选择 `private_key` 或 `mnemonic` 并输入测试凭据。导入助记词时，填写原测试钱包使用的地址索引。Agent Wallet 3.0.0 使用空的 BIP-39 附加口令，即使助记词校验和有误也可能派生出地址。使用钱包前，请按第三步将地址与原地址核对。
+
+预期输出：
 
 ```
 Warning: Raw secret material will be stored in plaintext in wallets_config.json.
@@ -157,13 +159,13 @@ Quick guide:
 
 ## 第三步：检查钱包
 
-**查看地址**（不签名，也不需要密码）：
+**核对刚创建的钱包地址。** 下面两条命令使用路径 A 中的 `my_cli_wallet`。如果选了路径 B，把两条命令中的 ID 都换成 `dev_wallet`。
 
 ```bash
-agent-wallet resolve-address
+agent-wallet resolve-address my_cli_wallet
 ```
 
-从列表中选择你的钱包。`raw_secret` 钱包，或同时拥有两条链地址的 wallet-cli 账户，会打印 EVM 和 TRON 两个地址：
+`raw_secret` 钱包和支持双链的钱包账户会显示 EVM 和 TRON 两个地址。请根据要测试的链，核对相应地址是否与账户记录一致。
 
 ```
 Wallet  my_cli_wallet
@@ -174,10 +176,10 @@ EVM   0x...
 TRON  T...
 ```
 
-**在测试网上签一次名。** 每条签名命令都需要用 `-n` 指定规范网络：
+**签署测试消息。** 验证 EVM 地址时使用 BSC 测试网，传入 `-n eip155:97` 并把 `domain.chainId` 设为 `97`。要验证 Nile 上的 TRON 地址，将这两处分别改为 `-n tron:3448148188` 和 `"chainId":3448148188`。本指南中的两种钱包都会在本地签署这条消息。
 
 ```bash
-agent-wallet sign typed-data '{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"chainId","type":"uint256"}],"Message":[{"name":"contents","type":"string"}]},"primaryType":"Message","domain":{"name":"AgentWallet","chainId":97},"message":{"contents":"hello"}}' -n eip155:97
+agent-wallet sign typed-data '{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"chainId","type":"uint256"}],"Message":[{"name":"contents","type":"string"}]},"primaryType":"Message","domain":{"name":"AgentWallet","chainId":97},"message":{"contents":"hello"}}' -n eip155:97 -w my_cli_wallet
 ```
 
 成功时会打印 `Signature: <hex>`。
@@ -186,7 +188,7 @@ agent-wallet sign typed-data '{"types":{"EIP712Domain":[{"name":"name","type":"s
 
 ## 第四步：让代理用上这个钱包
 
-3.x **没有需要设置的密码环境变量**。任何使用 Agent-wallet SDK 的工具或代码，都会自动从 `~/.agent-wallet/wallets_config.json` 解析当前激活的钱包。
+新建的 SDK provider 会从指定目录读取 `wallets_config.json`。如果集成使用默认签名钱包，用 `agent-wallet list` 核对带 `*` 的钱包。路径 A 可用 `agent-wallet use my_cli_wallet` 选中，路径 B 使用 `agent-wallet use dev_wallet`。如果代理已持有 provider 或签名对象，重启代理以读取新选择。[SDK 钱包解析](./Developer/SDK-Guide.md#resolve-a-wallet)
 
 - 如果你用 `--dir` 把钱包放在了别处，请在代理运行的环境中把 `AGENT_WALLET_DIR` 设为该目录。
 - 如果你使用了 `--cli-password-exec`，请确保脚本在那个环境里同样能运行（例如代理运行所用的用户也已登录 1Password CLI）。

@@ -30,7 +30,7 @@ Release notes for Agent Wallet.
 
 <div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Fix</span></div>
 
-- **SDK Guide** — lists the `code` values of `WalletCliExecutionError` / `WalletCliUsageError` (`capability_missing`, `network_mismatch`, `timeout`, …) and that wallet-cli's own failure codes pass through; a `wallet_cli` chainId mismatch throws `SigningError`; `signAndBroadcast()` returns `{ txId, stage: 'timeout' }` when a broadcast times out or the `wait` deadline passes, and throws `WalletCliSubmittedTransactionError` only when a status query fails after broadcast; the `/advanced` export list is complete.
+- **SDK Guide.** Documented error codes for `WalletCliExecutionError` and `WalletCliUsageError` (including `capability_missing`, `network_mismatch`, and `timeout`), pass-through errors from wallet-cli, the `SigningError` for an EVM chain ID mismatch, and the `/advanced` exports. If a broadcast times out, `signAndBroadcast()` returns `{ txId, stage: 'timeout' }` when it can recover the transaction ID and rethrows the timeout error otherwise. Reaching the SDK polling deadline also returns the timeout result. A failed status query after broadcast raises `WalletCliSubmittedTransactionError`.
 - **CLI Reference** — `privy` automation needs both `--app-id` and `--app-secret-exec`, otherwise a reuse or secret prompt exits 1; `-g/--generate` is parsed but ignored; the `wallets_config.json` layout is described.
 
 👉 [SDK Guide](/Agent-Wallet/Developer/SDK-Guide/) · [CLI Reference](/Agent-Wallet/Developer/CLI-Reference/)
@@ -147,7 +147,7 @@ Release notes for Agent Wallet.
 <div className="changelog-tags"><span className="changelog-tag">New</span><span className="changelog-tag">Security</span></div>
 
 - Published the developer set: **CLI Reference**, **SDK Guide**, and **SDK Cookbook**.
-- **Security fix**: the setup docs previously used `echo $AGENT_WALLET_PASSWORD`, which prints your wallet password to the terminal and leaves it in shell history. Those examples have been removed. If you followed the old instructions, clear your shell history and consider rotating the password.
+- Removed `echo $AGENT_WALLET_PASSWORD` from the setup examples because it displayed the password in the terminal. Terminal recordings can retain the output. Bash and Zsh normally record the command with the variable name in history. Typing the password itself in a command, such as an `export` assignment, can put its value in history. If others had access to the displayed or recorded password, change it.
 
 </div>
 </div>

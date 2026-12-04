@@ -8,6 +8,58 @@ description: 'BANK OF AI 各产品的更新与公告——全部产品，按时�
 BANK OF AI 各产品的更新与公告。
 
 <div className="changelog-entry">
+<div className="changelog-date">2026-12-03</div>
+<div className="changelog-body">
+
+### Facilitator 2.3.6 发布
+
+<div className="changelog-tags"><span className="changelog-tag">新版本</span><span className="changelog-tag">x402</span></div>
+
+API 响应头可查看实际运行的版本。GasFree 错误日志可按请求 ID、路由和状态码关联查询。[版本详情](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">2026-12-02</div>
+<div className="changelog-body">
+
+### TRON SDK 2.1.6 与 Facilitator 2.3.5
+
+<div className="changelog-tags"><span className="changelog-tag">新版本</span><span className="changelog-tag">x402</span></div>
+
+TRON 批量结算更新了退款签名与客户端对账要求。GasFree 代理限定了可用路由。[x402 更新详情](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">2026-11-27</div>
+<div className="changelog-body">
+
+### Facilitator 2.3.4 发布，Skills 开发分支更新依赖
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span></div>
+
+Facilitator 正式标签 `v2.3.4` 支持十六进制格式的 EVM 授权。Skills 的 `develop` 分支更新了三个 Skill 的 Axios 依赖。[Facilitator](./x402/) · [Skills](./skills/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">2026-11-26</div>
+<div className="changelog-body">
+
+### TRON SDK 2.1.5 正式发布
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span><span className="changelog-tag">x402</span></div>
+
+- TRON SDK 2.1.5 已在 npm 发布，配套官方 Core 2.32.0。此次更新加强了 GasFree 许可和批量结算凭证校验。[详情](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">2026-11-26</div>
 <div className="changelog-body">
 
@@ -579,7 +631,7 @@ BANK OF AI 各产品的更新与公告。
 <div className="changelog-tags"><span className="changelog-tag">新增</span><span className="changelog-tag">安全</span></div>
 
 - 发布开发者文档三件套：**CLI 参考**、**SDK 指南**、**SDK Cookbook**。
-- **安全修复**——配置文档不再使用 `echo $AGENT_WALLET_PASSWORD`，这条命令会把钱包密码打印到终端并留在 shell 历史里。如果你照旧文档操作过，建议清理 shell 历史并更换密码。[详情](./agent-wallet/)
+- 配置示例已移除 `echo $AGENT_WALLET_PASSWORD`，以免把密码显示在终端。如果另行在赋值命令中直接键入密码，明文也可能留在命令历史里。[详情](./agent-wallet/)
 
 </div>
 </div>

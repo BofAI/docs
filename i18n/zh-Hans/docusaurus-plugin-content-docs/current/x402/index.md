@@ -9,7 +9,7 @@ import ThemedImage from '@theme/ThemedImage';
 
 # 欢迎使用 x402
 
-x402 是一种基于 HTTP `402 Payment Required` 状态码的区块链开放支付标准。它允许 Web 服务通过“先付费后响应”的机制直接对 API 或内容进行收费，无需依赖传统的账户或会话体系。目前，x402 已支持 **TRON**、**BNB Smart Chain（BSC）** 和 **Base**，并计划在未来扩展至更广泛的多链生态。
+x402 是一种基于 HTTP `402 Payment Required` 状态码的区块链开放支付标准。它允许 Web 服务通过“先付费后响应”的机制直接对 API 或内容进行收费，无需依赖传统的账户或会话体系。本指南介绍 **TRON**、**BNB Smart Chain（BSC）** 和 **Base** 上的付款流程。
 
 **有意参与文档共建？** 欢迎在 [GitHub 仓库](https://github.com/BofAI/docs)提交 PR！我们唯一的原则是保持文档的中立性：除必要的资源链接外，请避免包含任何品牌推广内容。
 
@@ -43,13 +43,13 @@ x402 支持广泛的应用场景，包括：
 
 ## 工作原理
 
-宏观流程非常直观：
+以下以一笔成功的 `exact` 付款为例，采用默认的 `authorization` 流程。
 
 1. **发起请求**：买家向服务端请求受保护的资源。
 2. **支付要求**：若该资源需要付费，服务端返回 `402 Payment Required` 状态码及支付指引。
-3. **提交支付**：买家生成并提交签名的支付载荷。
+3. **发送付款授权。** 买家签署付款载荷，并随请求一同重发。
 4. **校验支付**：服务端调用 Facilitator 的 `/verify` 接口，校验签名载荷的有效性。
-5. **执行结算**：服务端调用 Facilitator 的 `/settle` 接口，将交易提交上链。
+5. **处理请求并结算。** 服务端先执行业务处理函数，再调用 Facilitator 的 `/settle` 接口，将付款交易提交上链。
 6. **交付资源**：结算成功后，服务端交付请求的资源。
 
 <ThemedImage
@@ -70,7 +70,7 @@ x402 支持广泛的应用场景，包括：
 
 ## 网络支持
 
-x402 目前支持以下网络环境：
+本指南涵盖的 SDK 和 Facilitator 网络如下：
 
 - **TRON 主网** (`tron:728126428`)
 - **TRON Shasta 测试网** (`tron:2494104990`)——仅 SDK/CLI 可用，官方 facilitator 不结算
@@ -80,11 +80,11 @@ x402 目前支持以下网络环境：
 - **Base 主网**（`eip155:8453`）
 - **Base Sepolia 测试网**（`eip155:84532`）
 
-Base 主网使用官方 USDC，通过 `exact` 方案和 EIP-3009 授权完成支付。
+本指南的 Base 主网示例使用官方 USDC，通过 `exact` 方案和 EIP-3009 授权完成支付。
 
-自 x402 v2.0.0 起，TRON 标识使用十进制链 ID；旧的十六进制写法（`tron:0x2b6653dc`、`tron:0x94a9059e`、`tron:0xcd8690dc`）仍可作为输入别名。
+付款报价和方案注册均使用十进制 TRON 链 ID。迁移含十六进制链 ID 的旧配置时，可用 `@bankofai/x402-tron` 的 `normalizeTronNetwork()` 转换。[TRON 网络标识](/zh-Hans/x402/core-concepts/network-and-token-support/)
 
-> **SDK（仅 TypeScript）**：x402 是仅 TypeScript 的 SDK：TRON 机制与 TRON 资源赞助扩展以 `@bankofai/x402-tron` 和 `@bankofai/x402-tron-extensions` 发布，构建在官方 `@x402/*` 包（`core`、`evm`、`fetch`、`express`、`hono`、`fastify`、`next`、`axios`、`mcp`、`extensions`）之上。源码由 pnpm/turbo monorepo 维护，但应用开发应安装已发布的包。它定义了五种命名方案：`exact`（ERC-3009 / Permit2）、`upto`、`batch-settlement`、`exact_gasfree`（TRON），以及目前仅有 client 的 `auth-capture`（EVM）。上一代 Python + TypeScript SDK 归档已在 x402 v2.0.0 中移除，`typescript/packages/legacy/` 下的兼容 npm 包也已在 v2.1.0 中移除。完整对比详见 [SDK 功能特性](./x402/sdk-features)。
+> **SDK（仅 TypeScript）**：BANK OF AI 的 TRON SDK 使用 TypeScript。TRON 机制与 TRON 资源赞助扩展以 `@bankofai/x402-tron` 和 `@bankofai/x402-tron-extensions` 发布，构建在官方 `@x402/*` 包（`core`、`evm`、`fetch`、`express`、`hono`、`fastify`、`next`、`axios`、`mcp`、`extensions`）之上。源码由 pnpm/turbo monorepo 维护，但应用开发应安装已发布的包。本指南涵盖 TRON 和 EVM 包提供的五种支付方案：`exact`（ERC-3009 / Permit2）、`upto`、`batch-settlement`、`exact_gasfree`（TRON），以及由官方 EVM 包提供客户端、服务端和 Facilitator 的 `auth-capture`。上一代 Python + TypeScript SDK 归档已在 x402 v2.0.0 中移除，`typescript/packages/legacy/` 下的兼容 npm 包也已在 v2.1.0 中移除。完整对比详见 [SDK 功能特性](./x402/sdk-features)。
 
 
 ## 快速开始

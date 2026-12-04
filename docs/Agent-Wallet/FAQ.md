@@ -6,24 +6,25 @@ Let's answer the things you're probably most worried about, then cover the day-t
 
 ## 💰 Will AI drain my entire wallet?
 
-The best protection is to limit what's at stake: **create a dedicated wallet just for your AI agent**, topped up with only the small amount it actually needs (e.g., enough to cover gas fees). Your main wallet and large holdings never get touched. Worst case, the loss is limited to whatever was in that small agent wallet.
+Use a dedicated account for the agent and fund it for the intended task. Check which account the integration will actually select before you let it sign.
 
 ```bash
 # Create a dedicated wallet-cli account for your agent, then link it
 wallet-cli create --label agent-small -o json
 agent-wallet add wallet_cli --wallet-id agent_small --account agent-small \
-  --cli-password-exec /absolute/path/to/fetch-password.sh
+  --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh"
+agent-wallet resolve-address agent_small
 ```
 
-With a `wallet_cli` wallet, the key itself sits in wallet-cli's encrypted keystore — Agent-wallet's config only holds the wallet-cli account ID and a password source.
+Use the password script from the [quick start](./QuickStart.md). Compare the resolved address with the address from `wallet-cli create`. The two CLIs track their active accounts separately. `wallet-cli create` makes `agent-small` the current wallet-cli account. If Agent Wallet already has an active wallet, `agent-wallet add` keeps it active. To switch wallet-cli back afterward, run `wallet-cli use <previous-account-id>`. The `agent_small` link still points to the account you created. For a single CLI signature, pass `-w agent_small`. To make this wallet the default for this Agent Wallet directory, run `agent-wallet use agent_small` and reload any running integration that caches its signer.
 
 ---
 
 ## 🔌 Can my AI still sign if I go offline?
 
-`raw_secret` wallets sign in-process with no network calls, and `wallet_cli` wallets sign in a local wallet-cli subprocess. The `privy` wallet type is different: the key is custodied by Privy and signing requests go to Privy's API, so it needs network by design.
+`raw_secret` signs in-process. A `wallet_cli` software account signs on your machine and can work offline if its password source is also available offline. A `privy` wallet sends signing requests to Privy’s API and needs a network connection.
 
-Going offline mainly affects building and broadcasting transactions (the MCP server's or your own code's job).
+The TRON transfer helper in the optional wallet-cli integration needs a node connection to build a current transaction and to broadcast it.
 
 ---
 
@@ -33,22 +34,36 @@ Going offline mainly affects building and broadcasting transactions (the MCP ser
 
 Agent-wallet 3.0 removed the `local_secure` wallet type, the agent-wallet master password, `AGENT_WALLET_PASSWORD`, `runtime_secrets.json`, and the `init`, `change-password` and `sign msg` commands. 3.x does not read or convert `local_secure` wallets.
 
-Before upgrading:
-
-1. Back up `~/.agent-wallet`.
-2. With 2.x still installed, make sure you can access the original private key or mnemonic.
-3. Move the 2.x directory out of the way, for example `mv ~/.agent-wallet ~/.agent-wallet-2x`. 3.x rejects a `wallets_config.json` that still lists `local_secure` wallets (`Invalid wallet config`), so every command that loads the config — including `start` — fails until the old file is gone (`reset` still works). Alternatively, point 3.x at a new directory with `--dir` or `AGENT_WALLET_DIR`.
-4. After upgrading, re-create the wallet with one of the 3.x types:
-   - **Local production signing:** import the key into wallet-cli (`wallet-cli import private-key` or `wallet-cli import mnemonic`), then `agent-wallet start wallet_cli`.
-   - **Hosted signing:** `agent-wallet start privy`.
-   - **Development only:** `agent-wallet start raw_secret`.
-5. Confirm the new wallet resolves the expected address (`agent-wallet resolve-address`) and can sign, then delete the old 2.x directory yourself.
+1. Back up the 2.x wallet directory selected by `--dir` or `AGENT_WALLET_DIR` (default `~/.agent-wallet`). With the 2.x CLI, run `agent-wallet list` and `agent-wallet resolve-address <id>` for each wallet. Record its EVM and TRON addresses. For a mnemonic import, also identify the original derivation profile and address index.
+2. Give 3.x a separate, empty directory with `--dir` or `AGENT_WALLET_DIR`. A configuration containing a `local_secure` entry fails 3.x validation. Keep the 2.x directory and its password available while checking the new setup.
+3. Restore the keys for each account. Agent Wallet 2.4.0 `local_secure` used **one private key for both EVM and TRON**. For a mnemonic, it derived that key using the chosen `eip155` or `tron` profile and address index.
+   - **If you have the original private key**, import it into wallet-cli to preserve both addresses. Link the first account with `agent-wallet start wallet_cli` and additional accounts with `agent-wallet add wallet_cli`. For isolated development, `raw_secret` can also import the same key.
+   - **If you import the mnemonic**, wallet-cli 4.16.0 software wallets and Agent Wallet 3.0.0 `raw_secret` derive a separate key for each family. At the original index, only the address for the original derivation profile matches. Keep the 2.x setup available for the other address. [Restore a wallet-cli account](#what-if-i-forget-the-wallet-cli-password)
+4. For a wallet already held in Privy, use `agent-wallet start privy` or `agent-wallet add privy` to link its existing Privy wallet ID. Compare its address with your records.
+5. Before retiring the old setup, verify each wallet’s addresses and sign test typed data on each network you use. Select the intended default with `agent-wallet use <id>`. If any address differs or the original key material is unavailable, keep the working 2.x wallet and its backup.
 
 Also update environment variables: `TRON_PRIVATE_KEY`, `TRON_MNEMONIC` and `TRON_ACCOUNT_INDEX` are no longer read — use `AGENT_WALLET_PRIVATE_KEY`, `AGENT_WALLET_MNEMONIC` and `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX`. Network values must be canonical (`tron:728126428`, `tron:3448148188`, `eip155:1` …).
 
 ### What if I forget the wallet-cli password?
 
-The password that protects a `wallet_cli` wallet belongs to wallet-cli's keystore, not to Agent-wallet. Agent-wallet cannot recover it. Restore the account in wallet-cli from your mnemonic or private-key backup (`wallet-cli import mnemonic` / `wallet-cli import private-key`), then link it to Agent-wallet again.
+First check the password source configured for the linked account, such as your password manager. If the password is unavailable, importing into the existing wallet-cli keystore still asks for that password.
+
+To restore from a backed-up mnemonic or private key, point `WALLET_CLI_HOME` at a **new, empty directory** in your local terminal. Keep the original keystore while you verify recovery.
+
+- **Private key.** Run `wallet-cli import private-key` and set the new password at the prompt.
+- **Mnemonic.** Run `wallet-cli import mnemonic --label restored` and set the new password. This restores address index `0`. If the original index was greater than zero, derive it before linking the account. This Bash example uses index `3`. Replace it with the index from your records and enter the **new** master password at the hidden prompt.
+
+```bash
+(
+  IFS= read -r -s -p 'New wallet-cli password: ' restored_password || exit 1
+  printf '\n' >&2
+  printf '%s\n' "$restored_password"
+) | wallet-cli derive --account restored --index 3 --password-stdin -o json
+```
+
+For an older TRON account, also check the recorded derivation path. [Legacy TRON paths](https://github.com/tronprotocol/wallet-cli/blob/wallet-cli-4.16.0/ts/docs/troubleshooting/legacy-derivation-recovery.md)
+
+Compare the restored address with your records. Run `agent-wallet add wallet_cli` with a new Agent Wallet ID, the restored wallet-cli account ID, and its new password source. Give the agent the same `WALLET_CLI_HOME` and select the recovered wallet ID for signing. This setting determines which keystore all wallet-cli accounts in that process can access. `AGENT_WALLET_DIR` separately selects the Agent Wallet configuration. A wallet-cli `backup --keystore` file requires the password used to encrypt it.
 
 ---
 
@@ -56,7 +71,7 @@ The password that protects a `wallet_cli` wallet belongs to wallet-cli's keystor
 
 ### What exactly is Agent-wallet?
 
-A signing layer for AI agents. It gives your code one interface — `getAddress`, `signTransaction`, `signTypedData` — and routes each request to the key backend you configured (`wallet_cli`, `privy`, or `raw_secret`). It doesn't build or broadcast transactions, and it has no UI of its own.
+A signing layer for AI agents. It gives your code one interface — `getAddress`, `signTransaction`, `signTypedData` — and routes each request to the key backend you configured (`wallet_cli`, `privy`, or `raw_secret`). `signTransaction` returns a signed transaction to the caller. To build, sign, and broadcast a TRON transfer in one call, use `signAndBroadcast` from the optional wallet-cli integration. [TRON broadcast behavior](./Developer/SDK-Guide.md#tron-broadcast-compatibility).
 
 ### Agent-wallet or wallet-cli — which do I need?
 
@@ -88,7 +103,7 @@ No limit. You can configure separate wallets for different AI agents, different 
 | :--- | :---: | :---: | :---: |
 | **Key storage** | ✅ wallet-cli encrypted keystore | ☁️ Privy cloud custody | ❌ Plaintext in `wallets_config.json` |
 | **If an agent reads Agent-wallet's config** | ✅ No key inside (only a wallet-cli account ID and password source) | ✅ No key inside (API credentials; the app secret can be an exec script) | ❌ Key stolen instantly |
-| **Network needed to sign** | No | Yes (Privy API) | No |
+| **Network needed to sign** | Only if the password source needs it | Yes (Privy API) | No |
 | **Use case** | ✅ Local production signing | ✅ Server-side agents with Privy | ⚠️ Fully isolated dev only |
 
 :::danger `raw_secret` exposes your private key as plaintext
@@ -115,9 +130,9 @@ Exact canonical CAIP-2 identifiers only:
 | `eip155:8453` | Base Mainnet |
 | `eip155:42161` | Arbitrum Mainnet |
 
-> These are common examples, not a whitelist: any `eip155:<positive chainId>` or `tron:<positive chainId>` is accepted. Aliases (`tron:nile`, `tron:mainnet`, `evm:1`), bare `tron` / `eip155`, hex TRON ids such as `tron:0x2b6653dc`, and case or whitespace variants are rejected.
+> Use `eip155:<chainId>` or `tron:<chainId>`. The chain ID must contain 1 to 32 decimal digits and start with `1` through `9`. For example, `eip155:1` is valid. `eip155:01` and `tron:0` raise a `NetworkError`.
 >
-> For `wallet_cli` wallets the network must also be one wallet-cli itself knows — its built-ins (`eip155:1`, `eip155:11155111`, `eip155:56`, `eip155:97`, `eip155:8453`, `eip155:84532` (the two Base networks were added in wallet-cli 4.14.0) and the three TRON networks in the table) or a network added to wallet-cli's own config — otherwise signing fails with `network_mismatch`. `raw_secret` and `privy` wallets have no such limit.
+> Run `wallet-cli networks -o json` to see the networks available in your installation. The `wallet_cli` adapter checks the network ID, family and chain ID. For EVM, a chain ID above `9007199254740991` raises a `NetworkError` before the adapter looks up the network. A correctly formatted network that wallet-cli does not list returns `network_mismatch`.
 
 ---
 
@@ -175,17 +190,14 @@ Install a compatible version (`npm install -g '@tron-walletcli/wallet-cli@^4.13.
 
 ### `agent-wallet` command not found?
 
-The global installation didn't take effect. Check:
+On macOS or Linux, check the global executable directory in the current shell:
+
 ```bash
-# Confirm the npm global bin directory is in your PATH
-npm prefix -g
-# The global bin directory is: $(npm prefix -g)/bin
+export PATH="$(npm prefix -g)/bin:$PATH"
+command -v agent-wallet
 ```
-If the output path isn't in your `$PATH`, add it manually:
-```bash
-echo "export PATH=$(npm prefix -g)/bin:$PATH" >> ~/.zshrc
-source ~/.zshrc
-```
+
+If this locates the executable, add the export line to your shell startup file after npm is available. On Windows, the executable directory is the path printed by `npm prefix -g`. Check it in PowerShell with `Get-Command agent-wallet`.
 
 ---
 
@@ -202,7 +214,7 @@ Troubleshoot in this order:
 1. Confirm the tool you use actually signs through Agent-wallet 3.x — new BANK OF AI setups use [wallet-cli](../wallet-cli/quickstart.md) directly.
 2. Confirm a wallet has been configured: `agent-wallet list` should show at least one wallet, with `*` on the active one.
 3. Confirm the agent's environment uses the same wallet directory (`AGENT_WALLET_DIR`), and restart the agent after changing it.
-4. Try signing manually: `agent-wallet sign typed-data '<json>' -n eip155:56`.
+4. With a configured EVM wallet, run the [BSC Testnet message-signing example](./Developer/CLI-Reference.md#test-message). A successful run prints `Signature:` followed by the hex signature. This step only signs the example message.
 
 ### Does signing cost gas fees?
 

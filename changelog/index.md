@@ -8,6 +8,58 @@ description: 'Product updates and announcements for BANK OF AI — all products,
 Product updates and announcements for BANK OF AI.
 
 <div className="changelog-entry">
+<div className="changelog-date">Dec 3, 2026</div>
+<div className="changelog-body">
+
+### Facilitator 2.3.6 released
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span><span className="changelog-tag">x402</span></div>
+
+API response headers identify the serving build. GasFree failures can be traced by request ID, route and status. [Release details](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">Dec 2, 2026</div>
+<div className="changelog-body">
+
+### TRON SDK 2.1.6 and Facilitator 2.3.5
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span><span className="changelog-tag">x402</span></div>
+
+TRON batch settlement updates refund signing and client reconciliation. The GasFree proxy now limits the routes it forwards. [x402 release details](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">Nov 27, 2026</div>
+<div className="changelog-body">
+
+### Facilitator 2.3.4 and Skills dependency updates
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span></div>
+
+Facilitator `v2.3.4` supports hexadecimal EVM authorizations. On the Skills `develop` branch, three Skills updated their Axios dependencies. [Facilitator](./x402/) · [Skills](./skills/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">Nov 26, 2026</div>
+<div className="changelog-body">
+
+### TRON SDK 2.1.5 released
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span><span className="changelog-tag">x402</span></div>
+
+- TRON SDK 2.1.5 is available on npm with official Core 2.32.0. The release updates GasFree permit and batch voucher validation. [Details](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">Nov 26, 2026</div>
 <div className="changelog-body">
 
@@ -579,7 +631,7 @@ Product updates and announcements for BANK OF AI.
 <div className="changelog-tags"><span className="changelog-tag">New</span><span className="changelog-tag">Security</span></div>
 
 - Published the developer set: **CLI Reference**, **SDK Guide**, and **SDK Cookbook**.
-- **Security fix** — setup docs no longer use `echo $AGENT_WALLET_PASSWORD`, which printed your wallet password to the terminal and left it in shell history. If you followed the old instructions, clear your shell history and consider rotating the password. [Details](./agent-wallet/)
+- Removed `echo $AGENT_WALLET_PASSWORD` from the setup examples because it displayed the password in the terminal. A separate command that assigned the password literally could also expose it in shell history. [Details](./agent-wallet/)
 
 </div>
 </div>

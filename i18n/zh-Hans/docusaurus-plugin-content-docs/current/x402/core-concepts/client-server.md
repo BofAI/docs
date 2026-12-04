@@ -1,3 +1,8 @@
+---
+title: '客户端与服务器'
+description: '了解买家、资源服务器与 Facilitator 如何配合完成 x402 付款验证和结算，以及服务端何时返回付费资源。'
+---
+
 import ThemedImage from '@theme/ThemedImage';
 
 # 客户端与服务器
@@ -23,11 +28,11 @@ import ThemedImage from '@theme/ThemedImage';
 
 - **发起请求**：向资源服务器发送初始 HTTP 请求。
 - **处理支付要求**：解析 `402 Payment Required` 响应，并提取支付详情。
-- **管理代币授权**：为普通 ERC-20/TRC-20 代币授权 Permit2（一次性 `approve(Permit2)`）；ERC-3009 代币无需授权。由谁广播因链而异。**在 TRON 上**，client 会在首次付款时自动广播该授权、能量自付（默认 `allowanceMode: "auto"` 时如此；设为 `"skip"` 则由应用自行处理授权）——除非 server 声明了 `trc20ApprovalResourceSponsoring` 扩展，此时 client 只签名不广播，由 facilitator 赞助能量/带宽并广播。2.1.0 起，这需要用 `client.registerExtension(createTrc20ApprovalResourceSponsoringClientExtension(signer))` 注册 `@bankofai/x402-tron-extensions` 中的 client 扩展；未注册时，受赞助的付款会以 `trc20_approval_client_extension_not_registered` 失败，不会退回由 client 自行广播。**在 EVM 上 client 从不广播任何交易**：要么附上链下的 EIP-2612 permit 签名（server 声明了 `eip2612GasSponsoring` 时），或附上一笔已签名但未广播的授权交易交由 facilitator 转发（`erc20ApprovalGasSponsoring`）；要么在没有任何相关扩展时，验款直接以 `permit2_allowance_required` 失败，授权必须在首次付款前另行完成。详见 [SDK 功能矩阵](../sdk-features.md#extensions)。
+- **核对代币授权额度。** 走 Permit2 时，可沿用足以支付报价的链上额度。需要增加额度时，TRON 钱包适配器可在 `"auto"` 模式下提交授权，也可以通过已配置的代付扩展交给 Facilitator 广播。EVM SDK 可将已签名的 permit 或授权交易交给 Facilitator。Base 官方 USDC 走 EIP-3009，无需 Permit2 额度。[钱包授权路径](/zh-Hans/x402/core-concepts/wallet/#代币授权)
 - **准备支付载荷**：根据服务端的要求，构建并签署支付载荷。
 - **携带支付凭证重发请求**：在请求头中附加 `PAYMENT-SIGNATURE` 并重新发送请求。
 
-客户端**无需**维护钱包之外的任何账户体系、登录凭据或会话 Token。所有的交互均为**无状态**的，且完全基于标准 HTTP 协议进行。
+客户端随 HTTP 请求发送已签名的支付载荷。x402 协议本身无需客户端在资源服务器上建立登录会话。
 
 ## 服务端角色 (Server Role)
 
@@ -41,22 +46,22 @@ import ThemedImage from '@theme/ThemedImage';
 
 ### 核心职责
 
-- **定义支付要求**：对未附带有效支付凭证的请求响应 HTTP `402 Payment Required`，并在 Base64 编码的 `PAYMENT-REQUIRED` 响应头中详细说明支付要求（响应体默认为 `{}`）。
-- **验证支付载荷**：调用 Facilitator 服务对传入的签名载荷进行验证。
-- **结算交易**：验证通过后，通过 Facilitator 提交交易以完成资金结算。
-- **交付资源**：支付确认无误后，向客户端返回所请求的资源。
+- **定义支付要求**。首次未付款的 API 请求会收到 HTTP `402`。默认 JSON 响应体为 `{"error":"Payment required"}`，完整报价位于 Base64 编码的 `PAYMENT-REQUIRED` 响应头中。
+- **验证支付。** 在 `exact` 的默认流程中，服务端在执行业务处理函数前调用 `/verify` 校验授权。`upfront` 和 `escrow` 流程在这一步调用 `/settle`，分别完成付款结算和锁定资金。对于 TRON 批量结算凭证，服务端可根据通道状态在本地验证签名。
+- **结算付款。** 按所选方案处理款项。例如，TRON 的 `batch-settlement` 先在链下记录凭证对应的费用，之后再上链收款。
+- **交付资源。** 在付款流程允许时向客户端返回所请求的资源。
 
-服务端**无需**管理客户端身份或维护会话状态。验证与结算过程由 Facilitator 针对每个请求独立处理。
+使用 TRON 的 `batch-settlement` 时，资源服务器需要跨 HTTP 请求保存每个通道的累计费用、凭证签名和待处理请求。默认的内存存储会在进程重启时丢失这些记录。如需在重启后保留记录，应使用持久化存储。多个服务实例处理同一通道时，必须共享存储，并保证每个通道的更新是原子的。
 
 ## 通信流程
 
-在 x402 协议中，客户端与服务端之间的典型交互流程如下：
+以下以 `exact` 方案的默认 `authorization` 流程为例，展示一次成功付款的请求。
 
 1.  **客户端发起请求**：向服务端发送针对付费资源的请求。
 2.  **服务端要求付费**：响应 `402 Payment Required` 状态码，并在 `PAYMENT-REQUIRED` 标头中包含支付要求（Base64 编码）。
-3.  **客户端提交支付**：根据要求生成签名，并将签名载荷放入 `PAYMENT-SIGNATURE` 标头（Base64 编码）中重新发送请求。
+3.  **客户端发送付款授权。** 客户端签署付款载荷，将其编码为 Base64 JSON，放入 `PAYMENT-SIGNATURE` 请求头后重发请求。
 4.  **服务端验证支付**：调用 Facilitator 服务对接收到的支付载荷进行验证。
-5.  **服务端先交付资源、再结算**：在默认的 `authorization` 付款流程下——所有内置方案声明的都是这个流程——资源服务端会先执行业务处理函数，之后再通过 Facilitator 结算，并在返回资源时于 `PAYMENT-RESPONSE` 标头中带上结算确认信息（内含交易哈希）。若服务端选用了「先结算」的流程，则顺序相反：先结算再交付资源。
+5. **执行并结算。** 服务端先执行业务处理函数，再请求结算。结算成功后返回业务响应，并在 `PAYMENT-RESPONSE` 响应头中附上结算结果。
 
 <ThemedImage
   alt="x402 中客户端、服务端与 Facilitator 的通信流程"
@@ -66,7 +71,7 @@ import ThemedImage from '@theme/ThemedImage';
   }}
 />
 
-图中是客户端看到的顺序：资源在结算之后才到达。在默认的 `authorization` 流程下，服务端会先执行处理逻辑再结算，并在结算成功后才放出响应（见上文第 5 步）。
+EVM `exact` 选择 `upfront` 时，服务端先请求结算，再执行业务处理函数。EVM `auth-capture` 默认使用 `escrow`，会在执行处理函数前通过首次结算锁定资金。默认的 `sync` 模式在业务成功后扣款；使用 `deferred` 时可以稍后扣款。
 
 ## 总结
 
@@ -74,8 +79,6 @@ import ThemedImage from '@theme/ThemedImage';
 
 - **客户端 (Client)**：发起资源请求，并负责提供经过签名的支付载荷。
 - **服务端 (Server)**：执行支付策略，验证交易有效性，并在确认支付成功后交付资源。
-
-这种交互模式完全基于原生 HTTP 协议，具备**无状态 (Stateless)** 特性，既兼容面向用户的应用程序，也能完美支持自动化/自主代理 (Autonomous Agents)。
 
 ## 下一步
 

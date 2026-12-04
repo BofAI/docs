@@ -2,13 +2,7 @@ import ThemedImage from '@theme/ThemedImage';
 
 # 完整代码示例
 
-:::tip 为什么要看这个页面？
-在 [SDK 接入指南](./SDK-Guide.md) 中，你已经学会了如何让 Agent-wallet 完成"离线签名"。但在真实的业务中，AI 代理不能只会签名。它需要：**1. 去节点查数据构建交易 → 2. Agent-wallet 签名 → 3. 广播上链。**
-
-Agent-wallet 专注做好最核心的安全签名步骤（第 2 步）。本页为你提供了一套**"开箱即用"**的完整脚本，结合了 TronGrid、Ethers.js 与 `@bankofai/agent-wallet` 3.x SDK，带你跑通真正的全链路闭环。你可以直接复制这些代码用于你的生产环境！
-:::
-
-本页走完三个真实场景的完整流程：在 TRON 发送 TRX、在 BSC 发送 BNB、签名 x402 支付许可。每个示例都可以直接运行——复制代码、填入你的地址，就能跑。
+前两个示例分别在 Nile 和 BSC 测试网上发送 TRX 和 BNB。应用构建交易，交给 [Agent Wallet](./SDK-Guide.md) 签名，再广播到对应网络。第三个示例返回 Base USDC 的 x402 `exact` 载荷，其中包含授权及其签名。
 
 所有示例均为 TypeScript——Agent-wallet 3.x 没有 Python SDK（PyPI 上的 `bankofai-agent-wallet` 停留在 2.4.0）。
 
@@ -16,11 +10,12 @@ Agent-wallet 专注做好最核心的安全签名步骤（第 2 步）。本页�
 
 ## 前置条件
 
-运行以下任何示例之前，确保已经完成：
+三个示例都需要 SDK 和签名钱包。
 
-1. 安装 Agent-wallet SDK（详见 [SDK 接入指南](./SDK-Guide.md)）
-2. 已用 CLI 配置好钱包——推荐 `wallet_cli` 钱包（参见 [快速开始](../QuickStart.md)）——或设置了环境变量回退
-3. 已在所用测试网上为钱包充值（TRON 地址至少收到过一次 TRX 才会被激活）
+1. 安装 Agent Wallet SDK。[SDK 接入指南](./SDK-Guide.md)
+2. 用 CLI 配置钱包（推荐 `wallet_cli`），或为一次性测试钱包设置回退环境变量。[快速开始](../QuickStart.md)
+
+运行转账示例时，给发送地址准备 Nile 测试 TRX 或 BSC 测试网 BNB。向新的 Nile 地址转入测试 TRX 也会激活该地址。Base USDC 示例只签署授权，无需准备测试网资金。[TRON 账户激活](https://developers.tron.network/docs/account#activating-an-account)
 
 :::danger 真金白银操作请勿使用环境变量回退（`AGENT_WALLET_PRIVATE_KEY`）或 `raw_secret`
 这两种方式都以明文保存私钥。请仅在完全隔离的测试环境中配合一次性私钥使用。主网操作请使用 `wallet_cli`（或 `privy`）钱包。
@@ -34,22 +29,24 @@ Agent-wallet 专注做好最核心的安全签名步骤（第 2 步）。本页�
 
 **工作原理**：
 
-TRON 交易不能由客户端直接从零构建。流程必须从调用 TronGrid 的 `createtransaction` 接口开始——该接口返回一个包含 `txID` 和 `raw_data` 的未签名交易对象，由网络节点生成。然后把这个对象传给 Agent-wallet 签名——`raw_secret` 在进程内签名，`wallet_cli` 委托给本机的 wallet-cli 子进程，私钥都不会离开本机。最后，把签名后的交易提交给 TronGrid 的 `broadcasttransaction` 接口，发布到链上。
+此示例调用 TronGrid 的 `createtransaction` 构建未签名交易，交给 Agent Wallet 签名，再通过 `broadcasttransaction` 提交已签名交易。
 
 <ThemedImage
-  alt="TRON 转账：TronGrid 构建 → Agent-wallet 签名 → TronGrid 广播"
+  alt="TronGrid 构建 TRX 交易，wallet_cli 在本机签名，TronGrid 接收广播"
   sources={{
     light: '/img/diagrams/agent-wallet-tron-flow.zh.light.svg',
     dark: '/img/diagrams/agent-wallet-tron-flow.zh.svg',
   }}
 />
 
-Agent-wallet 只参与中间的签名步骤，不需要 RPC 连接，也不感知交易的业务含义。
+`raw_secret` 在应用进程内签名，`wallet_cli` 委托本机子进程签名，`privy` 将签名请求发送给 Privy API。
 
 ### 安装依赖
 
+这是单签转账示例。代码使用 TronWeb 6.5.2 在签名前核对交易内容和交易 ID，广播前再用签名恢复地址并核对发送方。请使用 Node.js 22.23.4+（22.x）、24.22.1+（24.x）或 26.12.1 及以上版本。
+
 ```bash
-npm install @bankofai/agent-wallet axios
+npm install @bankofai/agent-wallet axios tronweb@6.5.2
 ```
 
 ### 完整代码
@@ -57,8 +54,10 @@ npm install @bankofai/agent-wallet axios
 ```typescript
 import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import axios from "axios";
+import { TronWeb, utils } from "tronweb";
 
 const TRONGRID_API = "https://nile.trongrid.io"; // Nile 测试网；主网改为 https://api.trongrid.io
+const REQUEST_TIMEOUT_MS = 15_000;
 
 async function transferTRX(
   fromAddress: string,
@@ -69,55 +68,72 @@ async function transferTRX(
   const provider = resolveWalletProvider({ network: "tron:3448148188" }); // Nile
   const wallet = await provider.getActiveWallet();
 
-  // 确保 fromAddress 与钱包地址一致——不匹配会导致 TronGrid 报错
+  // 在请求 TronGrid 构建交易前，先在本地核对发送地址
   const walletAddress = await wallet.getAddress();
   if (fromAddress !== walletAddress) {
     throw new Error(`fromAddress 不匹配：预期 ${walletAddress}，实际 ${fromAddress}`);
   }
 
   // 第二步：通过 TronGrid 构建未签名交易
+  if (!Number.isSafeInteger(amountSun) || amountSun <= 0) {
+    throw new Error("转账金额必须是以 SUN 为单位的正安全整数");
+  }
+  const transfer = { owner_address: fromAddress, to_address: toAddress, amount: amountSun };
   const { data: unsignedTx } = await axios.post(
     `${TRONGRID_API}/wallet/createtransaction`,
-    {
-      owner_address: fromAddress,
-      to_address: toAddress,
-      amount: amountSun,
-      visible: true,
-    }
+    { ...transfer, visible: true },
+    { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
   );
-
-  if (!unsignedTx.txID) {
+  if (!unsignedTx?.txID) {
     throw new Error("构建交易失败：" + JSON.stringify(unsignedTx));
   }
+  if (
+    !utils.transaction.txCheckWithArgs(unsignedTx, transfer, {}, "TransferContract") ||
+    !utils.transaction.txCheck(unsignedTx)
+  ) {
+    throw new Error("待签名交易与请求的 TRX 转账不符");
+  }
 
-  console.log("未签名 txID：", unsignedTx.txID);
+  const txID: string = unsignedTx.txID.replace(/^0x/i, "").toLowerCase();
+  console.log("未签名 txID：", txID);
 
   // 第三步：用 Agent-wallet 签名——返回带类型的结果
-  const signed = await wallet.signTransaction(unsignedTx);
+  const signed = await wallet.signTransaction(structuredClone(unsignedTx));
   if (signed.family !== "tron") {
     throw new Error("签名结果不是 TRON 交易——请检查钱包网络");
   }
-  const signedTx = signed.transaction;
-  if (!signedTx.signature) {
-    throw new Error("签名后的交易缺少 signature 字段");
+  const { txID: signedID, signature } = signed.transaction;
+  if (typeof signedID !== "string" || signedID.replace(/^0x/i, "").toLowerCase() !== txID) {
+    throw new Error("签名结果中的交易 ID 与已核对的交易不一致");
   }
-  if (!signedTx.txID) {
-    throw new Error("签名后的交易缺少 txID 字段");
+  if (!Array.isArray(signature) || signature.length !== 1 ||
+      typeof signature[0] !== "string" || !/^[0-9a-f]{130}$/i.test(signature[0])) {
+    throw new Error("单签转账需要一个 65 字节的 TRON 签名");
   }
-  console.log("已签名，signature：", signedTx.signature);
+  if (TronWeb.address.fromHex(utils.crypto.ecRecover(txID, signature[0])) !== fromAddress) {
+    throw new Error("签名与已核对的转账发送方不符");
+  }
+  const signedTx = { ...unsignedTx, txID, signature };
 
   // 第四步：通过 TronGrid 广播
-  const { data: broadcastResult } = await axios.post(
-    `${TRONGRID_API}/wallet/broadcasttransaction`,
-    signedTx
-  );
-
-  if (broadcastResult.result) {
-    console.log("广播成功！txID：", signedTx.txID);
-  } else {
-    console.error("广播失败：", broadcastResult);
+  let broadcastResult: { result?: boolean; code?: string } | null;
+  try {
+    const response = await axios.post(
+      `${TRONGRID_API}/wallet/broadcasttransaction`,
+      signedTx,
+      { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
+    );
+    broadcastResult = response.data;
+  } catch {
+    throw new Error(`广播结果未知。请先在原网络查询交易 ${signedTx.txID}，再决定是否重试。`);
   }
 
+  if (broadcastResult?.result !== true) {
+    const reason = broadcastResult?.code ?? "节点未返回成功确认";
+    throw new Error(`节点未确认广播交易 ${signedTx.txID}（${reason}）。重试前请先查询该交易。`);
+  }
+
+  console.log("节点已接受广播，txID：", signedTx.txID);
   return signedTx.txID;
 }
 
@@ -126,11 +142,15 @@ transferTRX(
   "YOUR_TRON_ADDRESS",      // 替换成你的钱包地址
   "RECIPIENT_TRON_ADDRESS",    // 替换成收款方地址
   1_000_000              // 1 TRX
-).catch(console.error);
+).catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});
 ```
 
 
 :::caution 注意事项
+- 构建和广播请求各有 15 秒时限。构建失败时，脚本会在签名前退出。广播超时或连接中断时，节点可能已经收到了交易，请按报错中的交易 ID 在原网络查回执再决定是否重试。节点接受广播后，也需查回执才能确认转账成功。
 - 测试请使用 Nile 测试网，测试代币从 [Nile Faucet](https://nileex.io/join/getJoinPage) 领取。
 - 切换主网：把 `TRONGRID_API` 改为 `https://api.trongrid.io`，`network` 改为 `tron:728126428`。3.x 会拒绝 `tron:nile` / `tron:mainnet` 这类别名。
 :::
@@ -148,26 +168,22 @@ transferTRX(
 
 ## EVM 转账（BSC / Ethereum）
 
-**使用场景**：AI 代理需要在 BSC、Ethereum 或其他 EVM 兼容链上发起原生代币转账——比如支付 Gas、向合约转账触发业务逻辑，或完成链上任务后结算。
-
-**工作原理**：
-
-EVM 交易需要调用方自己构建交易对象。与 TRON 不同，EVM 交易的字段（`nonce`、`gas`、`chainId` 等）需要通过 RPC 查询当前链状态后手动填入，没有集中式 API 帮你生成。未签名交易构建完成后，传给 Agent-wallet 签名，返回 `{ family: "evm", rawTransaction }`，其中是十六进制编码的已签名交易，最后通过 `sendRawTransaction` 广播。
+本例在 BSC 测试网上转账 BNB。请传入已核对的付款地址、收款地址和金额。如果所选钱包与付款地址不符，脚本会在签名前停止。脚本使用 ethers v6 估算 gas、广播已签名的交易并核对回执。
 
 <ThemedImage
-  alt="EVM 转账：RPC 构建 → Agent-wallet 签名 → RPC 广播"
+  alt="BSC 测试网 BNB 转账，从查询费用、wallet_cli 本机签名到广播和确认"
   sources={{
     light: '/img/diagrams/agent-wallet-evm-flow.zh.light.svg',
     dark: '/img/diagrams/agent-wallet-evm-flow.zh.svg',
   }}
 />
 
-示例使用 BSC 测试网，切换到 Ethereum、Polygon、Base 或其他 EVM 链只需改 `RPC_URL` 和 `CHAIN_ID`——Agent-wallet 的调用代码一行不变。
+切换到其他原生代币为 18 位小数的 EVM 网络时，请设置该网络的 `RPC_URL` 和 `CHAIN_ID`。使用 `wallet_cli` 时，还要确认 `wallet-cli networks` 已列出目标网络。例如，wallet-cli 4.16.0 需要先配置 Polygon 才能为其签名。[钱包网络要求](../FAQ.md)。
 
 ### 安装依赖
 
 ```bash
-npm install @bankofai/agent-wallet ethers
+npm install @bankofai/agent-wallet ethers@6
 ```
 
 ### 完整代码
@@ -176,76 +192,94 @@ npm install @bankofai/agent-wallet ethers
 import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import { ethers } from "ethers";
 
-// BSC 测试网
 const RPC_URL = "https://bsc-testnet-rpc.publicnode.com";
-const CHAIN_ID = 97; // BSC 测试网；主网用 56
+const CHAIN_ID = 97;
+const CONFIRMATION_TIMEOUT_MS = 60_000;
+const rpc = new ethers.JsonRpcProvider(RPC_URL);
 
-async function transferBNB(
-  toAddress: string,
-  amountEther: string // 例如 "0.001"
-) {
-  // 第一步：初始化 Agent-wallet
-  const provider = resolveWalletProvider({ network: `eip155:${CHAIN_ID}` });
-  const wallet = await provider.getActiveWallet();
-  const fromAddress = await wallet.getAddress();
-
-  // 第二步：通过 RPC 查询 nonce 和 gas 信息
-  const rpcProvider = new ethers.JsonRpcProvider(RPC_URL);
-  const nonce = await rpcProvider.getTransactionCount(fromAddress, "latest");
-  const feeData = await rpcProvider.getFeeData();
-
-  if (!feeData.maxFeePerGas || !feeData.maxPriorityFeePerGas) {
-    throw new Error("该链不支持 EIP-1559 费用数据");
+function transactionFees(fees: ethers.FeeData) {
+  if (fees.maxFeePerGas != null && fees.maxPriorityFeePerGas != null) {
+    return { maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas };
   }
-
-  // 第三步：构建未签名交易
-  const unsignedTx = {
-    to: toAddress,
-    value: ethers.parseEther(amountEther),
-    gas: 21000n,
-    maxFeePerGas: feeData.maxFeePerGas,
-    maxPriorityFeePerGas: feeData.maxPriorityFeePerGas,
-    nonce,
-    chainId: CHAIN_ID,
-    type: "eip1559",
-  };
-
-  console.log("交易已构建，nonce：", nonce);
-
-  // 第四步：用 Agent-wallet 签名——返回带类型的结果
-  const signed = await wallet.signTransaction(unsignedTx);
-  if (signed.family !== "evm") {
-    throw new Error("签名结果不是 EVM 交易——请检查钱包网络");
-  }
-  console.log("已签名");
-
-  // 第五步：广播
-  // rawTransaction 是不带 '0x' 前缀的十六进制；ethers 需要加上
-  const txResponse = await rpcProvider.broadcastTransaction("0x" + signed.rawTransaction);
-  console.log("广播成功！txHash：", txResponse.hash);
-
-  // 等待确认（可选 — 添加超时以防止无限阻塞）
-  try {
-    const receipt = await txResponse.wait(1); // 等待 1 个确认，超时则抛出异常
-    console.log("已在区块中确认：", receipt?.blockNumber);
-  } catch (e) {
-    console.warn("等待回执超时或失败：", e);
-  }
-
-  return txResponse.hash;
+  if (fees.gasPrice != null) return { gasPrice: fees.gasPrice };
+  throw new Error("RPC 未返回可用的 gas 价格");
 }
 
-// 示例调用
-transferBNB(
-  "0xYOUR_RECIPIENT_ADDRESS", // 替换成收款方地址
-  "0.001"         // 发送 0.001 BNB
-).catch(console.error);
+async function transferBNB(expectedFrom: string, toAddress: string, amountBNB: string) {
+  const value = ethers.parseEther(amountBNB);
+  if (value <= 0n) throw new Error("BNB amount must be positive");
+
+  if ((await rpc.getNetwork()).chainId !== BigInt(CHAIN_ID)) {
+    throw new Error("RPC 网络与 CHAIN_ID 不一致");
+  }
+
+  const provider = resolveWalletProvider({ network: `eip155:${CHAIN_ID}` });
+  const wallet = await provider.getActiveWallet();
+  const from = ethers.getAddress(await wallet.getAddress());
+  if (from !== ethers.getAddress(expectedFrom)) {
+    throw new Error("所选钱包与预期付款地址不一致");
+  }
+  const transfer = { to: ethers.getAddress(toAddress), value };
+  const nonce = await rpc.getTransactionCount(from, "pending");
+  const fees = transactionFees(await rpc.getFeeData());
+  const gas = await rpc.estimateGas({ from, ...transfer, ...fees });
+  const expected = ethers.Transaction.from({
+    ...transfer, ...fees, chainId: CHAIN_ID, nonce, gasLimit: gas,
+    type: fees.maxFeePerGas != null ? 2 : 0,
+  });
+
+  const signed = await wallet.signTransaction({ ...transfer, ...fees, gas, nonce, chainId: CHAIN_ID });
+  if (signed.family !== "evm") throw new Error("签名结果不是 EVM 交易");
+
+  const raw = "0x" + signed.rawTransaction;
+  const tx = ethers.Transaction.from(raw);
+  if (!tx.isSigned() || tx.from !== from || tx.unsignedHash !== expected.unsignedHash) {
+    throw new Error("签名交易与已核对的 BNB 转账不一致");
+  }
+  const txHash = tx.hash;
+  console.log("已签名交易哈希：", txHash);
+  let submitted: ethers.TransactionResponse;
+  try {
+    submitted = await rpc.broadcastTransaction(raw);
+  } catch {
+    throw new Error(`节点未确认广播。重试前请在链 ${CHAIN_ID} 上查询 ${txHash}。`);
+  }
+
+  let receipt: ethers.TransactionReceipt | null;
+  try {
+    receipt = await submitted.wait(1, CONFIRMATION_TIMEOUT_MS);
+  } catch (error) {
+    if (ethers.isError(error, "CALL_EXCEPTION") && error.receipt?.status === 0) {
+      throw new Error(`链上执行已回滚：${txHash}`);
+    }
+    if (ethers.isError(error, "TRANSACTION_REPLACED")) {
+      throw new Error(`链 ${CHAIN_ID} 上的交易 ${txHash} 已被 ${error.replacement.hash} 替换。重试前请先核对替换交易的回执。`);
+    }
+    if (ethers.isError(error, "TIMEOUT")) {
+      throw new Error(`等待确认超时。重试前请在链 ${CHAIN_ID} 上查询 ${txHash}。`);
+    }
+    throw new Error(`回执查询失败。重试前请在链 ${CHAIN_ID} 上查询 ${txHash}。`);
+  }
+  if (receipt?.status !== 1) throw new Error(`交易结果尚未确认。重试前请查询 ${txHash}。`);
+
+  console.log("已确认，区块号：", receipt.blockNumber);
+  return txHash;
+}
+
+transferBNB("0xYOUR_SENDER_ADDRESS", "0xYOUR_RECIPIENT_ADDRESS", "0.001") // 替换为已核对的付款和收款地址。
+  .catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  })
+  .finally(() => rpc.destroy());
 ```
 
 
 :::caution 注意事项
 - 测试请使用 BSC 测试网（chainId=97），测试代币从 [BSC Faucet](https://testnet.binance.org/faucet-smart) 领取。
-- 切换主网：把 `RPC_URL` 改为主网 RPC 地址，`CHAIN_ID` 改为 `56`，`network` 改为 `eip155:56`。
+- RPC 同时提供两项 EIP-1559 费用时，脚本使用这两项费用。仅提供 `gasPrice` 时使用传统交易。优先费可以为零。
+- 同一账户请按顺序发送交易，并发发送时应统一分配 nonce。两个进程可能读到相同的 `pending` nonce。
+- 退出码 `0` 表示原交易已获得一次确认，且回执显示执行成功。等待超时后，请先在同一网络查询原交易哈希和发送账户的交易记录，再决定是否重发。
 :::
 
 ---
@@ -256,38 +290,69 @@ transferBNB(
 
 **工作原理**：
 
-x402 支付不是直接发一笔转账，而是"先签名、验证后放行"的模型。代理对一个 `TransferWithAuthorization` 结构（EIP-712 格式）进行签名，把得到的签名随请求一起发给服务器作为支付凭证。服务器验证签名后，通过 facilitator 完成结算，结算成功才返回内容；结算失败则返回 `402`。Agent-wallet 只负责本地签名，自己不会广播任何交易。
+在本例的 EIP-3009 报价中，代理签署 `TransferWithAuthorization` 授权，并随付费请求一起发送。Agent Wallet 将签名交给选定的钱包后端。`wallet_cli` 和 `raw_secret` 在本地签名，`privy` 通过 Privy API 签名。随后由 facilitator 提交获授权的转账。
 
 :::note 该签哪个结构
-本节签的是 EIP-3009 的 `TransferWithAuthorization`——Base USDC 在 x402 `exact` 方案下使用的授权结构。它和仓库自带 x402 示例（`bsc-x402-sign-typed-data.ts`、`tron-x402-sign-typed-data.ts`）里的 `PaymentPermit` 结构并不相同：后者的域名是 `x402PaymentPermit`，主类型为 `PaymentPermitDetails`，字段是 `{ buyer, amount, nonce }`。以服务端在 `402` 响应里声明的结构为准。采用哪种授权方式取决于代币而非链：TRON 的 USDT/USDD 与 BSC 的 USDT/USDC 走 Permit2，而 Base 官方 USDC 这类 EIP-3009 代币走 `transferWithAuthorization`——详见[网络与代币支持](../../x402/core-concepts/network-and-token-support.md)。
+本例使用 Base USDC 的 `exact` 报价，`extra.assetTransferMethod` 可以省略或设为 `eip3009`。Agent Wallet 仓库的 `bsc-x402-sign-typed-data.ts` 和 `tron-x402-sign-typed-data.ts` 使用自定义的 `PaymentPermitDetails` 演示钱包如何签署和验证类型化数据。接入 x402 时，请根据选中报价的网络、代币合约和转账方式构造授权。[网络与代币支持](../../x402/core-concepts/network-and-token-support.md)。
 :::
 
 <ThemedImage
-  alt="x402 支付授权：先签名，验证通过再放行"
+  alt="wallet_cli 在本机签署 Base USDC 授权，服务端交由 Facilitator 验证和结算"
   sources={{
     light: '/img/diagrams/agent-wallet-x402-permit-flow.zh.light.svg',
     dark: '/img/diagrams/agent-wallet-x402-permit-flow.zh.svg',
   }}
 />
 
-授权数据由 x402 SDK 根据服务器返回的支付参数自动构建，Agent-wallet 只负责最后的签名步骤。下面的示例展示了底层签名逻辑，适用于需要自定义集成或绕过 x402 SDK 的场景。
+将选中的报价和调用方已确认的付款地址、收款地址、金额传给函数。确认金额用 `bigint` 表示，单位是 USDC 最小单位（1 USDC 为 `1_000_000n`）。函数核对报价后生成随机 nonce，并根据 `maxTimeoutSeconds` 计算到期时间。`@x402/evm` 2.32.0 的 facilitator 验证授权时要求至少还剩 6 秒。
+
+```bash
+npm install @bankofai/agent-wallet @x402/core ethers@6
+```
 
 ```typescript
 import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import type { Eip712Capable, Wallet } from "@bankofai/agent-wallet";
+import type { PaymentRequirements } from "@x402/core/types";
+import { getAddress, MaxUint256 } from "ethers";
+import { randomBytes } from "node:crypto";
 
-async function signTransferWithAuthorization(authorization: {
-  from: string;
-  to: string;
-  value: string;
-  validAfter: string;
-  validBefore: string;
-  nonce: string;
-}) {
+const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const MIN_REMAINING_SECONDS = 6n;
+
+async function signTransferWithAuthorization(
+  accepted: PaymentRequirements,
+  approved: { from: string; to: string; value: bigint }
+) {
+  const { scheme, network, asset, payTo, amount, maxTimeoutSeconds, extra } = accepted;
+  if (scheme !== "exact" || network !== "eip155:8453" || getAddress(asset) !== BASE_USDC ||
+      (extra?.assetTransferMethod ?? "eip3009") !== "eip3009" ||
+      extra?.name !== "USD Coin" || extra?.version !== "2") {
+    throw new Error("报价须为 Base 主网官方 USDC 的 exact EIP-3009 支付");
+  }
+  const to = getAddress(payTo);
+  if (to !== getAddress(approved.to) || typeof amount !== "string" || !/^[0-9]{1,78}$/.test(amount) ||
+      BigInt(amount) !== approved.value || approved.value > MaxUint256) {
+    throw new Error("报价中的收款地址或金额与已确认的付款条件不符");
+  }
+  if (!Number.isSafeInteger(maxTimeoutSeconds) || BigInt(maxTimeoutSeconds) < MIN_REMAINING_SECONDS) {
+    throw new Error("报价的有效时长不足或格式错误");
+  }
+  const expectedPayer = getAddress(approved.from);
   // 初始化 Agent-wallet（EVM 钱包，network 必须与 x402 支付网络匹配）
   // 使用 wallet_cli 钱包时，Base 需要 wallet-cli 4.14.0 及以上（更早的版本会报 network_mismatch）
   const provider = resolveWalletProvider({ network: "eip155:8453" }); // Base 主网
   const wallet = await provider.getActiveWallet();
+  const from = getAddress(await wallet.getAddress());
+  if (from !== expectedPayer) {
+    throw new Error("授权的 from 与当前钱包地址不一致");
+  }
+  const nowSeconds = () => BigInt(Math.floor(Date.now() / 1000));
+  const deadline = nowSeconds() + BigInt(maxTimeoutSeconds);
+  const authorization = {
+    from, to, value: amount, validAfter: "0", validBefore: deadline.toString(),
+    nonce: "0x" + randomBytes(32).toString("hex"),
+  };
 
   // 构建 EIP-712 结构化数据（与 x402 协议规范对齐）
   const typedData = {
@@ -312,7 +377,7 @@ async function signTransferWithAuthorization(authorization: {
       name: "USD Coin",
       version: "2",
       chainId: 8453,
-      verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", // Base USDC
+      verifyingContract: BASE_USDC,
     },
     message: authorization,
   };
@@ -325,22 +390,23 @@ async function signTransferWithAuthorization(authorization: {
 
   // 用 Agent-wallet 签名（返回不带 0x 前缀的 hex 签名）
   const signature = await signer.signTypedData(typedData);
-  console.log("TransferWithAuthorization 签名：", signature);
-
-  return signature;
+  if (deadline - nowSeconds() < MIN_REMAINING_SECONDS) {
+    throw new Error("剩余时间不足，无法提交这份授权");
+  }
+  return { authorization, signature: `0x${signature}` as const };
 }
 ```
 
 
 :::tip
-x402 SDK 会自动构建授权数据并调用签名接口，通常不需要手写这段代码。上面的示例展示了底层签名逻辑，适用于需要自定义集成的场景。详见 [x402 协议文档](../../x402/index.md)。
+将 `signTransferWithAuthorization(accepted, approved)` 的返回值作为 `payload`，将选中的完整报价作为 `accepted`。把 `{ x402Version: 2, resource: offer.resource, accepted, payload }` 传给 `@x402/core/http` 的 `encodePaymentSignatureHeader`，返回值即为重发请求时的 `PAYMENT-SIGNATURE` 请求头。这里的 `offer` 是解码后的 `PAYMENT-REQUIRED`。[HTTP 402 支付请求头](../../x402/core-concepts/http-402.md)。
 :::
 
 ---
 
 ## 更多示例
 
-Agent-wallet 仓库中还包含更多可直接运行的进阶示例：
+以下示例位于 Agent Wallet 的 TypeScript 源码目录。
 
 | 示例 | 说明 |
 | :--- | :--- |
@@ -350,12 +416,12 @@ Agent-wallet 仓库中还包含更多可直接运行的进阶示例：
 | `dual-sign-typed-data-from-private-key` | 用同一个私钥在 TRON 和 EVM 上签名 EIP-712 数据 |
 | `switch-active-wallet` | 在代码中切换多个钱包 |
 | `create-wallet-provider` | 用 `resolveWalletProvider` 解析钱包 Provider |
-| `tron-x402-sign-typed-data` | 在 TRON 上签名 x402 PaymentPermit |
-| `bsc-x402-sign-typed-data` | 在 BSC 上签名 x402 PaymentPermit |
+| `tron-x402-sign-typed-data` | 在 TRON 上签署并验证自定义 `PaymentPermitDetails` 演示消息 |
+| `bsc-x402-sign-typed-data` | 在 BSC 上签署并验证自定义 `PaymentPermitDetails` 演示消息 |
 | `verify-tron-privy-typed-data` | 验证 Privy TRON EIP-712 签名 |
 | `compare-sign-consistency` | 跨钱包签名一致性测试 |
 
-参见 [TypeScript 示例](https://github.com/BofAI/agent-wallet/tree/main/packages/typescript/examples)。
+搭配 wallet-cli 4.16.0 在 Nile 上运行 `wallet-cli-sign` 或 `tron-sign-and-broadcast` 时，先把示例类型化消息的 `domain.chainId` 改为 `3448148188`。两个文件分别写的是 `1` 和 `728126428`，在 Nile 上会收到 `chain_id_mismatch`。`tron-sign-and-broadcast` 还将 `dir` 指定为 `/tmp/test-wallet`。要使用自己配置的钱包目录，请移除这个 `dir` 参数。[已核对的示例源码](https://github.com/BofAI/agent-wallet/tree/902293d3ccd06a82789150f252fee6314dfe81a8/packages/typescript/examples)
 
 :::tip 通过 wallet-cli 完成 TRON 转账
 可选的 `signAndBroadcast()` 辅助函数会构建、签名并广播 TRON 转账。`wait: true` 会让 SDK 在广播调用结束后继续轮询状态。使用前请查看 [wallet-cli 4.16.0 广播兼容性](./SDK-Guide.md#tron-broadcast-compatibility)。主网（`tron:728126428`）需要显式传入 `confirmMainnet: true`。

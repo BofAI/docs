@@ -8,20 +8,18 @@ import TabItem from '@theme/TabItem';
 
 # 卖家快速入门
 
-> **测试网优先：** 本指南默认使用测试网，所有操作均使用免费的测试代币——**不涉及真实资金**。测试完成后，请参考本指南末尾的[切换到主网](#在主网运行)部分。
+> **测试前请确认网络。** TRON Nile 示例收取 1 枚测试 USDT。Base 示例使用 Base 主网，买家付款时会支付 1 枚真实 USDC。第五步的普通 curl 请求可以查看两种报价。
 
 ## 您将实现什么
 
 完成本指南后，您将拥有一个**对 API 调用收费的服务**：
 
 - 当用户或 AI 代理调用您的 API 时，系统自动要求支付指定代币
-- 支持按次计费、按量计费、动态定价等
+- 示例对每次 `/credit` 请求给出固定报价
 - 付款验证与链上结算全自动完成——资金直接进入您的钱包
 
-整个流程共 **4 步**，预计耗时 **15–20 分钟**。
-
 :::info SDK（仅 TypeScript）
-x402 是**仅 TypeScript** 的 SDK：TRON 机制以 `@bankofai/x402-tron` 发布，运行在官方 `@x402/*` Core、EVM 与框架包之上。本指南展示如何基于已发布的 npm 包开发。
+BANK OF AI 的 TRON SDK 使用 TypeScript。TRON 机制以 `@bankofai/x402-tron` 发布，运行在官方 `@x402/*` Core、EVM 与框架包之上。本指南展示如何基于已发布的 npm 包开发。
 :::
 
 ---
@@ -30,17 +28,17 @@ x402 是**仅 TypeScript** 的 SDK：TRON 机制以 `@bankofai/x402-tron` 发布
 
 ### 确认运行环境
 
-在终端（macOS/Linux 的 Terminal，或 Windows 的 PowerShell/命令提示符）中运行以下命令，确认所需工具已安装：
+本指南的命令使用 Bash。Windows 用户请打开 WSL 中的 Bash，在其中完成安装、启动和测试。先在该终端确认所需工具可用。
 
 ```bash
 node --version    # 需要 Node.js 24.22.1+（24.x）或 26.12.1+
-pnpm --version    # 需要 pnpm 11.1 或更高版本
+pnpm --version    # 本教程使用 11.1.1
 git --version     # 版本控制工具
 ```
 
 如果提示"command not found"，请先安装：
 - Node.js：前往 [nodejs.org](https://nodejs.org/zh-cn/download) 下载安装程序（包含 `npm`）
-- pnpm：安装 Node.js 后运行 `npm install -g pnpm`
+- pnpm：安装 Node.js 后运行 `npm install -g pnpm@11.1.1`
 - Git：前往 [git-scm.com](https://git-scm.com/) 下载
 
 ---
@@ -57,18 +55,11 @@ git --version     # 版本控制工具
 1. 在浏览器中安装 [TronLink 扩展](https://www.tronlink.org/)（支持 Chrome/Firefox），或在手机上下载 TronLink App
 2. 打开扩展，点击"创建钱包"
 3. 设置登录密码（用于解锁钱包，仅本地存储）
-4. **重要：** 系统会显示一组助记词（12 个英文单词）——**请抄写在纸上并妥善保管**；这是恢复钱包的唯一方式
+4. **重要：** 系统会显示一组助记词（12 个英文单词）——**请抄写在纸上并妥善保管**，以便日后恢复钱包
 5. 按提示验证助记词，完成钱包创建
 6. 在主界面复制您的钱包地址（以字母 **`T`** 开头，例如 `TXyz1234...`）
 
-**领取免费测试代币（约 2 分钟）：**
-
-1. 前往 [Nile 测试网水龙头](https://nileex.io/join/getJoinPage)
-2. 在输入框粘贴您的 TRON 钱包地址
-3. 点击领取，等待约 1–2 分钟
-4. 在 TronLink 切换到"Nile 测试网"，刷新并确认 TRX 和 USDT/USDD 余额已到账
-
-> ✅ **成功：** 钱包显示测试 TRX 和测试 USDT（或 USDD）余额大于 0
+将此地址填入 Nile 路由的 `payTo`。测试付款时，买家需要 Nile USDT，以及首次 Permit2 授权所需的资源或测试 TRX。
 
 </TabItem>
 <TabItem value="BSC" label="BSC">
@@ -81,13 +72,7 @@ git --version     # 版本控制工具
 4. 按提示验证助记词，完成创建
 5. 在主界面复制您的钱包地址（以 **`0x`** 开头，例如 `0xAbc123...`）
 
-**领取免费测试代币（约 2 分钟）：**
-
-1. 前往 [BSC 测试网水龙头](https://www.bnbchain.org/en/testnet-faucet)
-2. 粘贴您的钱包地址，领取测试 BNB 和测试 USDT
-3. 在 MetaMask 切换到 BSC 测试网并确认余额已到账
-
-> ✅ **成功：** 钱包显示测试 BNB 和测试 USDT 余额大于 0
+配置 BSC 路由时，将此地址填入 `payTo`，并在价格中指定代币合约和以最小单位表示的金额。下文的完整示例使用 Nile 和 Base。
 
 </TabItem>
 <TabItem value="BASE" label="Base">
@@ -99,11 +84,7 @@ git --version     # 版本控制工具
 3. 切换到 Base 主网
 4. 复制用于接收 USDC 的 `0x` 钱包地址
 
-**为收款钱包充值：**
-
-向钱包转入少量 Base 主网官方 USDC。资源服务器只公布该地址，不需要钱包私钥。主网支付会使用真实资金。
-
-> ✅ **成功：** 钱包已显示 Base 官方 USDC，且收款地址以 `0x` 开头
+将此公开地址填入 `payTo`，收款地址的初始 USDC 余额可以为零。买家持有 USDC 并签署 EIP-3009 授权。
 
 </TabItem>
 </Tabs>
@@ -111,7 +92,7 @@ git --version     # 版本控制工具
 > ⚠️ **钱包安全提醒：**
 > - 助记词和私钥是您钱包的"总钥匙"——**任何人（包括平台客服）都不应向您索要**
 > - 将助记词抄写在纸上，存放在安全的物理位置——不要保存在手机相册或云存储中
-> - 本教程使用测试钱包；建议创建一个专用的新钱包用于测试，不要使用持有真实资产的钱包
+> - 测试付款请选择 Nile。Base 示例在主网结算，即使为本教程新建钱包，付款时也会转移真实 USDC。
 
 ---
 
@@ -122,11 +103,8 @@ git --version     # 版本控制工具
 | **TRON 钱包地址** | 以 `T` 开头的钱包地址（您的收款地址） | 从 TronLink 复制 |
 | **BSC 钱包地址** | 以 `0x` 开头的钱包地址（您的收款地址） | 从 MetaMask 复制 |
 | **Base 钱包地址** | 以 `0x` 开头的钱包地址（您的收款地址） | 从 Coinbase Wallet 或 MetaMask 复制 |
-| **测试 TRX** | TRON 测试网费率代币 | [Nile 水龙头](https://nileex.io/join/getJoinPage) |
-| **测试 USDT/USDD（TRON）** | TRON 测试支付代币（USDT 和 USDD 均支持） | [Nile 水龙头](https://nileex.io/join/getJoinPage) |
-| **测试 BNB** | BSC 测试网费率代币 | [BSC 测试网水龙头](https://www.bnbchain.org/en/testnet-faucet) |
-| **测试 USDT（BSC）** | BSC 测试支付代币 | [BSC 测试网水龙头](https://www.bnbchain.org/en/testnet-faucet) |
-| **USDC（Base）** | Base 主网官方结算代币 | 将官方 USDC 跨链或转入 Base 主网 |
+| **Nile 测试资金** | 买家支付 1 枚测试 USDT，首次 Permit2 授权需要资源或测试 TRX。自托管 Facilitator 结算也需要资源或测试 TRX。 | [Nile 水龙头](https://nileex.io/join/getJoinPage) |
+| **Base 主网 USDC** | 买家向卖家的 `payTo` 地址支付 1 枚 USDC。 | `eip155:8453` 上的官方 USDC |
 
 **测试网 vs. 主网：**
 
@@ -137,20 +115,24 @@ git --version     # 版本控制工具
 
 ## 第一步：安装 SDK 包
 
-在您的 TypeScript API 项目中安装官方 Core、Express 适配器以及 TRON/EVM 支付 scheme：
+请在包含 `package.json` 的项目目录中安装依赖。如果从一个新建的空目录开始，先运行 `npm init -y`。示例使用 Express 4 和对应的 TypeScript 类型声明。
 
 ```bash
-pnpm add express @x402/core@2.29.0 @x402/express@2.29.0 @bankofai/x402-tron@2.1.4 @x402/evm@2.29.0
-pnpm add -D tsx   # 运行下面的 TypeScript 入口文件
+pnpm add --save-exact express@4.22.3 @x402/core@2.32.0 @x402/express@2.32.0 @bankofai/x402-tron@2.1.6 @x402/evm@2.32.0 tronweb@6.5.2 ethers@6.17.0
+pnpm add -D --allow-build=esbuild tsx@4.22.4 typescript@5.9.3 @types/node@24 @types/express@4.17.25
 ```
 
-请根据服务框架选择对应包（`@x402/express`、`@x402/hono`、`@x402/fastify` 或 `@x402/next`），版本与 `@x402/core` 一致为 `2.29.0`——`@bankofai/x402-tron` 2.1.4 将 `@x402/core@2.29.0` 声明为精确版本的 peer 依赖。`@x402/evm` 仅在使用 BSC/Base 路由时需要。如果项目不使用 pnpm，也可以用 `npm install` 或 `yarn add` 安装同名包。
+`--allow-build=esbuild` 会写入 pnpm 项目的构建配置，允许 `tsx` 使用的 esbuild 执行安装脚本。该选项仅适用于 pnpm。
+
+请根据服务框架选择对应包（`@x402/express`、`@x402/hono`、`@x402/fastify` 或 `@x402/next`），并使用 `2.32.0` 版本。TRON SDK `2.1.6` 要求 Core 的版本恰好为 `2.32.0`。`@x402/evm` 仅在使用 BSC/Base 路由时需要。
+
+使用 npm 时，两条安装命令分别使用 `npm install --save-exact` 和 `npm install -D`。使用 Yarn 时，分别使用 `yarn add --exact` 和 `yarn add -D`。
 
 业务项目还需自行配置 TronWeb 的 HTTP 依赖覆盖，见[依赖安全](/zh-Hans/x402/sdk-features/#dependency-security)。
 
 升级现有应用时，请同步升级所有官方 `@x402/*` 传输包；若使用 `@x402/core/schemas`，需迁移到 Zod 4，并将 `error.errors` 改为 `error.issues`。详见 [SDK 功能矩阵](/x402/sdk-features/)。
 
-如果开发者想要一个更完整的 client → server → facilitator 例子，可以参考仓库中的 [examples](https://github.com/BofAI/x402/tree/main/examples/typescript)；应用开发仍应依赖已发布的 npm 包，而不是链接 monorepo 源码。
+如果开发者想要一个更完整的 client → server → facilitator 例子，可以参考仓库中的 [examples](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript)；应用开发仍应依赖已发布的 npm 包，而不是链接 monorepo 源码。
 
 ---
 
@@ -163,7 +145,7 @@ pnpm add -D tsx   # 运行下面的 TypeScript 入口文件
 | `HTTPFacilitatorClient.url` | 付款验证与结算服务地址 | `https://facilitator.example.com` |
 | `payTo` | 所选网络上的收款地址 | TRON：`T...`；BSC/Base：`0x...` |
 
-> 💡 **无密钥 server：** 资源服务器从不签名、不持有私钥——它只公布您的公开收款地址（`payTo`）。签名与结算发生在 client 和 facilitator 侧。
+下面两个 `exact` 路由只需要卖家的公开收款地址（`payTo`）。买家签署付款授权，facilitator 提交结算。
 
 > ⚠️ **安全提醒：** 私钥仅保存在本地环境文件或环境变量中。**切勿将含私钥的文件提交到 Git 或分享给任何人。**
 
@@ -171,7 +153,7 @@ pnpm add -D tsx   # 运行下面的 TypeScript 入口文件
 
 ## 第三步：创建付费 API 服务器
 
-下面分别给出 TRON 和 Base 的最小 Express 资源服务器。`GET /credit` 需要先完成支付，成功后返回信用额度数据。
+从下方选择 TRON 或 Base 示例，保存为 `src/server.ts`（如有需要先创建 `src` 目录），然后把 `payTo` 占位值替换为所选网络上的公开收款地址。示例会在监听端口前校验地址，TRON 使用 `tronweb`，Base 使用 `ethers`。
 
 <Tabs>
 <TabItem value="TRON" label="TRON">
@@ -183,13 +165,23 @@ import { x402HTTPResourceServer } from "@x402/core/http";
 import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { TRON_NILE } from "@bankofai/x402-tron";
 import { ExactTronScheme } from "@bankofai/x402-tron/exact/server";
+import { TronWeb } from "tronweb";
+
+const payTo: string = "T...";
+if (
+  !payTo.startsWith("T") || !TronWeb.isAddress(payTo) ||
+  TronWeb.address.toHex(payTo) === "41" + "0".repeat(40)
+) {
+  throw new Error("Set payTo to your TRON Base58 receiving address");
+}
 
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
     // 运行前请替换——服务端启动时会与 facilitator 同步，
     // 占位地址会让第一个受保护请求失败（主机不可达或返回 HTTP 错误状态时是 500；
     // facilitator 超时、或返回 SDK 无法解析的响应体时是 502）。
-    // 官方：https://facilitator.bankofai.io  ·  自建示例：http://localhost:4022
+    // 官方：https://facilitator.bankofai.io  ·  本机示例：http://127.0.0.1:4022
     url: "https://facilitator.example.com",
   })
 );
@@ -197,6 +189,15 @@ const server = new x402ResourceServer(
 server.register(TRON_NILE, new ExactTronScheme());
 
 express()
+  .disable("etag")
+  .get("/credit", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (req.get("If-None-Match") !== undefined || req.get("If-Modified-Since") !== undefined) {
+      res.status(400).json({ error: "Send an unconditional GET /credit" });
+      return;
+    }
+    next();
+  })
   .use(
     paymentMiddlewareFromHTTPServer(
       new x402HTTPResourceServer(server, {
@@ -205,7 +206,7 @@ express()
             {
               scheme: "exact",
               network: TRON_NILE,
-              payTo: "T...",
+              payTo,
               price: "1 USDT",
             },
           ],
@@ -231,13 +232,20 @@ import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { x402HTTPResourceServer } from "@x402/core/http";
 import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { ExactEvmScheme } from "@x402/evm/exact/server";
+import { isAddress, ZeroAddress } from "ethers";
+
+const payTo: string = "0x...";
+if (!payTo.startsWith("0x") || !isAddress(payTo) || payTo.toLowerCase() === ZeroAddress) {
+  throw new Error("Set payTo to your Base receiving address");
+}
 
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
     // 运行前请替换——服务端启动时会与 facilitator 同步，
     // 占位地址会让第一个受保护请求失败（主机不可达或返回 HTTP 错误状态时是 500；
     // facilitator 超时、或返回 SDK 无法解析的响应体时是 502）。
-    // 官方：https://facilitator.bankofai.io  ·  自建示例：http://localhost:4022
+    // 使用官方 Facilitator，或已为 eip155:8453 注册 exact 的 EVM Facilitator。
     url: "https://facilitator.example.com",
   })
 );
@@ -245,6 +253,15 @@ const server = new x402ResourceServer(
 server.register("eip155:8453", new ExactEvmScheme());
 
 express()
+  .disable("etag")
+  .get("/credit", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (req.get("If-None-Match") !== undefined || req.get("If-Modified-Since") !== undefined) {
+      res.status(400).json({ error: "Send an unconditional GET /credit" });
+      return;
+    }
+    next();
+  })
   .use(
     paymentMiddlewareFromHTTPServer(
       new x402HTTPResourceServer(server, {
@@ -253,7 +270,7 @@ express()
             {
               scheme: "exact",
               network: "eip155:8453",
-              payTo: "0x...",
+              payTo,
               price: "1 USDC",
             },
           ],
@@ -283,9 +300,15 @@ express()
 | `accepts[].scheme` | 付款方式 | `"exact"` |
 | `routes` | `"METHOD /path"` → `{ accepts }` 的映射 | `"GET /credit"` |
 
-TRON 示例中的 `"1 USDT"` 会使用 Permit2。若通过 `{ asset, amount, extra }` 为自定义代币定价，请根据代币合约能力设置 `price.extra.assetTransferMethod`，并使用正整数的最小单位金额。详见 [TRON 转账方式](/zh-Hans/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method)。
+TRON 示例中的 `"1 USDT"` 会使用 Permit2。Base 示例的官方 USDC 报价省略 `extra.assetTransferMethod`，EVM `exact` 客户端默认使用 EIP-3009。若通过 `{ asset, amount, extra }` 为自定义代币定价，请按代币最小单位填写正整数金额，并根据合约能力设置 `price.extra.assetTransferMethod`。在 TRON 上，价格通过校验后，若路由还指定了 `accepts[].extra.assetTransferMethod`，以该字段为准。详见 [TRON 转账方式](/zh-Hans/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method)。
 
-**工作原理：** 当未付款请求到达您的 API 时，中间件自动返回 HTTP `402 Payment Required` 响应并携带付款要求。client SDK 自动完成付款并重发请求——对终端用户几乎不可见。
+这两个路由的代币都只有六位小数，配置价格时最多写六位。使用这里的 `exact` 方案时，TRON 的价格解析器会拒绝 `"0.0010009 USDT"`，Base 的解析器会把 `"0.0010009 USDC"` 截断为 `"1000"` 个最小单位，即 0.001 USDC。请核对 `PAYMENT-REQUIRED` 中实际返回的 `accepts[].amount`。
+
+每次付费请求 `GET /credit` 都应取得当次的业务响应。示例发送 `Cache-Control: no-store`。请求带有 `If-None-Match` 或 `If-Modified-Since` 时，路由在要求付款前直接返回 HTTP `400`。如果沿用 Express 的默认缓存行为，就可能在响应为 `304 Not Modified`、正文为空时仍然发起结算。
+
+首次无条件请求 `/credit` 时，中间件返回 HTTP `402` 和报价。买家签署付款授权并重发请求。在上面两个 `exact` 路由中，Express 会在验证通过后执行业务处理函数，并缓冲业务响应。如果状态码小于 `400`（包括 `302` 重定向），中间件会先请求结算，再发送响应。如果处理函数返回 `4xx` 或 `5xx`，中间件会跳过结算，返回业务错误。
+
+示例处理函数返回固定的 `credit` 值。如果把它改成直接写入账户余额，随后发生的结算失败不会回滚已经写入的余额。实际发放额度时，可先记录待结算订单，确认结算后再给每笔订单入账一次。
 
 ---
 
@@ -295,15 +318,15 @@ TRON 示例中的 `"1 USDT"` 会使用 Permit2。若通过 `{ asset, amount, ext
 
 Facilitator 是一个**自动结算服务**：当有人为您的 API 付款时，Facilitator 验证付款是否真实并将其结算到链上，确保资金到达您的收款钱包。您在第三步构建的 server 仅通过 `HTTPFacilitatorClient` 指向 Facilitator——它不自行结算。
 
-**启动 API 服务器之前，必须有一个可达的 Facilitator。**
+即使调用 Facilitator 的 `/supported` 失败，API 服务器也能开始监听端口。受保护的请求需要初始化成功才能返回报价。首次受保护请求报告初始化失败后，下一个受保护请求会重试初始化。
 
 ### 两种接入方式，如何选择？
 
 | | 官方 Facilitator（推荐） | 自托管 Facilitator |
 |---|---|---|
 | **是否需要维护** | 否——官方托管 | 是——您自行运行 |
-| **是否需要钱包私钥** | 否 | 是（用于链上结算） |
-| **难度** | 低（仅需申请 API Key） | 中（运行示例 facilitator） |
+| **卖家是否需要提供结算签名账户** | 否 | 是（用于链上结算） |
+| **难度** | 低（配置服务地址即可） | 中（运行示例 facilitator） |
 | **适合** | 快速部署、大多数用户 | 需要完全掌控结算钱包、RPC 节点与注册的网络/方案 |
 
 <Tabs>
@@ -318,6 +341,7 @@ Facilitator 是一个**自动结算服务**：当有人为您的 API 付款时�
 ```typescript
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
     url: "https://facilitator.bankofai.io",
   })
 );
@@ -325,7 +349,7 @@ const server = new x402ResourceServer(
 
 这是您的 x402 server 用于验证和结算付款的地址——**仅供 API 调用**，无需在浏览器中打开。
 
-> ⚠️ **未配置 API Key 时，该端点受速率限制**（每个 IP 每分钟 10 次，`/verify` 与 `/settle` 分别计数）。仅适合测试。
+普通付款只需配置服务地址。每个 IP 每分钟可以匿名调用 `/verify` 和 `/settle` 各 10 次。按本教程测试普通付款时，可以直接进入第五步。需要更高限额、查询卖家收款记录流或使用官方 Nile USDT 授权资源赞助时，再完成 4.2 和 4.3。
 
 #### 4.2 申请 API Key
 
@@ -333,29 +357,34 @@ const server = new x402ResourceServer(
 2. 在 Dashboard 上点击 **"Create API Key"**
 3. 确认后，在 Dashboard 点击 **View** 查看并复制您的 API Key
 
-配置 API Key 后，官方服务允许**每个 API Key 每分钟 `/verify` 与 `/settle` 各 1,000 次**，足以满足生产需求。
+配置 API Key 后，官方服务允许**每个 API Key 每分钟 `/verify` 与 `/settle` 各 1,000 次**。
 
 #### 4.3 将 API Key 接入您的 server
 
-官方 key 以 `X-API-KEY` 头的形式随每次 facilitator 调用发送。生产环境中，请将它保存在环境变量或密钥管理系统中，并随 facilitator 请求发送。
+服务端通过 `X-API-KEY` 请求头调用 Facilitator。部署时由密钥管理系统设置 `FACILITATOR_API_KEY`。本地测试请在 Bash 中执行下行命令，在提示出现后粘贴 Key，按回车，再从同一终端启动服务端。
 
 ```bash
-export FACILITATOR_API_KEY=paste_your_api_key_here
+IFS= read -r -s -p 'Facilitator API key: ' FACILITATOR_API_KEY && export FACILITATOR_API_KEY && printf '\n'
 ```
 
-只有传入 `createAuthHeaders`，`HTTPFacilitatorClient` 才会发送该请求头——否则服务端会静默停留在匿名档位：
+将第三步创建 `server` 的代码替换为以下内容，再注册对应网络的方案。
 
 ```typescript
-const apiKeyHeaders = { "X-API-KEY": process.env.FACILITATOR_API_KEY! };
+const apiKey = process.env.FACILITATOR_API_KEY;
+if (!apiKey) throw new Error("Set FACILITATOR_API_KEY before starting the server");
 
-new HTTPFacilitatorClient({
-  url: "https://facilitator.bankofai.io",
-  createAuthHeaders: async () => ({
-    verify: apiKeyHeaders,
-    settle: apiKeyHeaders,
-    supported: apiKeyHeaders,
+const apiKeyHeaders = { "X-API-KEY": apiKey };
+const server = new x402ResourceServer(
+  new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
+    url: "https://facilitator.bankofai.io",
+    createAuthHeaders: async () => ({
+      verify: apiKeyHeaders,
+      settle: apiKeyHeaders,
+      supported: apiKeyHeaders,
+    }),
   }),
-});
+);
 ```
 
 > **Key 刷新与重试：** 新建或删除 Key 在 Facilitator 下一次成功刷新缓存后才生效（内置生产配置每 5 秒刷新，各进程独立维护）。缓存仍有效时，未识别的 Key 按匿名请求处理，成功调用不代表认证成功。在缓存过期且无法刷新时，对带 Key 的验证和结算请求返回 `503 api_key_auth_unavailable`。请保留认证头并退避重试，详见[认证可用性说明](../../core-concepts/facilitator#api-key-缓存与认证不可用)。
@@ -367,47 +396,69 @@ new HTTPFacilitatorClient({
 </TabItem>
 <TabItem value="selfhost" label="自托管 Facilitator">
 
-自托管方式让您完全掌控结算钱包、RPC 节点以及注册哪些网络与方案——SDK 与 facilitator 本身都不收取任何费用。它运行示例 facilitator（`examples/typescript/facilitator/basic`），通过 HTTP 暴露 `/verify`、`/settle`、`/supported`，并按付款的 `network` 字段分发。
+自托管时，卖家选择结算钱包、RPC 节点以及启用的网络与方案。本例的 TRON `exact` 支付没有 Facilitator 服务费。它运行示例 facilitator（`examples/typescript/facilitator/basic`），通过 HTTP 暴露 `/verify`、`/settle`、`/supported`，并按付款的 `network` 字段分发。
 
-> **BSC 与 Base 卖家注意：** 自 x402 v2.1.0 起，仓库自带的示例 facilitator 只注册 TRON 网络（见 `facilitator/basic/src/chains/tron.ts` 的 `TRON_NETWORKS`）。要在 BSC 或 Base 上结算，请使用已启用 `eip155:56`、`eip155:97`、`eip155:8453` 与 `eip155:84532` 的官方 facilitator，或参考[上游示例](https://github.com/x402-foundation/x402/tree/main/examples/typescript)用官方 `@x402/evm` 自建 EVM facilitator。
+仓库自带的 `facilitator/basic` 示例只注册 TRON 网络。BSC 和 Base 卖家可使用官方服务，也可部署独立的 `x402-facilitator`。独立服务的生产配置已在 BSC 主网、BSC 测试网、Base 主网和 Base Sepolia 启用 `exact`。部署后，用 `GET /supported` 确认服务实际注册的方案和网络。[独立 Facilitator 部署说明](/zh-Hans/x402/core-concepts/facilitator/)
 
 > ⚠️ **安全提醒——请先阅读：**
 > - 自托管 Facilitator 使用您的钱包提交链上结算交易——**此钱包应与您的收款钱包分开**
-> - 仅向 Facilitator 钱包充入少量代币（足够支付手续费）——不要存放大量资金
-> - 私钥仅保存在 `.env-exact` 中——**切勿提交到 Git 或分享给任何人**
+> - 为示例的 TRON 结算钱包准备能量和带宽，或足够支付链上费用的 TRX。
+> - 若在 `.env-exact` 中配置测试私钥，请仅将该文件保存在本机，并排除在版本控制之外。
 
 #### 4.1 自托管 Facilitator 的工作原理
 
-facilitator 验证签名并在链上结算。它按链注册 `exact` scheme 并附带 signer：
+在 v2.1.6 的源码中打开 `examples/typescript/facilitator/basic/src/index.ts`，用下方代码替换现有的 `const facilitator = …` 声明。原示例的异常钩子会把包含付款签名的整个上下文写入日志。
 
 ```typescript
-// examples/typescript/facilitator/basic/src/index.ts（节选）
-import { x402Facilitator } from "@x402/core/facilitator";
-
 const facilitator = new x402Facilitator()
-  .onBeforeSettle(async ctx => console.log("[settle] before", ctx.requirements.network))
-  .onAfterSettle(async ctx => console.log("[settle] after", ctx.requirements.network))
-  .onSettleFailure(async ctx => console.log("[settle] failure", ctx));
-
-// 仅当钱包解析成功时才注册该链。只注册 TRON 网络。
-const tron = await registerTron(facilitator);
-
-// 在 FACILITATOR_PORT 上暴露 POST /verify、POST /settle、GET /supported。
-app.listen(PORT, () => console.log(`🚀 Facilitator on http://localhost:${PORT}`));
+  .onBeforeSettle(async ({ requirements }) => {
+    console.info("[settle] before", requirements.network);
+  })
+  .onAfterSettle(async ({ requirements, result }) => {
+    console.info("[settle] result", {
+      network: requirements.network,
+      success: result.success,
+      transaction: result.transaction,
+    });
+  })
+  .onSettleFailure(async ({ requirements }) => {
+    console.error("[settle] exception", { network: requirements.network });
+  });
 ```
 
-TRON 链模块将 agent-wallet 适配为 facilitator signer：
+只要结算机制返回结果，Core 就会调用 `onAfterSettle`，其中也包括 `success: false`。请查看 `success` 判断结果，并保留返回的交易 ID 以便对账。若结算机制抛出异常，Core 会调用 `onSettleFailure`。
 
-- **TRON** —— `createFacilitatorTronSigner(wallet, { network, apiKey })`，然后 `facilitator.register(network, new ExactTronScheme(signer))`
+在同一文件末尾，用下方代码替换现有的 `app.listen(…)`，使本机测试只监听 IPv4 回环地址。保留文件中已有的 `/verify`、`/settle` 和 `/supported` 处理函数。
 
-signer 工厂内部构建 TronWeb；示例**从不读取原始私钥**——`AGENT_WALLET_PRIVATE_KEY` 由 `@bankofai/agent-wallet` 消费。
+```typescript
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(`Facilitator on http://127.0.0.1:${PORT}  (tron=${tron})`);
+});
+```
+
+对每个 TRON 网络，`registerTron` 都会解析 Agent Wallet，用 `createFacilitatorTronSigner(wallet, { network, apiKey })` 创建签名器，并注册 `ExactTronScheme`。采用环境变量凭据时，由 Agent Wallet 读取测试私钥。
 
 #### 4.2 启动 Facilitator
 
-您的 `.env-exact` 中的 `FACILITATOR_URL` 已默认为 `http://localhost:4022`，与示例 facilitator 一致。从 `examples/typescript` 运行：
+在 x402 仓库的 `v2.1.6` 源码中，从 `examples/typescript` 目录运行以下命令。首次启动需要先构建工作区中的 TRON 包并准备环境文件。[示例源码与安装说明](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript)。
 
 ```bash
-pnpm dev:facilitator
+pnpm install --frozen-lockfile
+pnpm --filter @bankofai/x402-tron --filter @bankofai/x402-tron-extensions build
+test -e .env-exact || cp .env-exact.example .env-exact
+```
+
+本机测试时，将第三步 API 服务的 `HTTPFacilitatorClient.url` 设为 `http://127.0.0.1:4022`。
+
+从 `examples/typescript` 目录启动示例，使用 Nile 专用结算钱包。Agent Wallet 会优先选用钱包配置中的钱包，然后才会尝试环境变量。
+
+- **已有 Agent Wallet 配置。** 在该配置中将测试钱包选为活动钱包，删除 `.env-exact` 中的 `AGENT_WALLET_PRIVATE_KEY` 占位行，然后运行 `FACILITATOR_PORT=4022 pnpm dev:facilitator`。
+- **在 `.env-exact` 中配置测试私钥。** 将文件中的 `AGENT_WALLET_PRIVATE_KEY` 设为测试钱包的私钥。以下命令为本次启动指定空钱包目录，并清除该进程继承的签名凭据，使示例从文件读取测试私钥。
+
+```bash
+nile_wallet_dir=$(mktemp -d) &&
+  env -u AGENT_WALLET_PRIVATE_KEY -u AGENT_WALLET_MNEMONIC \
+    FACILITATOR_PORT=4022 AGENT_WALLET_DIR="$nile_wallet_dir" pnpm dev:facilitator
 ```
 
 **启动成功后，应看到类似输出：**
@@ -416,10 +467,10 @@ pnpm dev:facilitator
 [tron] facilitator registered tron:3448148188 (T…)
 [tron] facilitator registered tron:2494104990 (T…)
 [tron] facilitator registered tron:728126428 (T…)
-🚀 Facilitator on http://localhost:4022  (tron=true)
+Facilitator on http://127.0.0.1:4022  (tron=true)
 ```
 
-> ✅ **成功：** Facilitator 在 4022 端口运行——**保持此终端窗口打开，不要关闭**
+付款前，核对启动日志中 `tron:3448148188` 一行的地址是否与 Nile 专用结算钱包一致。示例也会尝试注册 Shasta 和主网，同一私钥在这三个网络上对应相同的地址。若 Nile 地址不符，请停止进程并检查钱包配置。核对无误后，保持服务运行，继续第五步。
 
 </TabItem>
 </Tabs>
@@ -430,11 +481,13 @@ pnpm dev:facilitator
 
 ### 5.1 启动 API 服务器
 
-打开**新终端窗口**（不要关闭 facilitator），在您的 API 项目中运行服务器入口文件：
+在 API 项目目录中启动服务。如果选择了带认证的接入方式，请在运行 API 的终端设置 `FACILITATOR_API_KEY`。如果使用自托管方式，请让 Facilitator 在另一个终端持续运行。
 
 ```bash
-pnpm tsx src/server.ts
+pnpm exec tsx src/server.ts
 ```
+
+使用 npm 时运行 `npm exec -- tsx src/server.ts`，使用 Yarn 时运行 `yarn tsx src/server.ts`。
 
 **启动成功后，应看到：**
 
@@ -442,27 +495,40 @@ pnpm tsx src/server.ts
 Resource server on http://localhost:4021
 ```
 
-> ✅ **成功：** 终端显示资源服务器在 `http://localhost:4021`
+这条日志表示 Express 已开始监听端口。下一步检查受保护路由能否返回报价。
 
 ### 5.2 测试未付款访问（应被拒绝）
 
-在任意终端运行：
+另开一个 Bash 终端，发送未付款请求。
 
 ```bash
 curl -i http://localhost:4021/credit
 ```
 
-**预期结果：** 一个 HTTP `402`，**响应体是 `{}`**——在 x402 v2 下，付款要求放在 `PAYMENT-REQUIRED` 响应头里，内容是 base64 编码的 JSON。解码后即可看到 `accepts` 数组（每项包含 `scheme`、`network`、`asset`、`amount`、`payTo`、`maxTimeoutSeconds`、`extra`）：
+预期 HTTP 状态码为 `402`，JSON 响应体为 `{"error":"Payment required"}`。在 API 项目目录中运行以下命令，检查状态码，并验证 `PAYMENT-REQUIRED` 中的 v2 报价格式。使用 Yarn Plug’n’Play 的项目请以 `yarn node` 开头，以便加载项目依赖。
 
 ```bash
-curl -si http://localhost:4021/credit | grep -i '^payment-required:' | cut -d' ' -f2 | tr -d '\r' | base64 -d   # 旧版 macOS 用 base64 -D
+node --input-type=module <<'JS'
+import { decodePaymentRequiredHeader } from "@x402/core/http";
+import { PaymentRequiredV2Schema } from "@x402/core/schemas";
+
+const response = await fetch("http://localhost:4021/credit", { redirect: "manual" });
+if (response.status !== 402) throw new Error(`Expected HTTP 402, got ${response.status}`);
+if (response.headers.has("PAYMENT-RESPONSE") || response.headers.has("X-PAYMENT-RESPONSE")) {
+  throw new Error("Unpaid GET /credit returned a settlement receipt. Check the original request before paying.");
+}
+const header = response.headers.get("PAYMENT-REQUIRED");
+if (!header) throw new Error("Missing PAYMENT-REQUIRED header");
+const offer = PaymentRequiredV2Schema.parse(decodePaymentRequiredHeader(header));
+console.log(JSON.stringify(offer.accepts, null, 2));
+JS
 ```
 
-> ✅ **这正是我们想要的！** 确认付款保护已生效——未付款请求被成功拦截。
+付款测试前，请将 `payTo` 与钱包显示的收款地址核对，并确认 `scheme`、`network`、`asset` 和 `amount` 符合预期。v2 报价结构只要求 `payTo` 为非空字符串。连接出错、状态码不符、首次响应已带结算回执、缺少报价或报价未通过 v2 结构校验时，命令都会以非零状态退出。
 
 ### 5.3 测试完整付款流程
 
-要测试完整的 付款 → 获取内容 流程，请使用[用户快速入门](./quickstart-for-human.md)中的最小 client。将 client 请求地址设为 `http://localhost:4021/credit`，预期返回：
+Nile 路由可以直接使用[买家快速入门](./quickstart-for-human.md)中的客户端访问 `http://localhost:4021/credit`。Base 主网路由需要使用已在 `eip155:8453` 注册 `exact` 的 EVM 客户端，买家钱包需持有 USDC。如果准备用 0.001 USDC 测试，请先[修改并核对主网报价](#5-确认并做小额真实测试)，再运行客户端。使用 Nile 时，买家客户端会打印结算回执中的交易 ID。两种路由的 `/credit` 业务响应体如下。
 
 ```json
 { "status": "success", "credit": 1000000 }
@@ -476,10 +542,13 @@ curl -si http://localhost:4021/credit | grep -i '^payment-required:' | cut -d' '
 |---------|-------|----------|
 | `Failed to fetch` / connection refused | facilitator 或 server 未运行 | 先启动 facilitator，再运行您的 API server 入口文件 |
 | 客户端选不出付款选项 | 客户端选择的网络或代币与 server 公布的选项不匹配 | 检查 server 的 `accepts`（网络 + 代币），例如 `TRON_NILE` + `USDT` |
-| `npx tsx` 下出现 `Top-level await is currently not supported with the "cjs" output format` | 项目未声明为 ESM，含顶层 `await` 的入口文件被按 CommonJS 编译 | 在 `package.json` 中添加 `"type": "module"` |
 | `No network/scheme registered for x402 version: 2 …` | 客户端选择的网络没有注册的 scheme | 确保 client 注册了目标网络，例如 `TRON_NILE` |
-| `Insufficient balance` / allowance 错误 | 测试钱包缺少测试代币，或 Permit2 授权额度过低 | 从水龙头领取测试代币。在 TRON 上 client 首次付款时会自动批准 Permit2；在 EVM 上需要自己先批准一次 Permit2 |
-| `Connection timeout` | 网络或请求超时 | 检查连接。注意 SDK 不读取任何环境变量——`TRON_GRID_API_KEY` 由参考示例程序读取；在自己的代码里请把 `apiKey` / `rpcUrl` 直接传给 signer 工厂函数 |
+| 余额或授权额度错误 | 买家缺少报价指定的代币，或 Nile USDT 的 Permit2 额度不足。 | 在报价指定的网络上核对买家余额。Nile 客户端可用资源或测试 TRX 提交首次授权。Base USDC 示例使用 EIP-3009，无需 Permit2 授权。 |
+| Facilitator 请求超时（HTTP `502`） | Express 在设定的 120 秒内未收到完整的 Facilitator 响应。TRON SDK 默认最多用 90 秒等待交易打包。 | 检查是哪一步超时。若为 `/settle`，先用原交易 ID 或授权信息核对付款结果，再决定是否重试。 |
+
+在默认 Express 路由上，即使 Facilitator 返回 `429` 或 `503`，买家也可能收到 HTTP `402`。验证错误见 `PAYMENT-REQUIRED` 解码后的 `error`，结算错误见 `PAYMENT-RESPONSE` 解码后的 `errorReason`。例如，`/settle` 返回 `503 api_key_auth_unavailable` 时，失败回执可能同时省略 `network` 和 `transaction`。请用原授权核对请求。服务在写入结算记录前执行鉴权和限流检查，因此这些检查拒绝的请求没有付款记录。
+
+若 Facilitator 的结算结果为 `settlement_pending` 且带有非空 `transaction`，Core 2.32.0 会用同一份已签载荷再调用一次 `/settle`。两次调用各有自己的 120 秒超时。排查时可用原 nonce 关联两次调用；买家无需为这次重试重新签名。
 
 ---
 
@@ -489,52 +558,69 @@ curl -si http://localhost:4021/credit | grep -i '^payment-required:' | cut -d' '
 
 ### 1. 将 client 和 server 指向主网
 
-将 server 注册的网络和收款地址切换到主网：
+- 买家脚本中，将导入的 `TRON_NILE` 替换为 `TRON_MAINNET`，设置 `const network = TRON_MAINNET`。将 `expectedAsset` 改为主网 USDT（`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`），并将 `X402_EXPECTED_PAY_TO` 设为卖家的主网收款地址。将测试用的 `EnvWalletProvider` 替换为 [SDK 指南中的指定钱包选择示例](/zh-Hans/Agent-Wallet/Developer/SDK-Guide/#resolve-a-wallet)。向 `resolveWalletProvider` 传入 `{ network }`，按钱包 ID 选择已配置的主网付款钱包，付款前核对地址。钱包解析、签名器配置、方案注册、回执校验和交易输出都会使用 `network`。
+- TRON 资源服务端导入 `TRON_MAINNET`，在 `server.register()` 和 `accepts[].network` 两处使用它，并将 `payTo` 设为主网收款地址。
 
-```typescript
-import { TRON_MAINNET } from "@bankofai/x402-tron";
-
-server.register(TRON_MAINNET, new ExactTronScheme());
-
-// accepts 中同步改为：
-network: TRON_MAINNET,
-payTo: "TYourMainnetTronAddress",
-price: "1 USDT",
-```
+Base 示例已经使用主网。
 
 ### 2. 设置可靠的 EVM RPC
 
-BSC 主网需要稳定端点，例如 `https://bsc-rpc.publicnode.com`。SDK 不读取环境变量，且自 v2.1.0 起仓库示例只覆盖 TRON——请在用官方 `@x402/evm` 构建的 EVM signer 上配置该端点，client 与自托管 facilitator 都需要。
+独立 Facilitator 使用其网络配置表中的 RPC 端点。BSC 主网使用 `bsc-dataseed.bnbchain.org` 作为主节点，查询回执时可回退至 `bsc-dataseed-public.bnbchain.org`。Base 主网使用 `mainnet.base.org`。如果自行构建 signer，请在该 signer 上配置 RPC 连接。[Facilitator v2.3.6 网络配置表](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/network.ts)
 
 ### 3.（自托管）将 Facilitator 切换到主网
 
-示例 facilitator 的 `TRON_NETWORKS` 已包含 `TRON_MAINNET`（`tron:728126428`）；它不注册任何 EVM 网络，BSC 或 Base 请通过官方 facilitator 或您自建的 `@x402/evm` facilitator 结算。向 Facilitator 钱包充入足够的真实 TRX 以支付结算能量，然后重启：
+主网使用独立 Facilitator 服务和专用结算钱包。将 API 端口的访问范围限定为资源服务器。两个进程直接运行在同一台主机时，将 `server.host` 设为 `127.0.0.1`。分开部署时，使用私有网络，并用防火墙只放行资源服务器对该端口的访问。服务默认接受匿名请求。[自托管 Facilitator 部署说明](/zh-Hans/x402/core-concepts/facilitator/)
 
-```bash
-pnpm dev:facilitator
-```
-
-> 生产 TRON 负载请设置自己的 `TRON_GRID_API_KEY` 以避免速率限制。
+将 `HTTPFacilitatorClient.url` 指向上述内部地址，通过 `GET /supported` 确认目标网络支持 `exact`。使用 TRON 主网时，为结算钱包准备能量或 TRX，并配置自己的 TronGrid API Key。
 
 ### 4.（官方 Facilitator）无需本地改动
 
-若使用官方 facilitator，保持 `HTTPFacilitatorClient` 的 `url` 为 `https://facilitator.bankofai.io`，并继续使用您的 `FACILITATOR_API_KEY`。仅 server 的收款地址切换到主网。
+若使用官方 facilitator，保持 `HTTPFacilitatorClient` 的 `url` 为 `https://facilitator.bankofai.io`，并继续使用您的 `FACILITATOR_API_KEY`。请将路由的 `network`、方案注册和 `payTo` 一起切换到目标主网。
 
 ### 5. 确认并做小额真实测试
 
-> ⚠️ **主网警告——涉及真实资金。请仔细遵循以下步骤：**
->
-> 1. 确保所有功能（付款、收款、错误处理）已在测试网充分验证
-> 2. 上线主网后，**先用一个最小金额的真实测试（如 `0.001 USDT`）**
-> 3. 在区块链浏览器（[TronScan](https://tronscan.org) 或 [BscScan](https://bscscan.com)）确认交易成功
-> 4. 打开收款钱包，确认资金已到账
-> 5. 确认一切正常后，再将 API 对外公开
+第三步的路由在 **TRON 收取 1 USDT，在 Base 收取 1 USDC**。在测试网验证付款、收款和错误处理后，先核对主网报价再签名。
+
+1. 要用 0.001 枚代币测试，将 `/credit` 路由的 `accepts[].price` 改为 `"0.001 USDT"`（TRON 主网）或 `"0.001 USDC"`（Base 主网），然后重启资源服务器以加载新价格。
+2. 按第 5.2 步发送未付款的 `GET /credit` 并解码 `PAYMENT-REQUIRED`。在准备支付的报价中，核对 `network` 是否为目标主网、`asset` 是否为目标代币合约、`payTo` 是否为自己的收款地址。同时核对转账方式，TRON USDT 使用 Permit2，Base USDC 默认使用 EIP-3009。两种代币都是六位小数，本次测试的 `amount` 应为 `"1000"`。若仍为 `"1000000"`，实际报价仍是 1 枚代币。
+3. 在买家端加入[小额付款策略](#small-payment-policy)，再发起一次付款请求。在对应网络的区块浏览器查询交易，并确认收款钱包到账。[TronScan](https://tronscan.org) · [BaseScan](https://basescan.org)
+4. 将路由设为正式价格，重启资源服务器，再次核对未付款请求返回的报价后开放 API。
+
+#### 在买家端限定本次报价 {#small-payment-policy}
+
+自动付款客户端会重新请求 `/credit`。在买家进程里将 `X402_EXPECTED_PAY_TO` 设为第三步配置的卖家收款地址。使用 TRON 买家快速入门时，沿用已有的策略，将 `network` 改为 `TRON_MAINNET`、`expectedAsset` 改为下方的主网 USDT 地址，并将本次测试的 `expectedAmount` 设为 `"1000"`。如果客户端还没有报价策略，在创建 `client` 后、调用 `fetchWithPay` 前加入以下代码。
+
+示例使用 TRON 主网 USDT。测试 Base 主网 USDC 时，将 `expectedNetwork` 改为 `eip155:8453`，`expectedAsset` 改为 `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`，并将 `X402_EXPECTED_PAY_TO` 设为 Base 路由的收款地址。这两种资产在 SDK 中的默认转账方式分别是 TRON USDT 的 Permit2 和 Base USDC 的 EIP-3009。报价可省略转账方式，显式指定时必须与所选路由一致。
+
+```typescript
+const expectedNetwork = "tron:728126428";
+const expectedAsset = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const expectedMethod = expectedNetwork.startsWith("tron:") ? "permit2" : "eip3009";
+const expectedPayTo = process.env.X402_EXPECTED_PAY_TO?.trim();
+if (!expectedPayTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's payout address");
+
+function sameAddress(value: string, expected: string): boolean {
+  return expectedNetwork.startsWith("eip155:")
+    ? value.toLowerCase() === expected.toLowerCase()
+    : value === expected;
+}
+
+client.registerPolicy((_version, offers) => offers.filter(offer =>
+  offer.scheme === "exact" &&
+  offer.network === expectedNetwork &&
+  sameAddress(offer.asset, expectedAsset) &&
+  sameAddress(offer.payTo, expectedPayTo) &&
+  (offer.extra?.assetTransferMethod ?? expectedMethod) === expectedMethod &&
+  offer.amount === "1000"
+));
+```
 
 ---
 
 ## 下一步
 
-- 如果开发者想要一个更完整的例子，可以参考仓库中的 [examples](https://github.com/BofAI/x402/tree/main/examples/typescript)，其中包含 client → server → facilitator 循环，以及 `gasfree`、`upto`、`batch-settlement` 场景
+- TRON 批量付款的 2.1.6 示例服务默认定时领取并结算。启用协作退款需要配置该通道的 `receiverAuthorizerSigner`。要自动退款，请在已有的 `manager.start({...})` 调用中同时设置大于零的 `refundIntervalSecs` 和 `selectRefundChannels` 回调，让回调返回符合业务退款条件的通道。管理器运行期间再次调用 `start()` 会沿用原配置。[批量结算服务配置](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript/servers/batch-settlement)。
+- 如果开发者想要一个更完整的例子，可以参考仓库中的 [examples](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript)，其中包含 client → server → facilitator 循环，以及 `gasfree`、`upto`、`batch-settlement` 场景
 - 阅读[核心概念](../core-concepts/http-402.md)了解 x402 协议的工作原理
 - 想了解两种 Facilitator 选项的详细配置？参见 [Facilitator 文档](../core-concepts/facilitator.md)
 - 从[用户视角](./quickstart-for-human.md)体验调用付费 API，或配置 [AI 代理](./quickstart-for-agent.md)自动调用您的服务
@@ -547,7 +633,7 @@ pnpm dev:facilitator
 
 | 步骤 | 您做了什么 |
 |------|----------|
-| **前置准备** | 创建收款钱包、领取测试代币、了解配置参数 |
+| **前置准备** | 准备所选网络的收款地址 |
 | **第一步** | 安装 x402 SDK 包 |
 | **第二步** | 准备 facilitator 地址与收款地址 |
 | **第三步** | 运行无密钥 Express 资源服务器（带付款保护） |

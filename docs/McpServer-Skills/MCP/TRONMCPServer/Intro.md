@@ -1,6 +1,6 @@
 # Introduction
 
-> **Version status (2026-11-12):** the reviewed source tag is **v1.1.11**; npm `latest` remains **1.1.7**. v1.1.11 upgrades TronWeb to 6.5.2 and retains the deployment-specific Mainnet RPC override and TronGrid credential restrictions introduced in v1.1.10, plus the dependency fixes, bounded tool inputs, and HTTP and Docker limits from v1.1.9. Use the [source deployment instructions](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#option-b-clone-from-source) for these updates.
+> **Version status (November 27, 2026).** npm `latest` is **1.1.7**. Source tag **v1.1.11** uses TronWeb 6.5.2 and includes the Mainnet RPC override, TronGrid credential restrictions, and tool input, HTTP, and Docker limits. On `main` after that tag, Streamable HTTP starts in read-only mode. Enabling writes requires `--allow-write`, a configured `MCP_HTTP_WRITE_TOKEN`, and a Bearer token on requests. [Tagged source deployment](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#option-b-clone-from-source) · [HTTP write configuration on main](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write).
 
 ## What is TRON MCP Server?
 
@@ -46,18 +46,18 @@ Once you understand what TRON MCP Server can do, you need to choose an access me
 
 **[Official Cloud Service](./OfficialServerAccess.md)** — Ideal for quick experimentation and data queries. No installation needed — just add one line in your AI client configuration to get started. However, the cloud service only provides **read-only** capabilities; it does not support transfers, contract writes, or other operations.
 
-**[Local Private Deployment](./LocalPrivatizedDeployment.md)** — For users who need full functionality. Run TRON MCP Server on your own machine, and once your wallet is configured, all read and write capabilities are unlocked. Private keys are managed entirely locally and are never uploaded to any remote service.
+**Local private deployment** can run in read-only mode. This is the HTTP default on `main`. To send a transfer, configure `MCP_HTTP_WRITE_TOKEN`, start with `--allow-write`, and send the matching Bearer token with each `POST /mcp`. The transfer tool also needs an Agent Wallet signer when called. [Local deployment and version-specific setup](./LocalPrivatizedDeployment.md#unreleased-http-write).
 
-The core distinction comes down to one point: **whether you need to sign transactions**.
+Agent Wallet 2.4.0 supports local and remote signing. With `local_secure` or an environment-supplied key, signing runs on the server machine. With `privy`, Privy signs the transaction digest.
 
 | Comparison Item | Official Cloud Service | Local Private Deployment |
 | :--- | :--- | :--- |
-| **Feature Scope** | Read-only (queries only) | Full features (read + write) |
-| **Setup Difficulty** | Just add one config line | Requires Agent Wallet setup |
-| **Wallet Required** | No | Yes (Agent Wallet for write operations) |
-| **Transfer/Contract Writing** | Not supported | Supported |
+| **Feature scope** | Read-only queries | Read-only or write mode |
+| **Setup** | Add the service URL | Start the server on your machine |
+| **Wallet required** | No wallet needed for public data. | Public chain queries work without a wallet. Checking the signing address or signing requires a configured wallet. |
+| **Transfers and contract writes** | Unavailable | Enable write tools and configure a signer |
 | **Suitable For** | Quick queries, getting started | Development, debugging, automated trading |
-| **Security** | High (no private key exposure) | Depends on your key management |
+| **Key handling** | Public chain queries use an address or transaction ID. | The configured signer handles transaction signing. |
 
 :::tip Not Sure Which to Choose?
 If you just want to try it out, or only need to query on-chain data in your daily use, start with the [Official Cloud Service](./OfficialServerAccess.md) — connect in 1 minute. When you need to transfer funds or write to contracts, switch to [Local Private Deployment](./LocalPrivatizedDeployment.md).

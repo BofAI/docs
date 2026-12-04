@@ -12,7 +12,7 @@ import TabItem from '@theme/TabItem';
 
 #### What is x402 in one sentence?
 
-x402 revives the long-unused HTTP `402 Payment Required` status code and transforms it into a fully functional on-chain payment layer designed for APIs, websites, and autonomous AI agents. It currently supports TRON, BSC, and Base, with plans to expand to additional blockchain networks in the future.
+x402 revives the long-unused HTTP `402 Payment Required` status code and transforms it into a fully functional on-chain payment layer designed for APIs, websites, and autonomous AI agents. This guide covers TRON, BSC, and Base.
 
 #### Is x402 a commercial product?
 
@@ -32,13 +32,15 @@ Not at all. Any Web API or content provider—whether Web3-native or traditional
 
 #### What languages and frameworks are supported?
 
-x402 is a **TypeScript-only** SDK: the TRON packages are published as `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions`, and Core, EVM and the framework integrations are the official `@x402/*` packages:
+BANK OF AI’s TRON SDK is written in TypeScript: the TRON packages are published as `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions`, and Core, EVM and the framework integrations are the official `@x402/*` packages:
 
 - **Server middleware**: Express, Fastify, Hono, Next.js
 - **Client**: wrapped `fetch` (`@x402/fetch`), Axios, MCP transport
 - **Facilitator**: chain-agnostic engine with per-scheme verify + settle
 
-The retired Python SDK and the old root `legacy/` archive were removed in x402 v2.0.0, and the compatibility npm packages under `typescript/packages/legacy/` in v2.1.0.
+The x402 Foundation also maintains Python and Go implementations of the protocol. [Foundation SDKs](https://github.com/x402-foundation/x402#installation)
+
+BANK OF AI’s retired Python SDK and the old root `legacy/` archive were removed in x402 v2.0.0, and the compatibility npm packages under `typescript/packages/legacy/` in v2.1.0.
 
 ---
 
@@ -46,18 +48,21 @@ The retired Python SDK and the old root `legacy/` archive were removed in x402 v
 
 #### Who runs the Facilitator?
 
-Typically, you run your own Facilitator service. x402 is designed for self-hosting: the repository ships a runnable reference implementation at `examples/typescript/facilitator/basic` that you harden for your own production use.
+Sellers can use the officially hosted Facilitator. To self-host on TRON mainnet, deploy the standalone `BofAI/x402-facilitator` service and restrict its API port to your resource server. [Hosted service setup](/x402/core-concepts/OfficialFacilitator/) · [Mainnet deployment instructions](/x402/getting-started/quickstart-for-sellers/#3-self-hosted-switch-the-facilitator-to-mainnet)
 
-An [officially hosted Facilitator](https://github.com/BofAI/x402-facilitator) service is also available, allowing you to use x402 without deploying infrastructure yourself.
+Use the SDK’s `examples/typescript/facilitator/basic` for local testing. It accepts anonymous settlement requests, so bind it to `127.0.0.1` before starting it. [Local setup instructions](/x402/getting-started/quickstart-for-sellers/#42-start-the-facilitator)
 
 #### How do you prevent a malicious Facilitator from stealing funds or forging settlements?
 
-All payment payloads are **signed by the buyer**, and settlement is executed **directly on-chain**. Any attempt to tamper with transaction data will fail signature verification.
+Changing a signed field invalidates the signature. What the buyer authorizes and when funds move depend on the scheme.
 
-A Facilitator can only:
+- **`exact`.** The buyer authorizes the quoted amount for the specified recipient. Settlement transfers that amount on-chain.
+- **`upto`.** The buyer signs a maximum. The resource server supplies the actual charge, and settlement enforces the signed cap. On TRON, a zero charge succeeds with an empty `transaction` field.
+- **`batch-settlement`.** The buyer signs a cumulative limit for a funded channel. On TRON the resource server can record a voucher charge off-chain and return success with an empty `transaction`. A later on-chain claim records the amount owed, and a separate settlement transaction pays the recipient.
+- **`exact_gasfree` (TRON).** The buyer signs the recipient, the payment amount, and a separate maximum relayer fee. The relayer submits the transfer.
+- **`auth-capture` (EVM).** In the default escrow flow, authorization locks the funds. Capture transfers the authorized funds, up to the amount still held.
 
-- Transfer the exact amount authorized by the buyer
-- Send funds to the specific recipient address defined in the signed payload
+For an on-chain payment, check the confirmed transaction or contract state when you need independent proof of payment. For a TRON voucher charged locally, the decoded `PAYMENT-RESPONSE` contains the charge in `extra.chargedAmount` and the running total in `extra.channelState.chargedCumulativeAmount`, both in atomic units. The top-level `amount` and `transaction` are empty strings. Reconcile the later on-chain payout by its settlement transaction.
 
 ---
 
@@ -73,24 +78,23 @@ Common pricing models include:
 
 #### What payment schemes does x402 support?
 
-x402 defines five named payment schemes. Four are available end to end; `auth-capture` currently ships client-side support only:
+The five payment schemes covered here support different chains and payment flows.
 
 - **`exact`**: Pay the exact advertised amount. EIP-3009 tokens (e.g. official Base USDC) settle gaslessly via `transferWithAuthorization`; plain ERC-20/TRC-20 tokens (e.g. BSC USDC/USDT, TRON USDT/USDD) settle via the Permit2 path with a one-time `approve(Permit2)`. The `exact` wire payload conforms to the **x402 Foundation** v2 spec.
 - **`upto`**: Usage-based billing — the client signs a Permit2 authorization for up to a **maximum**; the server settles only the **real usage** (≤ max). Ideal for **metered billing**, **LLM token usage**.
-- **`batch-settlement`**: Payment-channel for high-frequency micro-payments — deposit once, pay many requests with off-chain vouchers, settle in one batch tx. Includes a refund path.
+- **`batch-settlement`** uses a funded channel and off-chain vouchers for repeated requests. A batch claim records the amounts owed, and a separate settlement transaction transfers the funds. Unused balances can be refunded.
 - **`exact_gasfree`** (TRON only): Allows buyers to pay with USDT/USDD without holding TRX for gas. A relayer pays the on-chain energy via the GasFree API — no API keys required on the client side. The relayer deducts its own fee from the payment token, on top of the payment amount.
-- **`auth-capture`** (EVM client only): Supports refundable Base Commerce Payments authorization/capture flows. Server and facilitator implementations are not yet included in the published package.
+- **`auth-capture`** (EVM) supports Base Commerce Payments authorization, capture, void, and refund. `@x402/evm@2.32.0` includes the client, resource server, and facilitator implementations.
 
 #### Can this SDK interoperate with the x402 Foundation (formerly Coinbase) v2 reference implementation?
 
 **Yes.** The `exact` payment scheme (EVM and TRON) conforms to the v2 specification published by the **x402 Foundation**:
 
-- A stock v2 client can directly access this SDK's `exact` protected endpoints with no project-specific adapter layer.
-- This SDK's client can pay v2-compatible servers directly.
+- A v2 client can pay an `exact` offer when it has registered the scheme for that network and supports the quoted token and transfer method.
 - In the V2 structure, transfer authorization data is a structured object: `payload.authorization` on the EIP-3009 path, `payload.permit2Authorization` on the Permit2 path.
 - BSC USDT/USDC are plain ERC-20s (no ERC-3009). They settle via the Permit2 path under the `exact` scheme and need a one-time `approve(Permit2)`. On EVM the client never broadcasts it: it must already be in place, or be relayed by the facilitator through a gas-sponsoring extension the server advertises — otherwise the request fails with `permit2_allowance_required`.
 - Base Mainnet official USDC uses EIP-3009 under `exact`: the payer signs `transferWithAuthorization`, so no Permit2 approval is required.
-- The former `legacy/examples/bsc-testnet-smoke/` interoperability smoke tests were removed together with the root `legacy/` archive in x402 v2.0.0. Use the runnable [`examples/typescript`](https://github.com/BofAI/x402/tree/main/examples/typescript) workspace as the current client → server → facilitator reference; since v2.1.0 it covers TRON only, so for EVM use the [upstream examples](https://github.com/x402-foundation/x402/tree/main/examples/typescript).
+- The former `legacy/examples/bsc-testnet-smoke/` interoperability smoke tests were removed together with the root `legacy/` archive in x402 v2.0.0. Use the runnable [`examples/typescript`](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript) workspace as the client → server → facilitator reference for SDK 2.1.6; since v2.1.0 it covers TRON only, so for EVM use the [upstream examples](https://github.com/x402-foundation/x402/tree/main/examples/typescript).
 
 ---
 
@@ -112,19 +116,20 @@ x402 defines five named payment schemes. Four are available end to end; `auth-ca
 | Base Mainnet (`eip155:8453`) | Official USDC (ERC-20, EIP-3009) | **Mainnet** |
 | Base Sepolia (`eip155:84532`) | USDC (ERC-20, EIP-3009) | **Testnet** |
 
-TRON identifiers use decimal chain IDs since x402 v2.0.0 (`@bankofai/x402-tron` 2.0.0); the older hex forms (`tron:0x2b6653dc`, `tron:0xcd8690dc`, `tron:0x94a9059e`) are still accepted as input aliases.
+Core 2.32.0 matches concrete network IDs literally. For example, a client registered for `tron:3448148188` cannot select a Nile offer advertising `tron:0xcd8690dc`. Convert legacy settings with `normalizeTronNetwork()` from `@bankofai/x402-tron` and use decimal IDs on both sides.
 
-Only some of these are **default assets** (USDT on the three TRON networks, USDC on Base and Base Sepolia). Since SDK 1.1.0 a client's spend controls reject any other asset — including TRON USDD and every BSC asset — unless it is allowlisted via `spendControls.allowedAssets`.
+Only some of these are **default assets** (USDT on the three TRON networks, USDC on Base and Base Sepolia). Since SDK 1.1.0 a client's spend controls reject any other asset — including TRON USDD and every BSC asset — unless it is allowlisted via `spendControls.allowedAssets`. To cap payments for an allowlisted non-default token, set `maxAmountPerPayment` on its entry in the token’s smallest units.
 
-Custom TRC-20 tokens can be added via the TRON token registry (`registerToken` from `@bankofai/x402-tron`); custom BEP-20 tokens are advertised with an explicit `{ asset, amount, extra }` price on the server route.
+To price a custom TRC-20 by symbol, call `registerToken` in the seller process before initializing the route. For a plain TRC-20, specify `assetTransferMethod: "permit2"`. Advertise a custom BEP-20 with an explicit `{ asset, amount, extra }` route price. [Custom token configuration](/x402/core-concepts/network-and-token-support/#adding-custom-tokens).
 
 #### What fees are involved?
 
 - **Network Fees**:
-  - TRON: TRX for Energy and Bandwidth (paid by the Facilitator). Since SDK 1.2.0, a Facilitator that enables `trc20ApprovalResourceSponsoring` can also cover the payer's first Permit2 `approve` by temporarily delegating its own staked Energy — and, when needed, Bandwidth — to the payer and reclaiming it after the approve is broadcast.
+  - On TRON, the Facilitator uses its own Energy and Bandwidth for settlement transactions it broadcasts and spends TRX if resources are insufficient. Since SDK 1.2.0, a Facilitator that enables `trc20ApprovalResourceSponsoring` can also cover the payer's first Permit2 `approve` by temporarily delegating its own staked Energy — and, when needed, Bandwidth — to the payer and reclaiming it after the approve is broadcast.
   - BSC: BNB for gas (paid by the Facilitator). The payer's one-time ERC-20 `approve` can also be sponsored when the Facilitator has registered the approval gas-sponsoring extension — the official Facilitator registers it for BSC and Base; a self-hosted one must opt in. SDK clients attach the sponsoring payload only when the resource server declares the extension on the route.
   - Base: ETH for gas (paid by the Facilitator). Sponsoring applies to Base's Permit2 paths; Base USDC under `exact` settles with EIP-3009 and needs no `approve` in the first place.
-- **Facilitator service fee**: none. The current schemes carry no fee field — `base_fee` config and the `/fee/quote` endpoint were removed in SDK 1.0.1. On TRON `exact_gasfree`, the GasFree relayer charges its own fee in the payment token; cap it with the client's GasFree fee limit.
+- **Facilitator service fees** depend on the scheme. The schemes served by standalone Facilitator 2.3.3 through 2.3.6 carry no service fee. SDK 1.0.1 removed `base_fee` and `/fee/quote`. EVM `auth-capture` can configure a fee recipient and fee bounds.
+- **TRON GasFree relayer fees** are charged in the payment token. With `wallet-cli x402 pay`, use `--max-gasfree-fee` (or `--max-gasfree-fee-raw` in atomic units) to cap the fee separately. The TypeScript SDK 2.1.6 checks the payment amount plus the maximum relayer fee against the applicable `maxAmountPerPayment` before signing. For a 1 USDT payment with a maximum fee of 0.1 USDT, the cap must allow at least 1.1 USDT.
 
 ---
 
@@ -134,18 +139,18 @@ Custom TRC-20 tokens can be added via the TRON token registry (`registerToken` f
 
 **No.** Recommended security model:
 
-1. **Buyer (client/agent)** signs locally (browser, serverless function, or agent VM).
-2. **Seller** verifies signatures without accessing private keys.
+1. **Buyer (client/agent)** signs payment authorizations with the selected wallet. With Agent Wallet, `wallet_cli` and `raw_secret` sign locally. The `privy` provider sends signing requests to the Privy API.
+2. **Seller.** For an `exact` route, the resource server sends the signed payload and the route’s payment requirements to the facilitator for verification. The buyer’s private key stays with the signer.
 3. **Facilitator** submits transactions with its own settlement wallet, resolved through `@bankofai/agent-wallet` — with the `privy` or `wallet_cli` provider the key stays outside the facilitator process (`raw_secret` keeps a plaintext key in config and is for development only).
 
-#### How does refunds work?
+#### How do refunds work? {#how-does-refunds-work}
 
-The `exact` scheme uses a **push payment** model — once settled on-chain, it is irreversible. The `batch-settlement` scheme, by contrast, supports an on-chain **refund** path for the unused channel balance.
-
-Refund options:
-
-1. **Business-layer refund**: Seller manually sends a new USDT transfer back to the buyer.
-2. **Preventative settlement**: Server settles only the actual usage amount under the payment scheme.
+- **`exact`.** Once the payment settles on-chain, the seller can refund the buyer by sending a new transfer.
+- **`upto`.** Settle only the amount used. The unused portion of the signed limit stays with the buyer.
+- **`batch-settlement`.** A cooperative TRON refund requires the signature of the receiver authorizer bound to the channel. The 2.1.6 example server runs claims and settlements by default. For automatic refunds, configure `receiverAuthorizerSigner` on the server scheme, then pass both `refundIntervalSecs` and `selectRefundChannels` when starting the channel manager. With only a timer, the manager skips the refund job. The payer can also initiate a unilateral withdrawal and finalize it after the channel’s `withdrawDelay`. [TRON batch refund requirements](/x402/core-concepts/facilitator/#facilitator-235).
+- **`auth-capture` (EVM).** Check `/supported` for the target network. For a stored payment with a delegated operator, the resource server can use `AuthCaptureLifecycleManager` from `@x402/evm@2.32.0`. A custom operator handles voids and refunds directly.
+  - **Release a hold.** Call `voidPayment(paymentInfoHash)` to release the amount still held in escrow. The funds are already in the escrow contract.
+  - **Refund a captured payment.** Call `refund(paymentInfoHash, { amount })` before the refund deadline. Pass a positive integer string in token base units, up to the remaining refundable balance. For this operation the facilitator must enable `refundFunding`, and the operator must hold enough tokens and approve the refund collector to spend them.
 
 ---
 
@@ -173,11 +178,11 @@ The flow mirrors a human user:
 Install the published packages in your TypeScript app and build against npm, for example:
 
 ```bash
-pnpm add @x402/core@2.29.0 @x402/fetch@2.29.0 @bankofai/x402-tron@2.1.4 @x402/evm@2.29.0 @bankofai/agent-wallet
-pnpm add @x402/express@2.29.0
+pnpm add --save-exact @x402/core@2.32.0 @x402/fetch@2.32.0 @bankofai/x402-tron@2.1.6 @x402/evm@2.32.0 @bankofai/agent-wallet
+pnpm add --save-exact @x402/express@2.32.0
 ```
 
-Use the framework package that matches your server (`@x402/express`, `@x402/hono`, `@x402/fastify`, or `@x402/next`), at the same `2.29.0` as `@x402/core` — `@bankofai/x402-tron` 2.1.4 requires exactly `@x402/core@2.29.0`. Add `@bankofai/x402-tron-extensions@2.1.4` only if you use TRON resource sponsoring. The [`examples/typescript`](https://github.com/BofAI/x402/tree/main/examples/typescript) workspace is a runnable reference for client → server → facilitator flows, not a prerequisite for application development.
+Use the framework package that matches your server (`@x402/express`, `@x402/hono`, `@x402/fastify`, or `@x402/next`), at the same `2.32.0` as `@x402/core` — `@bankofai/x402-tron` 2.1.6 requires exactly `@x402/core@2.32.0`. Add `@bankofai/x402-tron-extensions@2.1.6` only if you use TRON resource sponsoring. The [`examples/typescript`](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript) workspace is a runnable reference for client → server → facilitator flows, not a prerequisite for application development.
 
 For TronWeb HTTP dependency overrides in your own application, see [Dependency security](/x402/sdk-features/#dependency-security).
 
@@ -201,24 +206,21 @@ When upgrading an existing application, align all official `@x402/*` transports 
 
 #### Why do I still receive `402 Payment Required` even after sending `PAYMENT-SIGNATURE`?
 
-Common causes:
+Inspect the response headers from the resource server. Both decoders below are exported by `@x402/core/http`.
 
-1. Invalid signature (incorrect domain or payload).
-2. Insufficient payment amount.
-3. Insufficient wallet balance.
+- **Read `PAYMENT-RESPONSE` first when present.** Use `decodePaymentResponseHeader` to read `errorReason`, `network`, and `transaction`. When settlement fails, Core 2.32.0 returns HTTP `402` with an empty JSON object (`{}`) by default. A TRON `exact` receipt with `settlement_pending` and a transaction ID means the transaction was broadcast. Check that transaction on the network in the receipt and wait for its outcome before paying again.
+- **If only `PAYMENT-REQUIRED` is present, read the payment requirements.** Use `decodePaymentRequiredHeader` to read `error` and `accepts`. An initial unpaid request has the default JSON body `{"error":"Payment required"}`. For a signed request, check `error` for the verification reason, such as an invalid signature, amount mismatch, or insufficient balance. Browser requests can receive an HTML paywall, and routes can customize the body.
 
-The response body is `{}` by default. The reason is the `error` field of the payment requirements carried, Base64-encoded, in the `PAYMENT-REQUIRED` response header — decode it (for example with `decodePaymentRequiredHeader` from `@x402/core/http`) for diagnostics.
-
-An insufficient Permit2 allowance on the `exact` / `upto` Permit2 path does not return 402: the server answers HTTP `412 Precondition Failed` with `error: "permit2_allowance_required"` in the same header. (The `batch-settlement` deposit path reports it as a 402 with its own scheme-specific code.)
+When `exact` or `upto` verification returns `permit2_allowance_required`, the resource server returns HTTP `412` with that reason in the `error` field of `PAYMENT-REQUIRED`. Insufficient Permit2 allowance during TRON `batch-settlement` deposit verification returns HTTP `402` with `invalid_batch_settlement_tron_permit2_allowance_required`.
 
 #### It works on Nile but fails on Mainnet — why?
 
 - Network configuration not updated
 - Using testnet tokens instead of real mainnet tokens
-- Facilitator lacks sufficient gas tokens
+- A self-hosted Facilitator needs Energy and Bandwidth or enough TRX in its mainnet settlement wallet. The official service sponsors approvals only for Nile USDT. A mainnet buyer with insufficient Permit2 allowance needs resources for the approval transaction.
 - Token contract address differs between networks
 
 ### Still Have Questions?
 
 • Submit a GitHub Issue in the [x402 repository](https://github.com/BofAI/x402)
-• Refer to the [reference examples](https://github.com/BofAI/x402/tree/main/examples/typescript) in the x402 repository for a complete client → server → facilitator loop
+• Refer to the [reference examples](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript) in the x402 repository for a complete client → server → facilitator loop

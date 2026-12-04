@@ -16,7 +16,7 @@ Agent Wallet 文档介绍现有 SDK、服务端和社区集成所使用的 `@ban
 
 **这就好比把银行卡和密码贴在脑门上，走进了一间挤满陌生人的办公室。**
 
-那间办公室就是你的电脑。那些"陌生人"就是你机器上同时运行的一切——MCP Server、浏览器插件、AI 编程助手、自动化脚本。它们每一个，都能读到这个文件。你的私钥没有密码保护，没有加密，没有任何门槛——就是一段明文，随时可以被任何一个 APP 拿走。
+那间办公室就是你的电脑。那些"陌生人"就是你机器上同时运行的一切——MCP Server、浏览器插件、AI 编程助手、自动化脚本。其中有权限读取该文件的程序，都可以复制里面的明文私钥。
 
 ---
 
@@ -26,9 +26,9 @@ Agent Wallet 文档介绍现有 SDK、服务端和社区集成所使用的 `@ban
 
 - **"好心"代理的意外泄露。** AI 助手为了理解你的项目，读了整个工作目录。你的配置文件也在里面。助手把文件内容发给远端 API 做分析。你的私钥现在安静地躺在别人的服务器日志里——不是被偷的，是被"顺便"上传的。
 
-- **Git 的"完美记忆"。** 你在开发时把私钥写进了代码，后来删了。但三周前你 commit 过一次。`git log -p` 里还有。仓库只要上过一次 GitHub，哪怕就 30 秒，自动化爬虫已经找到了。
+- **Git 的"完美记忆"。** 你在开发时把私钥写进了代码，后来删了。但三周前你 commit 过一次。`git log -p` 里还有。即使最新版已删除私钥，能访问旧提交的人仍然可以从中取出私钥。
 
-这些方式的共同点：**你的私钥总是在某个地方裸奔**——磁盘上、日志里、git 历史里。
+上述情况都可能留下可读取的私钥副本，位置包括本地文件、远程日志和 Git 历史。
 
 ---
 
@@ -42,14 +42,14 @@ Agent-wallet 3.x 支持三种钱包类型：
 
 | 钱包类型 | 私钥在哪里 | 适用场景 |
 | :--- | :--- | :--- |
-| `wallet_cli` | 在 [wallet-cli](../wallet-cli/quickstart.md) 的加密 keystore 里。Agent-wallet 从不读取或解密该 keystore；每次签名都在受限的 wallet-cli 子进程中完成，keystore 密码只交给这一次签名的子进程。 | 本机生产签名 |
+| `wallet_cli` | [wallet-cli](../wallet-cli/quickstart.md) 将软件账户的密钥保存在加密密钥库中。Agent Wallet 启动 wallet-cli 子进程，通过标准输入提供本次签名所需的密码。 | 本机签名 |
 | `privy` | 由 [Privy](https://privy.io) 托管——你的磁盘上没有私钥。签名请求发往 Privy API。 | 已在使用 Privy 的服务端代理 |
 | `raw_secret` | **以明文**保存在 `~/.agent-wallet/wallets_config.json` 中。 | 仅限开发和一次性测试密钥 |
 
 在 CI 等一次性环境中，SDK 也可以直接从环境变量（`AGENT_WALLET_PRIVATE_KEY` 或 `AGENT_WALLET_MNEMONIC`）读取私钥。这同样是明文——参见 [SDK 接入指南](./Developer/SDK-Guide.md)。
 
 :::caution 从 2.x 升级
-3.0 移除了 `local_secure` 加密钱包类型、agent-wallet 主密码、`AGENT_WALLET_PASSWORD` 和 `runtime_secrets.json`。已有的 2.x `local_secure` 钱包**不会**被自动转换。请先备份 `~/.agent-wallet`，在 2.x 下确认你仍能拿到原始私钥或助记词，再把钱包重建为 `wallet_cli`（推荐）、`privy` 或 `raw_secret`。参见 [常见问题](./FAQ.md#upgrade-from-2x)。
+3.0 移除了 `local_secure` 加密钱包类型、agent-wallet 主密码、`AGENT_WALLET_PASSWORD` 和 `runtime_secrets.json`。已有的 2.x `local_secure` 钱包**不会**被自动转换。请备份 2.x 实际使用的目录，并记录每个钱包的两个地址。重新导入助记词可能只恢复其中一个地址。[2.x 迁移步骤](./FAQ.md#upgrade-from-2x)。
 :::
 
 ---
@@ -103,20 +103,9 @@ Agent-wallet 配好了，签名也通了。接下来的问题是：**怎么让�
 
 #### 🤝 它们是怎么配合干活的？
 
-为了让你用得绝对放心，我们把你的 AI 助理设计成了一家分工明确的"小公司"：
+官方托管的 TRON MCP 服务提供只读工具。本地 MCP 服务启用写入工具并配置签名钱包后，可以提交交易。wallet-cli Skill 则直接调用 wallet-cli。[TRON MCP 部署模式](../McpServer-Skills/MCP/TRONMCPServer/Intro.md) · [Wallet CLI Skill](../McpServer-Skills/SKILLS/BANKOFAISkill.md)
 
-- 🧠 **业务团队（OpenClaw + Skills + MCP）：** 负责在外头跑腿。它们脑子转得快、工具多，知道怎么查行情、算滑点、找最优报价。但最重要的是：它们没有任何动用你资金的权限。
-- 🏦 **财务总监（Agent Wallet）：** 守在金库门口。使用 `wallet_cli` 类型时，金库就是 wallet-cli 的加密 keystore；使用 `privy` 时，金库是 Privy 的基础设施。
-
-一条安全的流水线是这样的：
-
-1. 你坐在老板椅上发话："帮我买 100 U 的 TRX"。
-2. 业务团队马上跑去查价格、算手续费，并老老实实写好一张"交易申请单"。
-3. 它们把单子递给 **财务总监（Agent Wallet）**。
-4. 财务总监让金库在申请单上盖个"同意印章"（技术上叫签名），私钥始终不离开金库，然后只把盖好章的单子递出去。
-5. 业务团队拿着盖好章的单子，去区块链上把事办妥。
-
-✨ **核心亮点：** 跑腿的 AI 工具自始至终只拿到"盖好章的纸"——签好名的交易或签名。
+接入 Agent Wallet 的应用先核对网络、收款方和金额，再调用所选钱包的 `signTransaction`。使用 `wallet_cli` 软件账户时，本地 wallet-cli 进程用 keystore 签名，应用收到已签名交易后可以广播。如果流程需要用户确认，应在调用签名前完成。[签名示例](./Developer/SDK-Cookbook.md)
 
 > 迫不及待想试试？去 👉 **[快速开始](./QuickStart.md)** 跟着做一遍。
 
@@ -155,7 +144,7 @@ const signed = await wallet.signTransaction(unsignedTx); // { family: "tron", tr
 | **EVM** | `eip155:<chainId>` — Ethereum（`eip155:1`）、BSC（`eip155:56`）、Base（`eip155:8453`）及任何 EVM 兼容链，主网和测试网均支持 |
 | **TRON** | `tron:<chainId>` — 主网（`tron:728126428`）、Nile 测试网（`tron:3448148188`）、Shasta 测试网（`tron:2494104990`） |
 
-`wallet_cli` 钱包还要求该网络是 wallet-cli 自身认识的网络——即它的内置网络（`eip155:1`、`eip155:11155111`、`eip155:56`、`eip155:97`、`eip155:8453`、`eip155:84532`（Base 自 wallet-cli 4.14.0 起才内置）及上面三个 TRON 网络），或在 wallet-cli 自己的配置中添加的网络——否则签名会以 `network_mismatch` 失败。`raw_secret` 和 `privy` 钱包没有这一限制。
+使用 `wallet_cli` 钱包时，请运行 `wallet-cli networks -o json` 查找已安装版本支持的网络，并将对应的 `id` 传给 Agent Wallet。[SDK 网络参数](./Developer/SDK-Guide.md#网络)
 
 两种链类型共享同一套接口——学一次，到处用。
 

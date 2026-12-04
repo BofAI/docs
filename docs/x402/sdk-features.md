@@ -7,27 +7,52 @@ description: 'Feature support matrix for the x402 TypeScript SDK: the @bankofai/
 
 This page tracks the feature support of the x402 SDK.
 
-> **SDK (TypeScript-only)**: x402 is a **TypeScript-only** SDK. It publishes the TRON mechanism and the TRON resource-sponsoring extension as the `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions` npm packages and builds on the official x402 Foundation `@x402/*` packages for Core, EVM, the HTTP/MCP integrations and the generic extensions. The source is maintained in a pnpm/turbo monorepo, but applications should depend on the published packages. The previous-generation Python + TypeScript SDK archive (`legacy/`) was removed from the repository in 2.0.0, and the `typescript/packages/legacy/` compatibility packages in 2.1.0.
+> **SDK (TypeScript-only)**: BANK OF AI publishes the TRON mechanism and the TRON resource-sponsoring extension as the `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions` npm packages and builds on the official x402 Foundation `@x402/*` packages for Core, EVM, the HTTP/MCP integrations and the generic extensions. The source is maintained in a pnpm/turbo monorepo, but applications should depend on the published packages. The previous-generation Python + TypeScript SDK archive (`legacy/`) was removed from the repository in 2.0.0, and the `typescript/packages/legacy/` compatibility packages in 2.1.0.
 >
-> **Current release: 2.1.4** (2026-11-23). The payment call chain now runs on official `@x402/core` `2.29.0`, which `@bankofai/x402-tron` `2.1.4` declares as an exact peer dependency; use the matching official HTTP/MCP integration (`@x402/fetch`, `@x402/axios`, `@x402/express`, `@x402/fastify`, `@x402/hono`, `@x402/next` or `@x402/mcp`, all `2.29.0`). TRON resource sponsoring ships as the separate `@bankofai/x402-tron-extensions` `2.1.4`, which pins the exact mechanism version — upgrade the two TRON packages together. EVM uses official `@x402/evm` `2.29.0` and the generic extensions official `@x402/extensions` `2.29.0`; the local EVM package and `@bankofai/x402-extensions` were removed. `@bankofai/x402-core` and the `@bankofai/x402-*` HTTP/MCP adapters built on it are not interchangeable with the 2.1 mechanism — new TRON integrations use official Core and adapters. Upgrading from 2.0 is a source migration; see the [TRON 2.1 migration guide](https://github.com/BofAI/x402/blob/v2.1.4/docs/migrations/tron-2.1.md). The SDK requires **Node.js 24.22.1+ (24.x) or 26.12.1+**; the runnable examples use `@bankofai/agent-wallet` **3.0+**.
+> **Stable release 2.1.6** (2026-12-02). The TRON mechanism uses official `@x402/core@2.32.0`. Choose the matching HTTP or MCP adapter for your application. EVM uses `@x402/evm@2.32.0` and generic extensions use `@x402/extensions@2.32.0`. When upgrading from 2.0, migrate the legacy Core and adapter imports to the official packages. The SDK requires Node.js **24.22.1+ (24.x) or 26.12.1+**. The wallet examples in the release checkout use `@bankofai/agent-wallet@3.1.0-beta.1`. [TRON 2.1 migration guide](https://github.com/BofAI/x402/blob/v2.1.6/docs/migrations/tron-2.1.md).
 
 > **2.1.1 schema migration:** official Core now uses native **Zod 4.6.6+**. If your application composes schemas from `@x402/core/schemas`, use Zod 4 and read validation details from `error.issues`; the Zod 3 `error.errors` alias is removed. Payment-option arrays (`accepts`) are limited to **1,024 entries**, with oversized collections rejected before element validation. Upgrade the exact Core peer and matching transports together with both TRON packages.
 
-## Unreleased TRON SDK changes {#unreleased-tron-sdk}
+<span id="unreleased-tron-sdk" />
 
-The reviewed development branch aligns the TRON mechanism, resource extension, and example integrations with official x402 **2.32.0**. To test that combination, build both TRON packages from the same checkout. The published **2.1.4** packages require official Core **2.29.0**.
+## TRON SDK 2.1.6 {#tron-sdk-2-1-6}
 
-- TRON `exact`, `upto`, `exact_gasfree`, and `batch-settlement` return structured verification or settlement failures for missing or malformed payment fields. GasFree uses `missing_gasfree_payload` and identifies the invalid field in `invalidMessage` or `errorMessage`. Exact uses `invalid_exact_tron_pay_to` for an invalid recipient in the payment requirements.
-- Batch settlement checks voucher signatures against the contract’s ECDSA rules. If the resource server cancels a verified payment because settlement preflight fails, it clears that request’s channel reservation.
-- The development workspace raises patched dependency minimums for the legacy HTTP adapters. Its legacy Next.js adapter requires Next.js **16.4.1+**. Follow the workspace lockfile when testing from source.
+Both TRON packages are published at 2.1.6. The mechanism requires an exact official Core version, and the resource sponsorship extension pins the matching mechanism. [2.1.6 release notes](https://github.com/BofAI/x402/blob/v2.1.6/RELEASE_NOTES.md).
 
-[Reviewed SDK source](https://github.com/BofAI/x402/tree/a6186ee90cae3bbd98fe6e2776e1567a6f560943).
+| Availability | `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions` | `@x402/core` |
+| --- | --- | --- |
+| npm stable (`latest`) | `2.1.6` | `2.32.0` |
+| npm prerelease (`beta`) | `2.1.6-beta.0` | `2.32.0` |
+| Previous stable release | `2.1.5` | `2.32.0` |
+
+Standalone Facilitator `v2.3.6` and `v2.3.5` use TRON SDK `2.1.6`. Facilitator `v2.3.4` uses `2.1.5`. [Facilitator release notes](/x402/core-concepts/facilitator/#facilitator-236)
+
+Install the stable mechanism with the first command. Run the second only if you use TRON resource sponsorship. [Mechanism package](https://registry.npmjs.org/@bankofai/x402-tron/2.1.6) · [Resource extension](https://registry.npmjs.org/@bankofai/x402-tron-extensions/2.1.6).
+
+```bash
+npm install --save-exact @bankofai/x402-tron@2.1.6 @x402/core@2.32.0
+npm install --save-exact @bankofai/x402-tron-extensions@2.1.6
+```
+
+- **Reconcile payment responses.** Core client hooks supply the original payment payload automatically. For manual handling, call `scheme.processSettleResponse(settle, paymentPayload)` or pass the header reader to `processPaymentResponse(storage, getHeader, paymentPayload)`. Omitting the original payload leaves local channel state unchanged.
+- **Recover channel state.** The client checks a successful response against the original payment network and channel. For deposits and vouchers, the cumulative charge must be at least the previous charge and within both the request voucher and the local authorization ceiling. If an older cache lacks a trusted ceiling, the client recovers on-chain state before signing again. For storage shared across processes, implement atomic `updateChannel` in the backend. The fallback lock coordinates callers sharing one storage instance within one process.
+- **Authorize cooperative refunds.** The resource server must obtain a refund signature from the channel’s receiver authorizer. A refund that includes claims also needs the claim signature. On the buyer side, `await scheme.refund(url, options)` can return a failed receipt on HTTP `200`. Check `success` and the receipt’s network before recording the refund. If `success` is false, read `errorReason`. [Refund signatures and migration](/x402/core-concepts/facilitator/#facilitator-235).
+- **Choose the channel before requesting a refund.** `scheme.refund(url, options)` makes a fresh unpaid GET and selects the first TRON `batch-settlement` offer in the new quote. Use a route whose only TRON batch offer has the original network, token, recipient, receiver authorizer and `withdrawDelay`. Reuse the buyer wallet, payer authorizer and salt that created the channel. [SDK refund implementation](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/batch-settlement/client/refund.ts).
+
+### Payment validation introduced in 2.1.5 {#tron-sdk-2-1-5}
+
+- TRON `exact`, `upto`, `exact_gasfree`, and `batch-settlement` return structured verification or settlement failures for missing or malformed payment fields. Exact uses `invalid_exact_tron_pay_to` for an invalid recipient in the payment requirements.
+- GasFree returns `missing_gasfree_payload` if the inner payment payload is missing or is not an object. The diagnostic reads `Missing or invalid GasFree payload`. If a required field such as `gasfree.receiver` is missing, the same code is returned and the diagnostic names the field. Verification puts the diagnostic in `invalidMessage` and settlement puts it in `errorMessage`. Once the payload passes these checks, an invalid `requirements.amount` or a signed value below that amount yields `gasfree_amount_mismatch` during amount validation.
+- The GasFree relayer receives the signed permit’s `deadline`, `version`, and `nonce` as JSON numbers. Each field must be an unsigned integer string whose value is at most `Number.MAX_SAFE_INTEGER`. A larger value yields `missing_gasfree_payload` with a diagnostic naming the field.
+- Batch settlement checks voucher signatures against the contract’s ECDSA rules. The resource server releases the request’s channel reservation when a verified payment is canceled after verification, the handler fails, or settlement preflight fails. When a corrective HTTP 402 reports a cumulative amount mismatch or an amount below the on-chain claim, the client checks the supplied amounts and voucher signature. If `chargedCumulativeAmount`, `signedMaxClaimable`, or `signature` is missing, it reads the channel on-chain and sets the local cumulative charge to `totalClaimed`. If all proof fields are present but validation fails, it keeps the previous local state.
+
+The 2.1.5 release also raised dependency minimums for the legacy `@bankofai` HTTP adapters. The `@bankofai/x402-axios` adapter version is `1.1.2`. The `@bankofai` Express, Fastify, Hono, and Next.js adapters are at `1.1.4`, and the Next.js adapter requires Next.js **16.4.1+**. Use the workspace lockfile when testing from source. [Adapter source](https://github.com/BofAI/x402/tree/v2.1.6/typescript/packages/http).
 
 ## Dependency security {#dependency-security}
 
-The SDK **2.1.4** repository lockfiles resolve both TRON packages and the TypeScript examples to **TronWeb 6.5.2**, which applies stricter validation to node transaction responses and broadcast acknowledgments. The mechanism declares `tronweb: ^6.5.2`, and the resource extension pins `6.5.2`. Check your application lockfile for the resolved versions. [2.1.4 release notes](https://github.com/BofAI/x402/blob/v2.1.4/RELEASE_NOTES.md).
+The SDK **2.1.6** repository lockfiles resolve both TRON packages and the TypeScript examples to **TronWeb 6.5.2**, which applies stricter validation to node transaction responses and broadcast acknowledgments. The mechanism declares `tronweb: ^6.5.2`, and the resource extension pins `6.5.2`. Check your application lockfile for the resolved versions. [2.1.6 release notes](https://github.com/BofAI/x402/blob/v2.1.6/RELEASE_NOTES.md).
 
-The 2.1.4 source workspace pins TronWeb’s Axios to **1.21.0** and follow-redirects to **1.16.2**. These pins describe the release checkout. For an application that consumes the npm packages, inspect its own lockfile and apply any required dependency overrides at the application root. [2.1.4 workspace lockfile and overrides](https://github.com/BofAI/x402/tree/v2.1.4/typescript).
+The 2.1.6 source workspace pins TronWeb’s Axios to **1.21.0** and follow-redirects to **1.16.2**. These pins describe the release checkout. For an application that consumes the npm packages, inspect its own lockfile and apply any required dependency overrides at the application root. [2.1.6 workspace lockfile and overrides](https://github.com/BofAI/x402/tree/v2.1.6/typescript).
 
 ---
 
@@ -38,7 +63,7 @@ The 2.1.4 source workspace pins TronWeb’s Axios to **1.21.0** and follow-redir
 | `@bankofai/x402-tron` | TRON mechanism: `exact`, `upto`, `batch-settlement`, `exact_gasfree`; TRON signer factories, `/rpc` and `/transactions` utilities, TRON logger |
 | `@bankofai/x402-tron-extensions` | TRON approval resource sponsoring (`trc20ApprovalResourceSponsoring`): declaration, client pre-signing extension, facilitator runtime and coordinator — moved here in 2.1.0 |
 | `@x402/core` (official) | Protocol types, client/facilitator/server engines, `HTTPFacilitatorClient` |
-| `@x402/evm` (official) | EVM mechanism: `exact`, `upto`, `batch-settlement`, plus the `auth-capture` client (`@x402/evm/auth-capture/client` — no server or facilitator export) |
+| `@x402/evm` (official) | EVM schemes include `exact`, `upto`, `batch-settlement`, and `auth-capture` |
 | `@x402/fetch` (official) | Wrapped-`fetch` client (`wrapFetchWithPayment`) |
 | `@x402/express` (official) | Express server middleware |
 | `@x402/hono` (official) | Hono server middleware |
@@ -79,47 +104,51 @@ The 2.1.4 source workspace pins TronWeb’s Axios to **1.21.0** and follow-redir
 | `eip155:8453` (Base Mainnet) | - | ✅ |
 | `eip155:84532` (Base Sepolia) | - | ✅ (CLI/SDK testing) |
 
-> **TRON ID format**: since `@bankofai/x402-tron` 2.0.0 the SDK constants use decimal CAIP-2 references. The older hexadecimal forms (`tron:0x2b6653dc`, `tron:0xcd8690dc`, `tron:0x94a9059e`) are still accepted as input aliases and are normalized to the decimal form. The official facilitator reports the decimal identifiers in `/supported`.
+> Use the decimal IDs above in offers and registrations. For legacy TRON configuration, call `normalizeTronNetwork()` before direct Core registration. [TRON network identifiers](/x402/core-concepts/network-and-token-support/#tron-network-identifiers).
 
-> EVM support comes from the official `@x402/evm` 2.29.0. Its default-asset registry covers Base, Base Sepolia, Ethereum, Polygon, Arbitrum One/Sepolia, Avalanche, Celo, Sei, MegaETH, Monad, Stable, XDC, Flare, Mezo, Radius, ADI, HPP, Igra and others — but **not BSC**. On BSC, price a route with an explicit `{ asset, amount, extra }` object (a `$` price fails with `No default asset configured for network eip155:56`), and clients must allowlist the asset in `spendControls.allowedAssets`. Base Sepolia remains available for CLI/SDK testing.
+> EVM support comes from the official `@x402/evm` 2.32.0. Its default-asset registry covers Base, Base Sepolia, Ethereum, Polygon, Arbitrum One/Sepolia, Avalanche, Celo, Sei, MegaETH, Monad, Stable, XDC, Flare, Mezo, Radius, ADI, HPP, Igra and others — but **not BSC**. On BSC, price a route with an explicit `{ asset, amount, extra }` object (a `$` price fails with `No default asset configured for network eip155:56`), and clients must allowlist the asset in `spendControls.allowedAssets`. Set `maxAmountPerPayment` on that entry to cap the payment in atomic units. Base Sepolia remains available for CLI/SDK testing.
 
 ---
 
 ## Payment Schemes
 
-x402 defines five named payment schemes. Four ship as a client + server + facilitator trio per chain family; `auth-capture` currently ships an EVM client implementation only.
+The table compares the schemes available in the TRON and EVM packages covered here.
 
 | Scheme | EVM | TRON | Description |
 |--------|-----|------|-------------|
 | `exact` | ✅ | ✅ | Pay the exact amount. ERC-3009 `transferWithAuthorization` (gasless) or Permit2 (one-time `approve(Permit2)`) for plain ERC-20s. |
 | `upto` | ✅ | ✅ | Usage-based billing — the client signs a Permit2 authorization for up to a maximum; the server settles only the real usage (≤ max). |
-| `batch-settlement` | ✅ | ✅ | Payment-channel: deposit once on-chain, then pay many requests with off-chain vouchers; the facilitator claims a batch and settles in one tx. Includes a refund path. |
+| `batch-settlement` | ✅ | ✅ | The payer funds a channel and signs cumulative vouchers off-chain. A `claim` transaction records the amount owed. A separate `settle` transaction pays the receiver. Supports refunds. |
 | `exact_gasfree` | ❌ | ✅ | TRON-only. Pay with USDT/USDD **without holding TRX for gas** — a relayer pays the on-chain energy via the GasFree API. |
-| `auth-capture` | ⚠️ Client only | ❌ | Refundable Base Commerce Payments authorization/capture flow. The published package does not yet include its server or facilitator implementation. |
+| `auth-capture` | ✅ | ❌ | Base Commerce Payments. The official EVM package provides client, resource server, and facilitator implementations for capture, void, and refund operations. |
 
-TRON `exact` in SDK 2.1.4 validates the token address, positive atomic amount, and transfer method before the client signs. The facilitator also checks that the authorization matches the method and requires successful reads of the payer's balance and any required Permit2 allowance before settlement. [TRON transfer methods](/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method) · [Facilitator errors](/x402/core-concepts/facilitator/#tron-exact-errors)
+TRON `exact` in SDK 2.1.6 validates the token address, positive atomic amount, and transfer method before the client signs. The facilitator also checks that the authorization matches the method and requires successful reads of the payer's balance and any required Permit2 allowance before settlement. [TRON transfer methods](/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method) · [Facilitator errors](/x402/core-concepts/facilitator/#tron-exact-errors)
 
 ### Payment flows (new in 1.1.0)
 
-A scheme/network server now declares which payment flows it supports per asset-transfer method. `upfront` and `escrow` travel on the wire as `extra.paymentFlow`; `authorization` is the default and is omitted from `extra` — its absence is the signal:
+Each scheme declares the payment flows it supports for each asset transfer method. A route can select a flow with `extra.paymentFlow`. If the field is absent, the scheme’s default for that transfer method applies.
 
 | Flow | What it means |
 |------|---------------|
-| `authorization` | The client signs an authorization and the facilitator pulls the funds at settlement — the classic `exact` / `upto` behavior, and the default. |
-| `upfront` | The client moves the funds before the resource is served. |
-| `escrow` | Funds are locked in escrow first, then captured, voided, or refunded later, instead of moving straight to the seller. |
+| `authorization` | For a paid resource request, the server verifies the authorization before running the handler and settles the charge before returning a successful response. |
+| `upfront` | The client signs the payment. The resource server requests settlement from the facilitator before running the protected handler. |
+| `escrow` | Funds are locked before the handler runs. EVM `auth-capture` captures the payment after the handler succeeds in the default `sync` mode. With `deferred` capture, the hold can be captured later. |
 
-Legacy v1.0 `SchemeNetworkServer` implementations may omit their payment-flow declaration; they continue to use the authorization flow.
+For a TRON `batch-settlement` voucher, the resource server can verify the signature locally when it has a fresh channel snapshot and the channel specifies a nonzero `payerAuthorizer`. Otherwise it can ask the facilitator to verify. Once the handler succeeds, the server records the voucher charge locally. This settlement returns `success: true` with `transaction: ""`. Collection happens on-chain later.
 
-The TRON server schemes (`exact`, `upto`, `batch-settlement`, `exact_gasfree`) and the EVM `upto` and `batch-settlement` schemes declare `authorization` only. The official EVM `exact` scheme (`@x402/evm`) also supports `upfront`, for both `eip3009` and `permit2`: a route opts in by setting `extra: { paymentFlow: "upfront" }` on that payment option, and only then does `extra.paymentFlow` appear on the wire. No shipped scheme declares `escrow`; it remains a hook for custom schemes.
+When migrating a custom `SchemeNetworkServer` to Core 2.32.0, declare `defaultAssetTransferMethod` and a `paymentFlows` entry for each supported transfer method. For a method that uses only authorization, set its entry to `{ supported: ["authorization"], default: "authorization" }`. Without the flow table, the server fails while building the payment offer.
 
-> **x402 Foundation v2 compatibility**: The `exact` scheme (EVM and TRON) conforms to the v2 wire format published by the **x402 Foundation**. Stock v2 clients interoperate with this SDK's server and vice versa. See [Network & Token Support → `exact` Scheme](./core-concepts/network-and-token-support.md#exact-scheme) for details.
+All four TRON schemes and EVM `upto` and `batch-settlement` support only `authorization`. EVM `exact` defaults to `authorization` and also supports an explicit `upfront` flow for both `eip3009` and `permit2`. EVM `auth-capture` defaults to `escrow` for both transfer methods and also accepts an explicit `authorization` flow.
+
+> **x402 Foundation v2 compatibility**: The `exact` scheme (EVM and TRON) conforms to the v2 wire format published by the **x402 Foundation**. A v2 client must register the scheme for the offered network and support the quoted token and transfer method. See [Network & Token Support → `exact` Scheme](./core-concepts/network-and-token-support.md#exact-scheme) for details.
 
 ---
 
 ## Extensions {#extensions}
 
-The generic protocol extensions — `bazaar`, `sign-in-with-x`, `offer-receipt`, `payment-identifier`, `eip2612-gas-sponsoring`, `erc20-approval-gas-sponsoring`, and `builder-code` — come from official `@x402/extensions` `2.29.0`: most through subpaths such as `@x402/extensions/bazaar`, the two EVM gas-sponsoring extensions from the package root. TRON `trc20-approval-resource-sponsoring` ships separately in `@bankofai/x402-tron-extensions`, exported from its root and from `/trc20-approval-resource-sponsoring` (with `/client`, `/facilitator` and `/resourceService` beneath it). A resource server declares an extension in `PaymentRequired.extensions`; the sponsoring extensions and `payment-identifier` act only on a declared extension, while `builder-code` attribution is attached by whichever party registered it.
+The generic protocol extensions — `bazaar`, `sign-in-with-x`, `offer-receipt`, `payment-identifier`, `eip2612-gas-sponsoring`, `erc20-approval-gas-sponsoring`, and `builder-code` — come from official `@x402/extensions` `2.32.0`: most through subpaths such as `@x402/extensions/bazaar`, the two EVM gas-sponsoring extensions from the package root. TRON `trc20-approval-resource-sponsoring` ships separately in `@bankofai/x402-tron-extensions`, exported from its root and from `/trc20-approval-resource-sponsoring` (with `/client`, `/facilitator` and `/resourceService` beneath it). The sponsoring extensions and `payment-identifier` act when the resource server declares them in `PaymentRequired.extensions`.
+
+For `builder-code`, put `declareBuilderCodeExtension(appCode)` under the route’s `extensions["builder-code"]` to publish the application code in the 402 offer. With only `builderCodeResourceServerExtension` registered, the offer omits the application code. A client can independently attach its own service code by registering `BuilderCodeClientExtension`. A facilitator can add its configured code when it builds the settlement transaction.
 
 ### TRON approval resource sponsoring (new in 1.2.0, separate package since 2.1.0)
 
@@ -127,34 +156,33 @@ The generic protocol extensions — `bazaar`, `sign-in-with-x`, `offer-receipt`,
 
 | Party | What it does |
 |-------|--------------|
-| Resource server | **Opts in** — spread `declareTrc20ApprovalResourceSponsoringExtension()` into the route's `extensions`. The route must use `extra.assetTransferMethod: "permit2"`. |
-| Client | **Opts in** (since 2.1.0) — register `client.registerExtension(createTrc20ApprovalResourceSponsoringClientExtension(signer))` after the payment schemes. It attaches the signed approval when the server declared version `1`, the selected path uses Permit2, and the current Permit2 allowance is insufficient. Without it, a sponsored payment fails with `trc20_approval_client_extension_not_registered`. |
-| Facilitator | **Opts in** — register `createTrc20ApprovalResourceSponsoringExtension(runtime)` with a runtime built by `createTrc20ResourceSponsoringRuntime({ ... })`, both from `@bankofai/x402-tron-extensions`. A facilitator without the runtime returns `sponsor_runtime_unavailable`. |
+| Resource server | **Opts in** — spread `declareTrc20ApprovalResourceSponsoringExtension()` into the route's `extensions`. The selected offer must use Permit2. |
+| Client | Register `client.registerExtension(createTrc20ApprovalResourceSponsoringClientExtension(signer))` after the payment schemes. When the route declares version `1` and a Permit2 approval is needed, a signer with `signPermit2Approval` can attach the signed transaction. If the client omits the extension registration, it raises `trc20_approval_client_extension_not_registered`. |
+| Facilitator | **Opts in** — register `createTrc20ApprovalResourceSponsoringExtension(runtime)` with a runtime built by `createTrc20ResourceSponsoringRuntime({ ... })`, both from `@bankofai/x402-tron-extensions`. The SDK mechanism returns `sponsor_runtime_unavailable` for an attached approval when it lacks the runtime. The standalone HTTP service first checks access. An authenticated sponsorship request for a disabled network receives HTTP `403 sponsor_network_disabled`. |
+
+The extension declaration applies to the whole route. Its client hook checks the selected network against the signer before signing. If the same URL also offers another network, a client with the Nile extension registered can receive `approval_signer_network_mismatch` when it selects that offer. Use a separate URL for the sponsored Nile route.
+
+For a custom signer without `signPermit2Approval`, the registered extension calls `ensureAllowance` if an approval is needed. If that method returns `true`, the payment proceeds without an attached approval transaction. A `false` result raises `approval_allowance_insufficient`. If neither method exists, the client raises `approval_signing_capability_missing`.
 
 It applies to TRON `exact` (with `assetTransferMethod: "permit2"`), TRON `upto`, and the Permit2 **deposit/top-up** path of `batch-settlement`. It is not used for EIP-3009 transfers, nor for batch vouchers, claims, settles, or refunds. It sponsors only that one `approve` transaction — the scheme payload still remains the sole authority over amount, recipient, nonce, and deadline, and no fee is charged inside the approval. There is no new endpoint: the flow stays `402 Payment Required` → `PAYMENT-SIGNATURE` → `/verify` → `/settle`.
 
+For the Nile seller quickstart, reuse its `TRON_NILE` import and validated `payTo`. Pass the following route map to `new x402HTTPResourceServer(server, routes)` and keep the existing `GET /credit` handler. The TRON scheme resolves `1 USDT` to the Nile USDT contract and selects Permit2.
+
 ```typescript
 import type { RoutesConfig } from "@x402/core/http";
-import { TRON_NILE } from "@bankofai/x402-tron";
 import { declareTrc20ApprovalResourceSponsoringExtension } from "@bankofai/x402-tron-extensions";
 
 const routes: RoutesConfig = {
-  "GET /weather": {
+  "GET /credit": {
     accepts: [
       {
         scheme: "exact",
         network: TRON_NILE,
-        payTo: "T...",
-        price: {
-          amount: "1000000",
-          asset: "T...",
-          extra: { assetTransferMethod: "permit2" },
-        },
+        payTo,
+        price: "1 USDT",
       },
     ],
-    extensions: {
-      ...declareTrc20ApprovalResourceSponsoringExtension(),
-    },
+    extensions: declareTrc20ApprovalResourceSponsoringExtension(),
   },
 };
 ```
@@ -191,16 +219,40 @@ EVM signing uses the public signer adapters of official `@x402/evm` (for example
 | Allowance check | ✅ |
 | Signing (TRON, TIP-712) | ✅ |
 | Signing (EVM, EIP-712) | ✅ |
-| Balance-aware payment selection (`filterAffordableRequirements`) | ✅ TRON only |
-| Cheapest-token selection strategy | ✅ TRON only |
+| Balance filtering (`filterAffordableRequirements`) | ✅ TRON only, called explicitly by the application |
+| Cheapest-token selection (`createCheapestTokenSelector`) | ✅ TRON only, opt-in |
 | GasFree (zero-gas TRON payments) | ✅ |
 | Spend controls (default-asset allowlist + per-payment cap) | ✅ — **on by default since 1.1.0** |
 | Per-asset atomic caps (`allowedAssets[].maxAmountPerPayment`) | ✅ |
 | Payment-selection policies (`PaymentPolicy`) | ✅ |
 | Lifecycle hooks (`onBeforePaymentCreation`, `onAfterPaymentCreation`, `onPaymentCreationFailure`, `onPaymentResponse`) | ✅ |
 
+`new x402Client()` filters compatible offers and applies spend controls and payment policies. Among the remaining offers, it prefers an omitted or `authorization` value for `extra.paymentFlow`, then takes the first offer in seller order.
+
+For TRON, `createCheapestTokenSelector()` ranks token amounts using registered decimals and assumes six decimals for unknown contracts. Register custom token decimals before comparing offers. The selector uses JavaScript `Number` and keeps the first offer on a tie. For example, it treats `1000000000000000001` and `1000000000000000000` atomic units of Nile Permit2 USDD as equal. For exact ordering within one token, compare the atomic amounts with `BigInt`. Fees and exchange rates are excluded.
+
+For `await filterAffordableRequirements(scheme, offers)`, pass offers for the scheme and network of its signer. The TRON `exact` scheme reads balances on the signer’s network even if an offer names another chain. The helper removes offers whose estimated cost exceeds the balance, and keeps an offer when a balance read or cost estimate fails. Import both helpers from `@bankofai/x402-tron`.
+
 :::caution Spend controls are on by default
-Since 1.1.0 a client will only pay assets it recognizes from the default-asset registry, and caps each payment at `DEFAULT_MAX_AMOUNT_PER_PAYMENT` (`$1` worth). To pay more than that, raise the cap with `spendControls.maxAmountPerPayment` (a `Money` value, or `false` to remove it). To pay a custom token, list it under `spendControls.allowedAssets` — optionally with its own `maxAmountPerPayment`, which must be an integer atomic amount rather than a dollar value — or set `allowedAssets: true` to allow any asset. `spendControls: false` turns the guard off entirely.
+With the default settings introduced in 1.1.0, the client accepts default assets and applies a `$1` cap per payment (`DEFAULT_MAX_AMOUNT_PER_PAYMENT`). `spendControls.maxAmountPerPayment` changes this dollar cap for default assets. Set it to `false` to remove the dollar cap.
+
+An allowlisted non-default token has no per-payment cap unless its `allowedAssets` entry specifies `maxAmountPerPayment` in atomic units. With `client` and `TRON_NILE` from the buyer quickstart, this configuration caps the Nile USDD contract used for Permit2 (18 decimals) at **1 USDD** per payment and keeps the default `$1` cap for Nile USDT.
+
+```typescript
+client.setSpendControls({
+  allowedAssets: [
+    {
+      network: TRON_NILE,
+      asset: "TGjgvdTWWrybVLaVeFqSyVqJQWjxqRYbaK",
+      maxAmountPerPayment: "1000000000000000000",
+    },
+  ],
+});
+```
+
+To pay 1 USDD using the buyer quickstart, also change its quote policy to the USDD address above and set `expectedAmount` to `"1000000000000000000"`. The seller must quote the same token, recipient and price.
+
+`allowedAssets: true` allows every asset and leaves non-default tokens uncapped. `spendControls: false` disables spend controls entirely.
 :::
 
 ---
@@ -229,13 +281,13 @@ Since 1.1.0 a client will only pay assets it recognizes from the default-asset r
 | Confirm transaction (receipt polling) | ✅ |
 | Extension hooks (`onBeforeSettle` / `onAfterSettle` / `onSettleFailure`) | ✅ |
 | EVM smart accounts — deployed accounts, ERC-7702 delegation, ERC-6492 counterfactual wallets | ✅ — signature verification is facilitator-side; ERC-6492 requires an explicit `eip6492AllowedFactories` allowlist |
-| Pending settlement (`settlement_pending`) | ✅ — new in 2.0.0. When a transaction was broadcast but its receipt is not yet known, settlement returns the non-terminal `settlement_pending` with the original transaction ID; reconcile that transaction instead of resubmitting. TRON receipt waiting defaults to 90 s (`confirmationTimeoutMs` on `createFacilitatorTronSigner`) |
+| Pending settlement (`settlement_pending`) | ✅ — added in 2.0.0. If `transaction` contains a hash, check its receipt on the indicated network. For TRON `exact_gasfree`, the relay can accept a request before a hash is available. If `transaction` is empty, save `extra.gasfreeTraceId` from the settlement response when present and use it with the provider to trace the original request. The TRON signer’s receipt wait defaults to 90 seconds (`confirmationTimeoutMs` on `createFacilitatorTronSigner`). |
 | Pending-settlement recovery, TRON | ✅ — new in 2.1.0. The TRON facilitator schemes save the original transaction ID (or GasFree relayer trace) before waiting for the receipt, so a retry of the same payment resumes it instead of broadcasting again. The default `InMemoryTronPendingSettlementStore` covers one process only; for restarts or multiple replicas, inject a persistent, shared `TronPendingSettlementStore` through the `pendingSettlementStore` constructor option. A failed save after broadcast returns `settlement_store_unavailable` (keeping the known transaction ID); an unhandled settlement callback error returns `settlement_execution_failed` |
 | `upto` preflight reads, TRON | ✅ — new in 2.1.0. A failed or malformed allowance/balance read returns `chain_read_failed` before any settlement is broadcast |
 
-> The self-hosted example facilitator (`facilitator/basic`) exposes `/verify`, `/settle`, `/supported`. The official hosted facilitator additionally offers the settlement-record queries `GET /payments/tx/{tx_hash}` and `GET /payments`, plus `/health` — see [Official Facilitator](./core-concepts/OfficialFacilitator.md). Prometheus metrics are served on a separate monitoring port (`9001` in the shipped configs), not on the public API base. There is no `/fee/quote` endpoint: the SDK schemes carry no facilitator fee.
+> The self-hosted example facilitator (`facilitator/basic`) exposes `/verify`, `/settle`, `/supported`. The official hosted facilitator additionally offers the settlement-record queries `GET /payments/tx/{tx_hash}` and `GET /payments`, plus `/health` — see [Official Facilitator](./core-concepts/OfficialFacilitator.md). The standalone service’s bundled configs use port `8001` for the API and `9001` for Prometheus metrics. With matching API and monitoring ports, the same listener serves both. Neither service exposes a `/fee/quote` endpoint.
 >
-> Since 2.1.0, `HTTPFacilitatorClient` comes from official `@x402/core` (currently `2.29.0`): it uses typed timeout errors and a 90-second default timeout, and the repository examples set `timeoutMs: 120_000` explicitly. After switching to the official HTTP/MCP packages, recheck your request timeouts. Its rate-limit retry (3 attempts) applies to `getSupported()` only — `verify()` and `settle()` surface a 429 to the caller rather than retrying.
+> Since 2.1.0, `HTTPFacilitatorClient` comes from the official `@x402/core` package. Version 2.32.0 uses typed timeout errors and a 90-second default timeout. The repository examples set `timeoutMs: 120_000`. For `exact_gasfree`, the SDK starts its own 120-second polling timeout after the relayer accepts the request. With the same 120-second HTTP timeout, the seller can time out before receiving the trace ID. Allow time for verification, submission, polling and the response when configuring a GasFree route. On HTTP `429`, `getSupported()` makes at most three requests in total (the initial request and up to two retries). `verify()` and `settle()` report the first `429` to the caller.
 
 ---
 

@@ -8,6 +8,19 @@ description: 'SKILLS 的版本发布记录。'
 SKILLS 的版本发布记录。
 
 <div className="changelog-entry">
+<div className="changelog-date">2026-11-27</div>
+<div className="changelog-body">
+
+### 三个 Skill 的开发分支依赖更新
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span></div>
+
+`develop` 更新了 SunPerp、USDD 和 TronScan 的 Axios 依赖。快速入门分别说明了稳定版安装和开发分支锁文件的用法。[Skills 快速入门](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">2026-11-18</div>
 <div className="changelog-body">
 

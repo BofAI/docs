@@ -8,6 +8,19 @@ description: 'Release notes for SKILLS.'
 Release notes for SKILLS.
 
 <div className="changelog-entry">
+<div className="changelog-date">Nov 27, 2026</div>
+<div className="changelog-body">
+
+### Axios updates on the Skills development branch
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span></div>
+
+The `develop` branch updates Axios for SunPerp, USDD, and TronScan. The quick start covers stable installation and reproducing the development lockfiles. [Skills quick start](/McpServer-Skills/SKILLS/QuickStart/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">Nov 18, 2026</div>
 <div className="changelog-body">
 
