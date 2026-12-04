@@ -11,7 +11,7 @@ import ThemedImage from '@theme/ThemedImage';
 
 x402 is an open blockchain payment standard built on the HTTP `402 Payment Required` status code. It enables web services to charge for APIs or content through a “pay-before-response” mechanism — without relying on traditional account systems or session management.  
 
-x402 currently supports **TRON**, **BNB Smart Chain (BSC)**, and **Base**, with plans to expand to a broader multi-chain ecosystem in the future.
+This guide covers payments on **TRON**, **BNB Smart Chain (BSC)**, and **Base**.
 
 **Interested in contributing to the documentation?**  
 Feel free to submit a PR to the [GitHub repository](https://github.com/BofAI/docs). Our only principle is to maintain neutrality — aside from essential resource links, please avoid promotional or branded content.
@@ -55,13 +55,13 @@ x402 supports a wide range of use cases:
 
 ## How It Works
 
-At a high level, the workflow is straightforward:
+This example follows a successful `exact` payment using the default `authorization` flow.
 
 1. **Request Initiated:** The buyer requests a protected resource from the server.
 2. **Payment Required:** If payment is required, the server returns a `402 Payment Required` response along with payment instructions.
-3. **Payment Submitted:** The buyer generates and submits a signed payment payload.
+3. **Send authorization.** The buyer signs the payment payload and resends the request with it.
 4. **Payment Verified:** The server calls the Facilitator’s `/verify` endpoint to validate the signed payload.
-5. **Settlement Executed:** The server calls the Facilitator’s `/settle` endpoint to submit the transaction on-chain.
+5. **Process the request and settle the payment.** The server runs the protected handler, then calls the facilitator’s `/settle` endpoint to submit the payment on-chain.
 6. **Resource Delivered:** Once settlement succeeds, the server delivers the requested resource.
 
 <ThemedImage
@@ -84,7 +84,7 @@ Our goal is to build a low-barrier, permissionless, developer-friendly programma
 
 ## Network Support
 
-x402 currently supports the following networks:
+The SDK and Facilitator coverage documented here includes the following networks:
 
 - **TRON Mainnet** (`tron:728126428`)
 - **TRON Shasta Testnet** (`tron:2494104990`) — SDK/CLI only; not settled by the official facilitator
@@ -94,11 +94,11 @@ x402 currently supports the following networks:
 - **Base Mainnet** (`eip155:8453`)
 - **Base Sepolia Testnet** (`eip155:84532`)
 
-Base Mainnet payments use official USDC with the `exact` scheme and EIP-3009 authorization.
+The Base Mainnet example uses official USDC with the `exact` scheme and EIP-3009 authorization.
 
-Since x402 v2.0.0, TRON identifiers use decimal chain IDs; the older hex forms (`tron:0x2b6653dc`, `tron:0x94a9059e`, `tron:0xcd8690dc`) are still accepted as input aliases.
+Use decimal TRON chain IDs in payment offers and scheme registrations. When migrating a configuration that uses a hexadecimal ID, convert it with `normalizeTronNetwork()` from `@bankofai/x402-tron`. [TRON network IDs](/x402/core-concepts/network-and-token-support/)
 
-> **SDK (TypeScript-only)**: x402 is a TypeScript-only SDK: the TRON mechanism and TRON resource-sponsoring extension ship as `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions`, on top of the official `@x402/*` packages (`core`, `evm`, `fetch`, `express`, `hono`, `fastify`, `next`, `axios`, `mcp`, `extensions`). The source is maintained in a pnpm/turbo monorepo, but application development should install the published packages. It defines five named schemes: `exact` (ERC-3009 / Permit2), `upto`, `batch-settlement`, `exact_gasfree` (TRON), and the currently client-only `auth-capture` (EVM). The previous-generation Python + TypeScript SDK archive was removed in x402 v2.0.0, and the compatibility npm packages under `typescript/packages/legacy/` in v2.1.0. See the [SDK Feature Matrix](./x402/sdk-features) for the full breakdown.
+> **SDK (TypeScript-only)**: BANK OF AI’s TRON SDK is written in TypeScript: the TRON mechanism and TRON resource-sponsoring extension ship as `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions`, on top of the official `@x402/*` packages (`core`, `evm`, `fetch`, `express`, `hono`, `fastify`, `next`, `axios`, `mcp`, `extensions`). The source is maintained in a pnpm/turbo monorepo, but application development should install the published packages. This guide covers five schemes across the TRON and EVM packages: `exact` (ERC-3009 / Permit2), `upto`, `batch-settlement`, `exact_gasfree` (TRON), and `auth-capture` (client, server, and facilitator in the official EVM package). The previous-generation Python + TypeScript SDK archive was removed in x402 v2.0.0, and the compatibility npm packages under `typescript/packages/legacy/` in v2.1.0. See the [SDK Feature Matrix](./x402/sdk-features) for the full breakdown.
 
 ---
 

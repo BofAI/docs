@@ -9,9 +9,16 @@ description: "使用 wallet-cli 配置 Agent 的支付入口。"
 
 1. 按 [Wallet CLI 快速入门](/zh-Hans/wallet-cli/quickstart/)安装 CLI，在本地配置账户并核对地址。
 2. 如需 Skill，按 [Skills 快速入门](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/)选择安装；核对 Skill 的依赖版本与 CLI 一致。
-3. 向服务提供方获取 x402 接口 URL，先运行 `wallet-cli x402 pay` 的 `--dry-run` 预览。
-4. 向用户展示网络、收款地址、币种、金额和费用；得到相应授权后，使用已批准的安全密码来源进行签名。
-5. 检查结构化结果，保留交易哈希；不要把“已提交”或“入账未确认”报告为全部完成。
+3. 向服务方获取接口 URL，用 `--dry-run -o json` 预览报价。下方命令以本地 Nile `/credit` 接口为例。先检查返回的 `command`。若为 `"migration"` 且 `data.originalCommandExecuted` 为 `false`，CLI 尚未请求该接口。迁移完成后重新运行预览，预览命令本身返回 `command: "x402.pay"`。
+4. 预览返回 `data.paymentRequired: true` 时，向用户展示 `data.selected` 中的网络、收款地址、代币合约及以最小单位计的金额。此 Nile `exact` 预览不含单独授权代币所需的网络费用。实际付款会重新获取报价。若用户只授权向预览中的地址付款，请使用能在签名前核对 `payTo` 的客户端，并从已批准的安全来源读取签名所需的密码。
+5. 先确认返回的 `command` 为 `"x402.pay"`。若 `success` 为 `true`，分别检查 `data.settled` 和 `data.delivered`，保存成功回执中的 `data.paymentResponse.transaction`。若回执来自首次响应，结果中没有 `data.payer` 和 `data.payment`，请勿将它记为本次付款。若命令失败但 `error.details.paymentStatus` 为 `"settled"`，保留 `error.details.txHash`。资源缺失或回执归属不清时，凭原哈希向服务方核对。[支付结果字段](/zh-Hans/wallet-cli/command-reference/#x402-payment-result)。
+
+```bash
+wallet-cli x402 pay http://localhost:4021/credit \
+  --network tron:3448148188 --scheme exact --token USDT --max-amount 1 --dry-run -o json
+```
+
+收到匹配的 `402` 报价时，预览返回 `data.dryRun: true` 和 `data.selected`。若首次请求直接返回 HTTP 200，CLI 会返回资源响应。即使该响应附有结算回执，这次预览也没有提交付款。
 
 可以这样要求 Agent：
 
@@ -19,7 +26,7 @@ description: "使用 wallet-cli 配置 Agent 的支付入口。"
 
 不要把私钥或主密码输出到聊天、日志或命令参数中。无需为了验证配置而执行 `echo` 打印私钥。测试支付应使用你控制的测试网收费接口；生产服务可能只支持主网。
 
-出现 `paymentStatus: "unknown"` 或 `retryPayment: false` 时，先核对原交易；不要让 Agent 自动重新支付。
+若 `error.details.retryPayment` 为 `false`，请停止自动重试。预览报 `no_matching_requirement` 且 `paymentStatus` 为 `"not_sent"` 时，核对报价与所选网络、代币和方案是否匹配。实际付款若返回 `paymentStatus: "unknown"`，请在对应网络查询候选交易，或联系服务方追查原请求。
 
 - [命令参考](/zh-Hans/wallet-cli/command-reference/)
 - [为服务端接入 x402](/zh-Hans/x402/getting-started/quickstart-for-sellers/)

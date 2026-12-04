@@ -21,7 +21,7 @@ Commands:
   reset             Delete all wallet data
 ```
 
-Every command accepts `--dir, -d <path>` (wallet directory, default `~/.agent-wallet`, or `AGENT_WALLET_DIR` when set) and `--help, -h`. Add `-h` after any command or subcommand — for example `agent-wallet start wallet_cli -h` — to see its exact options.
+Every command accepts `--dir, -d <path>` and `--help, -h`. Run `agent-wallet start wallet_cli -h` for help linking an account. In 3.0.0, help for `remove` and `reset` omits their `-y` / `--yes` option.
 
 :::caution Removed in 3.0
 `init`, `change-password`, `sign msg`, the `local_secure` wallet type, and the `-p/--password` and `--save-runtime-secrets` flags no longer exist; `-g/--generate` is still parsed but ignored — 3.x does not generate keys. Agent-wallet 3.x has no master password and does not generate keys.
@@ -35,12 +35,11 @@ Every command accepts `--dir, -d <path>` (wallet directory, default `~/.agent-wa
 
 ```bash
 agent-wallet start                       # interactive: choose a wallet type
-agent-wallet start <raw_secret|privy|wallet_cli> [options]
 ```
 
 Creates the wallet directory if needed, adds one wallet, and makes it the **active** wallet. If wallets already exist, `start` first asks whether to `add` another or `exit`; pass `--override` to skip that question.
 
-Naming the wallet type as a subcommand skips the type prompt. For CI or a background service, also pass `-w` and every credential flag — without them the CLI prompts, and prompts fail in a non-interactive environment. If wallets may already exist, pass `--override` too; otherwise the add/exit question can't be asked and `start` exits 1.
+For unattended setup, name the wallet type, pass a new wallet ID with `-w`, and supply the credentials for that type. Use `--override` when the directory already contains wallets. If the ID already exists, `start` exits with status 1 and keeps the existing entry. To select an existing wallet, run `agent-wallet use <id>`.
 
 | Option | Applies to | Description |
 | :--- | :--- | :--- |
@@ -48,7 +47,7 @@ Naming the wallet type as a subcommand skips the type prompt. For CI or a backgr
 | `--override` | `start` only | Skip the "already initialized" prompt when wallets already exist |
 | `-k, --private-key <hex>` | `raw_secret` | Import a hex private key |
 | `-m, --mnemonic <words>` | `raw_secret` | Import a BIP-39 mnemonic |
-| `-mi, --mnemonic-index <n>` | `raw_secret` | Account index for the mnemonic (default `0`; requires `-m`) |
+| `-mi, --mnemonic-index <n>` | `raw_secret` | Address index used with `-m`. Use a decimal integer from `0` to `2147483647`. Defaults to `0` when omitted. |
 | `--derive-as <profile>` | `raw_secret` | `eip155` or `tron`; answers the mnemonic derivation prompt (3.0.0 checks the value but does not store it, so it does not change the derived addresses) |
 | `--app-id <id>` | `privy` | Privy app ID |
 | `--app-secret <secret>` | `privy` | Privy app secret (plaintext; prefer `--app-secret-exec`) |
@@ -60,7 +59,7 @@ Naming the wallet type as a subcommand skips the type prompt. For CI or a backgr
 
 #### `wallet_cli` wallets
 
-Links an existing [wallet-cli](../../wallet-cli/quickstart.md) account as a TRON + EVM signer. **It does not create or import keys** — create the account with wallet-cli first.
+Link an existing [wallet-cli](../../wallet-cli/quickstart.md) account by label or ID. A software account created with `wallet-cli create` can sign for both TRON and EVM. You can also link a watch-only account and resolve its public address. Signing with that account fails with `watch-only account cannot sign`.
 
 ```bash
 agent-wallet start wallet_cli \
@@ -71,18 +70,22 @@ agent-wallet start wallet_cli \
 
 - Requires `@tron-walletcli/wallet-cli` `>=4.13.0 <5.0.0`. Agent-wallet looks for it in this order: `AGENT_WALLET_WALLET_CLI_PATH`, a copy installed as a local package dependency alongside Agent-wallet, then `wallet-cli` on your `PATH`. If it is missing, the command prints install guidance and exits 1.
 - The account is checked with wallet-cli **before** any password is collected; the canonical account ID is saved, so later changes to wallet-cli's active account don't affect this wallet.
-- `--cli-password <plaintext>` is rejected so the password never lands in shell history or the process list. Without `--cli-password-exec`, an interactive prompt offers `direct` (stored as plaintext in `wallets_config.json`, mode `0600`) or `exec`.
+- Use `--cli-password-exec` or the interactive prompt. The CLI rejects `--cli-password`, but a password typed as an argument can still be recorded in shell history or exposed in the process list. Without `--cli-password-exec`, an interactive prompt offers `direct` (stored as plaintext in `wallets_config.json`, mode `0600`) or `exec`.
 
 #### Privy wallets {#privy-wallets}
 
 Links an existing [Privy](https://privy.io) server wallet. No private key is stored on your disk; signing calls Privy's API, so it needs network access.
 
+In the shell that runs this example, set `PRIVY_APP_ID` and `PRIVY_WALLET_ID` to the IDs from Privy. Set `PRIVY_SECRET_SCRIPT` to the absolute path of the executable that prints the app secret. The shell passes these values to the CLI flags below.
+
 ```bash
 agent-wallet start privy -w default_privy \
-  --app-id <privy-app-id> \
-  --app-secret-exec /absolute/path/to/fetch-privy-secret.sh \
-  --privy-wallet-id <privy-wallet-id>
+  --app-id "${PRIVY_APP_ID:?Set PRIVY_APP_ID}" \
+  --app-secret-exec "${PRIVY_SECRET_SCRIPT:?Set PRIVY_SECRET_SCRIPT}" \
+  --privy-wallet-id "${PRIVY_WALLET_ID:?Set PRIVY_WALLET_ID}"
 ```
+
+`start` reports success after saving the local configuration. Run `agent-wallet resolve-address default_privy` to look up the address through Privy and compare it with the wallet you intended to link.
 
 #### `raw_secret` wallets
 
@@ -90,23 +93,27 @@ agent-wallet start privy -w default_privy \
 This type stores your private key or mnemonic **unencrypted** in `wallets_config.json` — any program with file system access can read it. Only use it with throwaway keys in isolated test environments.
 :::
 
+Run the command, choose private key or mnemonic, and enter the test credential at the hidden terminal prompt. Values passed with `-k` or `-m` appear in process arguments.
+
 ```bash
-agent-wallet start raw_secret -w default_raw -k <private-key-hex>
-agent-wallet start raw_secret -w default_raw -m "word1 word2 ..." --derive-as eip155
+agent-wallet start raw_secret -w default_raw
 ```
+
+For a scripted mnemonic import, validate `--mnemonic-index` before calling `start` or `add`. In 3.0.0, `1.5` can be saved successfully and then prevent every wallet in that file from loading. An index of `2147483648` also saves successfully but fails at address derivation. There is no BIP-39 passphrase option. A wallet originally derived with an additional passphrase will produce different addresses here.
 
 ### `agent-wallet add` (Add Another Wallet)
 
 ```bash
 agent-wallet add
-agent-wallet add <raw_secret|privy|wallet_cli> [options]
 ```
 
 Same subcommands and options as `start` (except `--override`). The new wallet becomes active only if no wallet was active before; switch with `use`.
 
 ### `agent-wallet sign` (Core Signing Operations)
 
-```bash
+The CLI selects a wallet from `wallets_config.json`. Pass `-w <wallet-id>` or set the active wallet with `agent-wallet use`. The environment-only fallback through `AGENT_WALLET_PRIVATE_KEY` is available to the SDK’s `resolveWallet()`. CLI signing requires a configured wallet.
+
+```text
 agent-wallet sign tx '<json>' -n <network> [-w <wallet-id>]
 agent-wallet sign typed-data '<json>' -n <network> [-w <wallet-id>]
 ```
@@ -117,33 +124,48 @@ agent-wallet sign typed-data '<json>' -n <network> [-w <wallet-id>]
 | `--wallet-id` | `-w` | Wallet to sign with (defaults to the active wallet) |
 | `--dir` | `-d` | Wallet directory |
 
-Only exact canonical identifiers are accepted — `tron`, `eip155`, `evm:1`, `tron:nile`, `tron:mainnet`, hex TRON ids, and any case or whitespace variants are rejected. Use `tron:728126428` (mainnet), `tron:3448148188` (Nile), `tron:2494104990` (Shasta), `eip155:1`, `eip155:56`, `eip155:97`, and so on. For `wallet_cli` wallets the network must also be one wallet-cli itself knows — its built-ins (`eip155:1`, `eip155:11155111`, `eip155:56`, `eip155:97`, `eip155:8453`, `eip155:84532` (the two Base networks were added in wallet-cli 4.14.0) and the three TRON networks) or a network added to wallet-cli's own config — otherwise signing fails with `wallet-cli network '<id>' is unavailable` (code `network_mismatch` in the SDK). `raw_secret` and `privy` wallets have no such limit.
+Use `tron:728126428` for TRON Mainnet, `tron:3448148188` for Nile, `tron:2494104990` for Shasta, or `eip155:97` for BSC Testnet. The chain ID must contain 1 to 32 decimal digits and start with `1` through `9`. For example, `eip155:1` is valid. `eip155:01` and `tron:0` raise a `NetworkError`. For a `wallet_cli` wallet, check the ID with `wallet-cli networks -o json`. [SDK network parameters](./SDK-Guide.md#networks).
 
-**Sign a TRON transaction** (build the unsigned transaction first, e.g. via TronGrid; `raw_data_hex` is required, and `wallet_cli` wallets also need `raw_data` and a matching `txID`):
+**Sign a Nile transaction.** Obtain the unsigned transaction from the Nile node, review the transfer, and save it as `unsigned-nile.json`. Keep its complete `raw_data`, `raw_data_hex`, and matching `txID`. With a `wallet_cli` wallet, Agent Wallet 3.0.0 passes this JSON to wallet-cli 4.16.0 for offline signing. The `-n` option selects the signing network. To verify that the transaction’s reference block belongs to Nile, check it against a Nile node.
+
 ```bash
-agent-wallet sign tx '{"txID":"...","raw_data_hex":"0a02...","raw_data":{}}' -n tron:3448148188
-# Output: "Signed tx:" followed by the signed transaction as pretty-printed JSON
+agent-wallet sign tx "$(cat unsigned-nile.json)" -n tron:3448148188
 ```
 
-**Sign an EVM transaction** (`chainId` should match `-n`; `wallet_cli` wallets reject a mismatch with a `SigningError`, `raw_secret` and `privy` sign with the payload's `chainId`):
+**Sign a BSC Testnet transaction.** Save the reviewed transaction fields as `unsigned-bsc.json`. For a legacy native transfer, include the recipient address, `chainId: 97`, the sender’s pending nonce, and the transfer’s `gas`, `gasPrice`, and `value`.
+
+Use a JSON number for zero, such as `"value": 0` or `"nonce": 0`. The 3.0.0 `raw_secret` signer encodes the strings `"0x0"` and `"0"` as noncanonical RLP integers. For nonzero amounts above JavaScript’s safe integer range, use a hex string to preserve precision.
+
+In Agent Wallet 3.0.0, `raw_secret` signs for the transaction’s `chainId` even when `-n` names another EVM chain. The Privy adapter also forwards the chain ID from the payload. This example checks for a top-level numeric `chainId: 97` and rejects the alternate `chain_id` and nested `transaction` fields that Privy also reads. It passes the same JSON to the signer after the check.
+
 ```bash
-agent-wallet sign tx '{"chainId":97,"nonce":0,"gas":"0x5208","gasPrice":"0x3b9aca00","to":"0x...","value":"0x0"}' -n eip155:97
-# Output: Signed tx: <raw transaction hex, without 0x>
+bsc_tx=$(node -e '
+  const json = require("node:fs").readFileSync("unsigned-bsc.json", "utf8");
+  const tx = JSON.parse(json);
+  if (tx?.chainId !== 97 || "chain_id" in tx || "transaction" in tx) {
+    throw new Error("Expected a flat BSC Testnet transaction with numeric chainId 97");
+  }
+  process.stdout.write(json);
+') && agent-wallet sign tx "$bsc_tx" -n eip155:97
 ```
 
-**Sign EIP-712 / TIP-712 typed data:**
+#### Sign an EIP-712 message on BSC Testnet {#test-message}
+
+When signing typed data supplied by another application, check `domain.chainId` against the approved network. With `raw_secret` in 3.0.0, the signature covers the supplied domain even if `-n` specifies a different EVM chain.
+
 ```bash
 agent-wallet sign typed-data '{
   "types": {
     "EIP712Domain": [{"name":"name","type":"string"},{"name":"chainId","type":"uint256"}],
-    "Transfer": [{"name":"to","type":"address"},{"name":"amount","type":"uint256"}]
+    "Message": [{"name":"contents","type":"string"}]
   },
-  "primaryType": "Transfer",
-  "domain": {"name":"MyDApp","chainId":1},
-  "message": {"to":"0x7099...","amount":1000000}
-}' -n eip155:1
-# Output: Signature: <hex, without 0x>
+  "primaryType": "Message",
+  "domain": {"name":"Agent Wallet CLI example","chainId":97},
+  "message": {"contents":"Check testnet signing"}
+}' -n eip155:97
 ```
+
+The TRON command prints `Signed tx:` followed by the signed transaction JSON. The EVM command prints the same prefix followed by the raw transaction without `0x`. A typed-data signature starts with `Signature:` followed by the hex signature without `0x`.
 
 :::note No message signing
 `sign msg` was removed in 3.0. Agent-wallet only signs transactions and typed data.
@@ -165,15 +187,14 @@ agent-wallet list
 agent-wallet use my-bsc-wallet
 ```
 
+If 3.0.0 reports that the wallet was not found, check `agent-wallet list` in the same directory. A failed configuration write produces the same message for an existing ID. Check write access to `wallets_config.json`, retry `use`, and verify the `*` marker.
+
 **Inspect a wallet** (secrets are always shown as `[redacted]`):
 ```bash
 agent-wallet inspect my-bsc-wallet
 ```
 
-**Sign with a specific wallet** (without switching the active one):
-```bash
-agent-wallet sign typed-data '<json>' -n eip155:56 -w my-bsc-wallet
-```
+To sign the [test message above](#test-message) with a specific wallet, append `-w my-bsc-wallet` to that command, using your wallet ID. Keep `-n eip155:97` to match the message domain. This selects the wallet for that command only.
 
 **Remove a wallet** (omit the ID to pick from a list):
 ```bash
@@ -184,13 +205,13 @@ agent-wallet remove my-bsc-wallet
 | :--- | :--- | :--- |
 | `--yes` | `-y` | Skip confirmation prompt (**required in non-interactive / agent contexts**) |
 
-Removing a `wallet_cli` or `privy` wallet only deletes Agent-wallet's configuration entry — the wallet-cli account or Privy wallet itself is untouched.
+Removing a `wallet_cli` or `privy` entry disconnects it from Agent Wallet. If you remove the active wallet and other entries remain, the interactive CLI offers to select a replacement. In a background process, the active ID is cleared. Run `agent-wallet use <remaining-id>` to select the wallet subsequent commands should sign with.
 
 ### `agent-wallet resolve-address` (Resolve Wallet Addresses)
 
 Display the on-chain addresses associated with a wallet, without signing:
 
-- `raw_secret` wallets show both an EVM and a TRON address derived from the same secret material.
+- `raw_secret` returns both EVM and TRON addresses. An imported private key is used directly for both. With a mnemonic, each family uses its own derivation path at the selected account index.
 - `wallet_cli` wallets show both addresses when the wallet-cli account has both families (one address otherwise). No password is requested.
 - `privy` wallets show the single address reported by Privy.
 
@@ -206,8 +227,8 @@ Wallet  my-wallet
 Type    raw_secret
 
 Addresses
-EVM   0x742D35CC6634C0532925a3B844Bc9E7595F2bD18
-TRON  TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC
+EVM   0x…
+TRON  T…
 ```
 
 ---
@@ -216,13 +237,13 @@ TRON  TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC
 
 There is no master password to supply in 3.x. To run without prompts:
 
-- **Creating wallets:** name the type and pass every value as a flag (`-w`, `-k`/`-m` plus `--derive-as`, `--app-id`/`--privy-wallet-id`, `--account`). With `start`, add `--override` when wallets may already exist — otherwise it exits 1. For `privy`, pass **both** `--app-id` and `--app-secret-exec` (or `--app-secret`): when a Privy wallet already exists and neither `--app-id` nor `--app-secret` is passed (`--app-secret-exec` alone does not count), the CLI asks whether to reuse its credentials; with `--app-id` but no secret it asks where the secret comes from. Either prompt exits 1 non-interactively.
+- **Creating wallets.** Pass the type and `-w <new-id>`. For `raw_secret`, supply either `-k` or `-m` with `--derive-as`. For `privy`, pass `--app-id`, `--privy-wallet-id`, and `--app-secret-exec` (or `--app-secret`) to avoid credential prompts. For `wallet_cli`, pass `--cli-password-exec`. Use `--account` to choose an account explicitly. If you omit it, wallet-cli must already have an active account, whose ID Agent Wallet then saves.
 - **Secrets:** use exec scripts — `--cli-password-exec` for wallet-cli, `--app-secret-exec` for Privy. The path must point to an executable file (not an inline shell command). It inherits the process environment, its trimmed stdout is used as the secret, and it times out after 10 seconds by default. For `wallet_cli` the script runs again for **every** signature.
 - **Signing:** always pass `-n`, and `-w` if you don't want to depend on the active wallet.
-- **Removing / resetting:** pass `-y`.
+- **Removing or resetting.** Use `agent-wallet remove <id> -y` for one entry. Omitting the ID requires an interactive selection, even with `-y`. To clear the whole configuration, use `agent-wallet reset -y`.
 - **Check flag spelling:** the CLI ignores flags it does not recognise instead of failing, so a misspelled flag (for example `--walet-id`) silently falls back to a prompt or a default.
 
-`wallets_config.json` holds `active_wallet` and a `wallets` map keyed by wallet ID; each entry has a `type` and `params`: `raw_secret` → `source` with `private_key`, or `mnemonic` plus `account_index`; `privy` → `app_id`, `app_secret`, `wallet_id`; `wallet_cli` → `account` (optional) and `password`. `app_secret` and `password` are either a string or an exec reference (`private_key` and `mnemonic` are plain strings) (`timeout` in milliseconds is optional):
+`wallets_config.json` stores wallet entries in the `wallets` map, keyed by wallet ID. The optional `active_wallet` field contains the selected ID. A missing or null value means no wallet is active. Each entry has a `type` and `params`: `raw_secret` → `source` with `private_key`, or `mnemonic` plus `account_index`; `privy` → `app_id`, `app_secret`, `wallet_id`; `wallet_cli` → `account` (optional) and `password`. `app_secret` and `password` are either a string or an exec reference (`private_key` and `mnemonic` are plain strings) (`timeout` in milliseconds is optional):
 
 ```json
 { "exec": "/absolute/path/to/fetch-password.sh", "timeout": 10000 }
@@ -230,7 +251,7 @@ There is no master password to supply in 3.x. To run without prompts:
 
 ### Custom Storage Directory
 
-All commands support `--dir` to use a wallet directory other than `~/.agent-wallet`. Set `AGENT_WALLET_DIR` to make it the default for both the CLI and the SDK:
+All commands accept `--dir` to select a wallet directory. To share a directory with the SDK, set `AGENT_WALLET_DIR` to its absolute path. To use `~/.agent-wallet`, unset the variable. With `AGENT_WALLET_DIR=""` and no directory override, the 3.0.0 CLI reads `wallets_config.json` from the working directory while the SDK looks in `~/.agent-wallet`.
 
 ```bash
 agent-wallet start raw_secret --dir /Volumes/MyUSB/agent-wallet
@@ -252,7 +273,7 @@ agent-wallet list --dir /Volumes/MyUSB/agent-wallet
 :::danger The following operations are irreversible — use with extreme caution!
 :::
 
-### `agent-wallet reset` (Reset All Data) {#agent-wallet-reset-reset-all-data}
+### `agent-wallet reset` (Delete Local Wallet Configuration) {#agent-wallet-reset-reset-all-data}
 
 Deletes `wallets_config.json` from the wallet directory — every wallet configuration, including any `raw_secret` keys stored in it. Other files in the directory are left in place. wallet-cli accounts and Privy wallets themselves are not affected. The CLI asks for confirmation **twice**; pass `-y/--yes` to skip both prompts in automation.
 
@@ -264,7 +285,7 @@ agent-wallet reset
 
 ## Real-World Example: Signing in a Shell Script
 
-This minimal example performs a non-interactive typed-data signature in a Bash script and captures the result into a variable. The CLI prints `Signature: <hex>`, so the script strips the prefix and checks that what remains is a 130-character hex signature. It deliberately avoids piping into `sed`: in a pipeline the exit status is the last command's, so a failed signature would still look successful.
+This Bash script signs typed data non-interactively. It accepts one output line containing `Signature: ` followed by 130 hexadecimal characters and stores those characters in `SIGNATURE`. A failed command or an unexpected output format exits with status 1.
 
 ```bash
 #!/bin/bash
@@ -278,18 +299,19 @@ echo "Calling local Agent-wallet for signing..."
 
 # On failure the CLI exits non-zero and prints the reason (e.g. "Wallet 'my-bsc-wallet' not found")
 if ! OUTPUT=$(agent-wallet sign typed-data "$TYPED_DATA" -n eip155:56 -w my-bsc-wallet); then
-  echo "❌ Signing failed: $OUTPUT" >&2
+  printf 'Signing failed: %s\n' "$OUTPUT" >&2
   exit 1
 fi
 
-SIGNATURE=${OUTPUT#Signature: }
-if [[ ! "$SIGNATURE" =~ ^[0-9a-fA-F]{130}$ ]]; then
-  echo "❌ Unexpected output: $OUTPUT" >&2
+signature_line='^Signature: ([0-9a-fA-F]{130})$'
+if [[ ! $OUTPUT =~ $signature_line ]]; then
+  echo "Unexpected signature format" >&2
   exit 1
 fi
+SIGNATURE=${BASH_REMATCH[1]}
 
 echo "✅ Signing successful!"
-echo "Extracted signature: $SIGNATURE"
+# Pass "$SIGNATURE" to the caller that requested it.
 ```
 
 ---

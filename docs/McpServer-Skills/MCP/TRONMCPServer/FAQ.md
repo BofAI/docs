@@ -10,46 +10,28 @@ Connection issues usually occur during the initial configuration phase. If your 
 
 ### "Failed to connect to MCP server" in your MCP client
 
-This is the most common issue. Troubleshoot in the following order:
+First check whether the client connects to the hosted service or launches a local process.
 
-1. **Check Node.js version**. What is declared depends on how you run the server:
-   - **`npx -y @bankofai/mcp-server-tron`** runs the npm package `1.1.7`, which declares Node.js `>=20`.
-   - **Source v1.1.11** requires 22.23.4+ (22.x) or 24.22.1+ (24.x), and reports version `1.1.11`. The npm `latest` tag remains `1.1.7` as of 2026-11-12; use the source build for TronWeb 6.5.2, the Mainnet RPC override, and the dependency and input-limit fixes.
-
-   Either way, we recommend the October 2026 security releases, 22.23.4+ or 24.22.1+:
-   ```bash
-   node --version  # recommended: v22.23.4+ or v24.22.1+
-   ```
-   If your version is below what your route declares, upgrade Node.js first.
-
-2. **Check that npx is available**. Run `npx --version` in your terminal. If the command is not found, your Node.js installation is incomplete — reinstall it.
-
-3. **Verify config file format**. Your MCP client configuration file must be valid JSON. Common mistakes include trailing commas, missing quotes, or mismatched brackets. Validate your configuration file using a JSON validator.
-
-4. **Fully quit and restart**. Closing the window is not the same as quitting — you need to fully exit your MCP client, then reopen it.
-
-5. **Check logs**. If none of the above resolves the issue, check your MCP client's log files for entries containing "mcp" or "tron".
+1. **Hosted service.** Select Streamable HTTP in the client and check the URL `https://tron-mcp-server.bankofai.io/mcp`. A direct URL connection requires no local Node.js process. [Official service access](./OfficialServerAccess.md).
+2. **Local stdio.** For npm 1.1.7, set `command` to `npx`. For read-only queries, use `["-y", "@bankofai/mcp-server-tron@1.1.7", "--readonly"]` for `args`. Check `node --version` and `npx --version` in the environment that launches the client. For a built v1.1.11 source checkout, use `node` with the absolute path to `build/index.js`. That tag requires Node.js 22.23.4+ (22.x) or 24.22.1+ (24.x). [Stdio configuration by client](./LocalPrivatizedDeployment.md#configuration-notes).
+3. **Project configuration.** Open the intended project in the client. Codex reads `.codex/config.toml` (TOML), Claude Code reads `.mcp.json` (JSON), and Cursor reads `.cursor/mcp.json` (JSON). For a remote server registered with `add-mcp`, run `npx --yes add-mcp@2.6.1 list -a codex` in that project to inspect the saved URL. Use `-a claude-code` for Claude Code or `-a cursor` for Cursor.
+4. Reconnect the server and call `get_supported_networks` from the client. If the connection fails, use the client’s MCP logs to check which executable it started or which URL it contacted.
 
 ### "Connection refused" in HTTP mode
 
-When using HTTP mode (`npx -y @bankofai/mcp-server-tron --http`, or `npm run start:http` from a source checkout) and clients cannot connect, the usual causes are:
+Check the listener on the machine running the server. For the default port, run:
 
-1. **Server is not running**. Confirm first:
-   ```bash
-   curl http://localhost:3001/health
-   ```
-   If it returns "Connection refused", the server process is not started or has exited.
+```bash
+curl -fsS http://127.0.0.1:3001/health
+```
 
-2. **Port is occupied**. Another program may be using port 3001:
-   ```bash
-   lsof -i :3001
-   ```
-   If there's a conflict, switch to a different port via environment variable:
-   ```bash
-   export MCP_PORT=3002
-   ```
+The health response includes `"status": "ok"`. The client’s Streamable HTTP URL is `http://127.0.0.1:3001/mcp`. If another process occupies the port, start the local read-only server on a different port.
 
-3. **Firewall blocking**. If you're accessing the local HTTP service from another machine, check whether the firewall allows inbound connections on that port.
+```bash
+MCP_HOST=127.0.0.1 MCP_PORT=3002 npx -y @bankofai/mcp-server-tron@1.1.7 --http --readonly
+```
+
+Use port `3002` in both the health check and the client URL. For a client on another machine, check the server’s listening interface, port and firewall. A client’s `127.0.0.1` points back to that client.
 
 ### HTTP 413 / 415 or oversized tool arguments
 
@@ -57,21 +39,9 @@ On source v1.1.11, **413** means the JSON body exceeds **1 MiB**; split the requ
 
 ### Write tools appear but return a wallet error {#write-tools-wallet-error}
 
-As of v1.1.7, write tools (transfers, staking, etc.) are always visible in the AI's tool list, but wallet availability is checked at execution time. If you call a write tool without a usable wallet, the tool returns an error such as `Error transferring TRX: <reason>`, where `<reason>` comes from Agent Wallet — see [Wallet error messages](#wallet-error-messages) below for what each one means.
+In write mode, the server registers transfer and staking tools even if a wallet has yet to be configured. Those tools check for a usable wallet when called. For example, a transfer can return `Error transferring TRX: <reason>`, with the reason supplied by Agent Wallet. [Wallet error messages](#wallet-error-messages).
 
-To enable write operations, set up Agent Wallet **2.x**, the version this server depends on:
-
-```bash
-npm install -g @bankofai/agent-wallet@2
-agent-wallet start local_secure --save-runtime-secrets
-```
-
-- `--save-runtime-secrets` writes your master password to `~/.agent-wallet/runtime_secrets.json`; alternatively, set the `AGENT_WALLET_PASSWORD` environment variable to it
-- Optionally set `AGENT_WALLET_DIR` if using a custom wallet directory
-
-The [Agent-Wallet documentation](../../../Agent-Wallet/Intro.md) describes Agent Wallet 3.x, which this server does not use yet — use the 2.x commands above.
-
-After configuring, restart your AI client. For detailed instructions, see [Local Private Deployment](./LocalPrivatizedDeployment.md).
+For signing, the server can read an existing key from the environment or use an Agent Wallet 2.x wallet. Configure the wallet source, restart the local MCP server and call `get_wallet_address` to verify the returned `base58` address. [Local private deployment](./LocalPrivatizedDeployment.md).
 
 :::info
 If you're connected via the official cloud service or using `--readonly` mode, write tools will not appear at all — this is expected behavior.
@@ -88,9 +58,9 @@ TRON MCP Server uses [Agent Wallet](../../../Agent-Wallet/Intro.md) for all wall
 | Error text | Meaning |
 | :--- | :--- |
 | `resolve_wallet could not find a wallet source in config or env` | No wallet at all: no password resolves, the wallet directory holds no wallets, and none of `AGENT_WALLET_PRIVATE_KEY`, `TRON_PRIVATE_KEY`, `AGENT_WALLET_MNEMONIC` or `TRON_MNEMONIC` is set. |
-| `Password required for local_secure wallets` | Wallets exist in the wallet directory, but no password resolved — neither `runtime_secrets.json` nor `AGENT_WALLET_PASSWORD`. |
+| `Password required for local_secure wallets` | The server needs to unlock a `local_secure` wallet and could find neither a saved master password nor `AGENT_WALLET_PASSWORD`. |
 | `No active wallet set.` | A password resolved, but the wallet directory holds no wallets. In this case the private-key and mnemonic variables are ignored — create or import a wallet with Agent Wallet, or remove the password so the env-var path is used. |
-| `MAC mismatch — wrong password or corrupted file` | A password was found but does not match the keystore (see the next section). |
+| `MAC mismatch — wrong password or corrupted file` | The keystore failed its integrity check with the supplied password. A wrong password or a damaged keystore can cause this error. |
 | `Wallet not configured.` | Agent Wallet could not even load its configuration — for example a malformed `runtime_secrets.json` or `wallets_config.json`. |
 | `Provide only one of AGENT_WALLET_PRIVATE_KEY or AGENT_WALLET_MNEMONIC` | A private key (`AGENT_WALLET_PRIVATE_KEY` or `TRON_PRIVATE_KEY`) and a mnemonic (`AGENT_WALLET_MNEMONIC` or `TRON_MNEMONIC`) are both set and the env-var path is reached, with agent-wallet 2.4.0 — the version locked by source v1.1.11 and also resolved by npm 1.1.7 (`^2.3.0`). The server passes the text through, e.g. `Error transferring TRX: Provide only one of …`, or `Error: Provide only one of …` from `get_wallet_address`. Unset one of the two. |
 
@@ -98,19 +68,19 @@ Agent Wallet 2.4.0 reads the private key from `AGENT_WALLET_PRIVATE_KEY` or its 
 
 To resolve the first two:
 
-1. **No wallet yet: install and initialize Agent Wallet 2.x** with `npm install -g @bankofai/agent-wallet@2`, then `agent-wallet start local_secure --save-runtime-secrets`, which also saves the master password to `runtime_secrets.json`. (The [Agent-Wallet documentation](../../../Agent-Wallet/Intro.md) describes 3.x, which this server does not use yet.)
-2. **Wallets already exist: make the password available** — export it:
+1. **New wallet.** Follow Path 1 in [local private deployment](./LocalPrivatizedDeployment.md) to create an encrypted 2.x wallet in a separate empty directory.
+2. **Existing wallets.** If you start the service from a terminal, enter the master password at the prompt in the same Bash session.
    ```bash
-   export AGENT_WALLET_PASSWORD='<your-master-password>'
+   IFS= read -r -s -p 'Agent Wallet master password: ' AGENT_WALLET_PASSWORD && export AGENT_WALLET_PASSWORD && printf '\n'
    ```
-   or save it to `runtime_secrets.json` as described in [Local Private Deployment](./LocalPrivatizedDeployment.md) (Path 1). Re-running `agent-wallet start` does not help: with wallets present it only offers `add`, which creates a new wallet and makes it the active one, or `exit`, which saves nothing.
-3. **Restart your AI client** for the changes to take effect. The server resolves the wallet source once and caches it, so a restart is required after changing wallet settings.
+   For a desktop client, supply the wallet directory and password in the server process environment. A saved runtime password in that directory takes precedence.
+3. Restart the local MCP server to reload its wallet configuration. If the client launches the server over stdio, restart that connection.
 
 ### "MAC mismatch — wrong password or corrupted file" error
 
-The password the server resolved (from `runtime_secrets.json` or `AGENT_WALLET_PASSWORD`) must exactly match the master password you set when you ran `agent-wallet start`. Verify that the wallet directory exists (`ls ~/.agent-wallet/`) and that `AGENT_WALLET_DIR` points to the correct path if you used a custom directory.
+Check that the server’s `AGENT_WALLET_DIR` points to the original 2.x wallet directory (default `~/.agent-wallet`). Agent Wallet 2.4.0 uses a nonempty password from that directory’s `runtime_secrets.json` before consulting `AGENT_WALLET_PASSWORD`. If the saved value is stale and you know the correct password, temporarily rename `runtime_secrets.json` within the protected wallet directory. Supply the correct password using the [Bash example above](#wallet-error-messages), restart the service and verify the address. The renamed file still contains a plaintext password.
 
-If the password is lost, you'll need to re-initialize. **Warning: this wipes all wallets and keys — ensure funds are moved or mnemonics backed up before proceeding.** Run `agent-wallet reset` to wipe and start over. In agent-wallet 2.x (what this server uses), `reset` deletes every file in `~/.agent-wallet` — `master.json`, `wallets_config.json`, `runtime_secrets.json` and the `secret_*.json` keystores. The Agent-Wallet pages describe 3.x, whose `reset` removes only `wallets_config.json`.
+Keep the original keystore and its backups. If you lost the master password and have the original private key or mnemonic, follow Path 1 in [local private deployment](./LocalPrivatizedDeployment.md) with a separate empty directory and select the import option. For a mnemonic, use the original derivation profile and account index. Verify that the recovered TRON address matches the original before pointing the service at that directory. A newly generated wallet has its own address. Resetting the wallet cannot recover the original key.
 
 ### TronGrid API Key not working
 
@@ -120,7 +90,7 @@ The API Key is configured but requests are still rate-limited — check the foll
 
 2. **Is the Key still active?** Log into [trongrid.io](https://www.trongrid.io/) to confirm your API Key is active.
 
-3. **The key is read from the environment, not from a request header.** The server reads `TRONGRID_API_KEY` from its own process environment; it does not inspect incoming request headers at all. Source v1.1.11 attaches the upstream `TRON-PRO-API-KEY` header only for official HTTPS TronGrid origins. A per-request API key against the hosted cloud service is therefore not possible — run a local or self-hosted instance with `TRONGRID_API_KEY` set if you need your own quota.
+3. **The server configures the TronGrid API key.** It reads `TRONGRID_API_KEY` from its process environment. Source v1.1.11 sends the upstream `TRON-PRO-API-KEY` header only to official HTTPS TronGrid origins. To use your own quota, set the environment variable on a local or self-hosted instance. In HTTP write mode on `main`, the incoming `Authorization` header authenticates the MCP client. [HTTP write configuration](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write).
 
 4. **Check the Mainnet RPC override.** On source v1.1.11, `MCP_MAINNET_RPC_URL` takes precedence over the key. An override to another RPC origin receives no TronGrid credential. Unset the override to restore automatic selection, or configure the intended endpoint in the deployment environment; restart the server after changes. See [network configuration](./LocalPrivatizedDeployment.md#mainnet-rpc-override-source-v1111).
 
@@ -132,33 +102,30 @@ These errors occur during transaction execution and are usually related to on-ch
 
 ### "Bandwidth not sufficient" error
 
-Every TRON transaction consumes Bandwidth. If the account has neither enough staked Bandwidth nor enough TRX to burn for Bandwidth, the transaction fails.
-
-**How to resolve:**
-- Have the AI check your Bandwidth first: "Check the bandwidth resources of my address"
-- Stake some TRX for Bandwidth: "Stake 100 TRX for Bandwidth"
-- Or ensure the account has enough TRX balance — even without staked Bandwidth, the system will automatically burn TRX to pay for it
+Use `get_account_resource` on the sender’s network to check Bandwidth limits and usage. Available Bandwidth can include a free allowance and resources from staking or delegation. A shortfall can incur a TRX charge. Call `get_bandwidth_prices` on the same network for the unit price history.
 
 ### "Energy not sufficient" error
 
 Interacting with smart contracts (including TRC20 token transfers) requires Energy. If staked Energy is insufficient, TRX is burned to cover the cost; if TRX is also insufficient, the transaction fails.
 
 **How to resolve:**
-- Estimate cost first: "Estimate how much Energy is needed to call this contract's transfer function"
+- For a call with zero attached TRX, pass the target contract, function name, ABI, arguments and the sender’s `ownerAddress` to `estimate_energy`. Read the estimate from `energyUsed`, which includes the penalty. For a call that attaches TRX, simulate with the actual `call_value` in SUN. [Energy estimate fields and simulation limits](./ToolList.md#smart-contracts)
 - Stake TRX for Energy: "Stake 500 TRX for Energy"
 - `write_contract` has no fee-limit parameter, so make sure the wallet holds enough TRX to burn for the Energy shortfall. Only `deploy_contract` accepts a `feeLimit` (in Sun, default 1,000,000,000 = 1000 TRX), which you can ask the AI to raise for a large deployment
 
 ### "Account not found" or "Account not activated"
 
-New TRON addresses must be "activated" before they can be used. An address is automatically activated when it receives its first TRX transfer.
+Check the address format with `validate_address`, then call `get_account` on the selected network. Look for a matching address, converting between hex and Base58 if needed. A result containing only `network` means the solidified node returned no account record. If the result contains `Error`, the lookup failed. In either case `get_balance` can still display zero. The indexed `get_account_info` query can likewise show `address: ""` and `balance_trx: "0"` for an empty account list. [TRON solidified account query](https://developers.tron.network/reference/walletsolidity-getaccount)
 
-**How to resolve:**
-- Send a small amount of TRX to the address (0.1 TRX is enough)
-- Or use the `create_account` tool to explicitly activate it
+To explicitly activate an existing address, call `create_account` on a local write-enabled instance with a configured signer. Supply the target `address` and `network`. It broadcasts a transaction. Pass the returned `txHash` to `get_transaction_info` on the same network to check the execution result.
+
+### Why can I find a transaction while its receipt is `{}`?
+
+`get_transaction` reads from the full node. `get_transaction_info` asks for the solidified receipt. An empty object means that endpoint has no receipt for the supplied ID yet. Keep the original transaction ID, check the network and query the same `txHash` again later. `get_transaction_info_by_id` queries the same endpoint using `value` as its argument. Once the receipt’s `id` matches the transaction, inspect the execution result.
 
 ### Transaction shows "REVERT" status
 
-The transaction was included in a block but execution failed, meaning a `require()` condition in the smart contract code was not met.
+`REVERT` means contract execution was rolled back. Call `get_transaction_info` on the transaction’s network to inspect the receipt and any error message returned by the node.
 
 **How to diagnose:**
 1. Have the AI diagnose: "Diagnose why transaction [hash] reverted"
@@ -173,17 +140,13 @@ These issues relate to the behavior of the AI model itself, not bugs in TRON MCP
 
 ### AI constructs an invalid address
 
-AI models sometimes "hallucinate" TRON addresses that are correctly formatted but don't actually exist. TRON MCP Server has built-in address validation — most tools that accept addresses will automatically reject invalid ones.
+Start with the full address supplied by the user. Check `isValid` in the result of `validate_address`. The tool calls `TronWeb.isAddress` locally. Its separate `format` label is inferred from the prefix and length, so an invalid address can still be labelled `base58`.
 
-**Prevention:**
-- Always provide exact addresses by copy-pasting; don't describe addresses and let the AI guess
-- When uncertain, use `validate_address` to verify: "Validate this address TXyz..."
+For account state, call `get_account` with the address and the intended `network`, such as `nile`. Confirm the recipient’s address with the recipient.
 
 ### AI tries to call a tool that doesn't exist
 
-The AI may confuse TRON MCP Server capabilities with other blockchain tools. If it tries to call a nonexistent tool, it will receive an error and automatically try using the correct one.
-
-If this keeps happening, remind the AI: "Please only use tools provided by TRON MCP Server", or consult the [Full Capability List](./ToolList.md) to confirm available tools.
+Reconnect and use MCP’s `tools/list` to see which tools that instance exposes. Read-only instances expose only read tools. The transaction diagnostic `diagnose_transaction` is available through `prompts/list`. [Full capability list](./ToolList.md).
 
 ### Responses are slow
 
@@ -191,7 +154,7 @@ Several common causes and solutions:
 
 - **No TronGrid API Key**: Without `TRONGRID_API_KEY` or a Mainnet RPC override, Mainnet requests go to `https://hptg.bankofai.io` on source v1.1.11, and to `https://api.trongrid.io` without a key on npm `1.1.7` (what `npx` runs). Setting a free API Key sends them to `https://api.trongrid.io` under your own quota; on source v1.1.11, `MCP_MAINNET_RPC_URL` must be unset for that automatic selection.
 - **Complex multi-tool workflows**: Some operations (like full wallet analysis) require multiple sequential calls — waiting is normal
-- **Use testnet for development**: Nile and Shasta testnets are usually faster
+- **Check the requested network.** Set `network` to the chain that holds the data you need. Switching to a testnet changes the data being queried.
 - **Be more specific in prompts**: Reduce the AI's exploratory calls — tell it directly which tool to use and which network to query
 
 ---
@@ -210,21 +173,18 @@ Always develop and test on Nile first, then execute on Mainnet after confirming 
 
 ### Can I use multiple TRON MCP Servers simultaneously?
 
-Yes. Define multiple MCP Server entries in your MCP client configuration — for example, one connecting to the mainnet cloud service (read-only) and another connecting to a local testnet deployment (with wallet). Configure both servers with different names in your client's MCP configuration.
+Yes. Give the hosted read-only service and the local instance different names so the client can select the connection. The tool’s `network` argument selects the chain. `get_account`, `transfer_trx` and `create_account` default to Mainnet when this argument is omitted. Even on an instance named `nile`, pass `"network": "nile"` for these testnet operations.
 
 ### How do I update to the latest version?
 
-If you're using the `npx` method, `npx -y @bankofai/mcp-server-tron` does not always fetch the latest release: it can run a copy that is already installed — globally, in the current project, or, on older npm versions, in the npx cache. To always get the latest published version, ask for it explicitly, for example in your MCP client configuration:
+Query npm’s release tag, then set the package version in your client’s launch arguments. The example below runs the 1.1.7 package covered in this guide.
 
 ```bash
-npx -y @bankofai/mcp-server-tron@latest
+npm view @bankofai/mcp-server-tron dist-tags.latest
+npx -y @bankofai/mcp-server-tron@1.1.7
 ```
 
-To clear the npx cache instead, delete `~/.npm/_npx` (and, if needed, run `npm cache clean --force`). The third-party `clear-npx-cache` package does the same:
-
-```bash
-npx clear-npx-cache
-```
+To follow npm’s release tag, use `@bankofai/mcp-server-tron@latest` as the package argument. After restarting the MCP server, read `result.serverInfo.version` in the `initialize` response. This works on the hosted service at `/mcp` too. If you connect directly to the self-hosted v1.1.11 HTTP server, `GET /` also returns its `version`.
 
 For the source deployment, fetch tags and select the reviewed tag (currently `v1.1.11`), then rebuild with its lockfile:
 
@@ -238,5 +198,5 @@ npm run build
 
 ### What MCP protocol version is supported?
 
-The protocol version is negotiated by `@modelcontextprotocol/sdk`. Source v1.1.11 depends on `^1.32.2` and locks **1.32.2**; npm 1.1.7 declares `^1.22.0`, so its resolved SDK depends on the installation lockfile. MCP protocol version **2025-11-25** requires SDK 1.24.1 or later — SDK 1.22.0–1.24.0 top out at 2025-06-18. Older protocol versions requested by the client are also accepted.
+The protocol version is negotiated by `@modelcontextprotocol/sdk`. Source v1.1.11 depends on `^1.32.2` and locks **1.32.2**; npm 1.1.7 declares `^1.22.0`, so its resolved SDK depends on the installation lockfile. MCP protocol version **2025-11-25** requires SDK 1.24.1 or later — SDK 1.22.0–1.24.0 top out at 2025-06-18. During initialization, SDK 1.32.2 accepts `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` and `2024-10-07`. For any other requested version it returns `2025-11-25`. The client must support the negotiated version to continue.
 

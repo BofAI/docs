@@ -1,3 +1,8 @@
+---
+title: 'HTTP 402'
+description: '了解如何从 PAYMENT-REQUIRED 读取 x402 报价、通过 PAYMENT-SIGNATURE 提交支付授权，并从 PAYMENT-RESPONSE 核对结算回执。'
+---
+
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
@@ -5,7 +10,7 @@ import TabItem from '@theme/TabItem';
 
 ## 什么是 HTTP 402？
 
-[HTTP 402](https://datatracker.ietf.org/doc/html/rfc7231#section-6.5.2) 是一个标准但长期未被充分利用的 HTTP 响应状态码，意在表示“必须付费才能访问请求的资源”。
+HTTP 将 `402 Payment Required` 状态码保留供未来使用。x402 规定了服务端如何用它返回受保护资源的付款报价。[RFC 9110 第 15.5.3 节](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.3)
 
 在 x402 协议中，我们重新激活了此状态码，用于：
 
@@ -28,20 +33,25 @@ x402 采用 HTTP 402 的核心旨在为网络资源实现**无摩擦、API 原�
 
 x402 定义了一组标准化 HTTP 标头用于支付通信：
 
-- **`PAYMENT-REQUIRED`**：包含服务端生成的**支付要求**（Base64 编码）。此标头随 `402` 响应返回，明确告知客户端支付的详细参数。
-- **`PAYMENT-SIGNATURE`**：包含客户端生成的**支付载荷**（Base64 编码）。客户端在收到 402 响应后，携带此标头重试请求，作为已授权支付的加密证明。
-- **`PAYMENT-RESPONSE`**：包含服务端返回的**结算响应**（Base64 编码）。此标头随成功响应（如 `200 OK`）返回，内含交易哈希等结算凭证。
+- **`PAYMENT-REQUIRED`** 包含服务端给出的支付要求，内容为 Base64 编码的 JSON。首次访问付费资源且尚未付款时，服务端返回 HTTP `402` 并附上此标头。
+  在默认 Express 路由上，若请求的 `Accept` 包含 `text/html` 且 `User-Agent` 包含 `Mozilla`，响应正文为 HTML 支付页。单独设置其中一项仍会收到默认 JSON 正文。两种响应均可从该标头读取 v2 报价。
+- **`PAYMENT-SIGNATURE`** 包含客户端生成的支付载荷，内容为 Base64 编码的 JSON。客户端从报价中选择一种支付方式并完成授权后，在下一次请求中携带此标头。
+- **`PAYMENT-RESPONSE`** 随资源服务端的结算结果返回，内容为 Base64 编码的 JSON。收到重定向或错误响应时也要检查此标头。例如，Express 可以在 `302` 重定向中返回成功结算回执，在 `402` 中返回结算失败回执，也可以在业务处理函数返回的 `500` 中附上先前 `upfront` 付款的成功回执。TRON `exact` 返回 `settlement_pending` 和 `transaction` 时，该字段是已广播交易的哈希；再次付款前请先查询原交易回执。
 
-> **技术说明**：上述标头的值必须是**有效的 Base64 编码 JSON 字符串**。这种编码方式确保了跨不同 HTTP 实现的兼容性，并有效防止了 JSON 载荷中的特殊字符引发解析错误。
+Core 2.32.0 读取结算回执时优先使用非空的 `PAYMENT-RESPONSE`，也接受旧版标头 `X-PAYMENT-RESPONSE`。买家若在首次未签名请求的响应中看到任一回执标头，应先核对该回执的来源，再决定是否付款。
+
+如为首次 `402` 自定义响应体，请将其控制在 1 MiB（1,048,576 字节）以内，以兼容 `@x402/fetch` 2.32.0。该客户端会先读取响应体，再解码 `PAYMENT-REQUIRED`。即使标头中的报价有效，响应体超限也会在签名前抛出 `ResponseBodyTooLargeError`。
+
+携带 `PAYMENT-SIGNATURE` 的请求若也收到 `402`，其响应体同样受 1 MiB 限制。此时授权已发出，响应体超限仍会抛出同一个错误。此时 `PAYMENT-RESPONSE` 仍可能包含原交易信息。买家快速入门会在 SDK 读取正文前保存该标头，以便在报错时给出交易 ID 和网络。
 
 ## 支付要求结构
 
-当服务端返回 `402 Payment Required` 响应时，其 `PAYMENT-REQUIRED` 标头解码后包含以下结构数据：
+下列示例展示首次未付款请求收到的 `PAYMENT-REQUIRED` 标头解码后的内容。
 
 <Tabs>
 <TabItem value="TRON" label="TRON">
 
-> **注意：** 在 TRON 上，`accepted.asset` 和 `accepted.payTo` 使用 Base58 地址，但 `permit2Authorization` 内部的地址（`permitted.token`、`spender`、`witness.to`、`from`）会转换为 `0x` hex 格式以进行 EIP-712/TIP-712 签名。
+> 下面的 TRON 示例使用 Base58 表示资产和收款地址。`permit2Authorization` 内部的地址（`permitted.token`、`spender`、`witness.to`、`from`）使用 20 字节的 `0x` 十六进制格式进行 TIP-712 签名。从 SDK 2.1.4 起，资源服务端会在每条 TRON `exact` 报价中带上选定的 `extra.assetTransferMethod`。参见 [TRON 转账方式](/zh-Hans/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method)。
 
 ```json
 {
@@ -71,7 +81,9 @@ x402 定义了一组标准化 HTTP 标头用于支付通信：
 </TabItem>
 <TabItem value="BSC" label="BSC">
 
-> **注意：** `extensions.erc20ApprovalGasSponsoring` 包含 `info`（description + version）和 `schema`（客户端预签名 `approve(Permit2)` 载荷的 JSON Schema）。为简洁起见，下方 `schema.properties` 的具体声明已省略。
+服务端可调用 `@x402/extensions` 的 `declareErc20ApprovalGasSponsoringExtension()` 声明该扩展。下例中的 `schema` 描述买家提交预签名 Permit2 授权交易时须提供的字段。
+
+买家须将此 BSC 测试网 USDT 合约加入 `spendControls.allowedAssets` 才能选中该报价。若单笔限额为 0.0001 USDT，请将该条目的 `maxAmountPerPayment` 设为 `"100000000000000"`（18 位小数）。
 
 ```json
 {
@@ -104,7 +116,14 @@ x402 定义了一组标准化 HTTP 标头用于支付通信：
       "schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": "...",
+        "properties": {
+          "from": {"type": "string", "pattern": "^0x[a-fA-F0-9]{40}$", "description": "The address of the sender (token owner)."},
+          "asset": {"type": "string", "pattern": "^0x[a-fA-F0-9]{40}$", "description": "The address of the ERC-20 token contract."},
+          "spender": {"type": "string", "pattern": "^0x[a-fA-F0-9]{40}$", "description": "The address of the spender (Canonical Permit2)."},
+          "amount": {"type": "string", "pattern": "^[0-9]+$", "description": "The amount approved (uint256). Always MaxUint256."},
+          "signedTransaction": {"type": "string", "pattern": "^0x[a-fA-F0-9]+$", "description": "The RLP-encoded signed EIP-1559 transaction as a hex string."},
+          "version": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$", "description": "Schema version identifier."}
+        },
         "required": ["from", "asset", "spender", "amount", "signedTransaction", "version"]
       }
     }
@@ -122,18 +141,20 @@ x402 定义了一组标准化 HTTP 标头用于支付通信：
 | `error`             | 人类可读的错误提示                                |
 | `resource`          | 关于请求资源的信息                                |
 | `accepts`           | 接受的支付选项数组                                |
-| `scheme`            | 支付方案（`exact`、`upto`、`batch-settlement`、`exact_gasfree`）  |
-| `network`           | 网络标识符——三个 TRON 标识（`tron:728126428`、`tron:3448148188`、`tron:2494104990`）或任意 `eip155:<chainId>`：资源服务端默认注册 `eip155:*`，因此该字段并不限于 `eip155:56` / `97` / `8453` / `84532`。能否结算则另由 facilitator 已配置的网络决定 |
-| `amount`            | 支付金额，以最小单位计（例如：100 = 0.0001 USDT） |
-| `asset`             | TRC-20/BEP-20 代币合约地址                               |
+| `scheme` | 当前 SDK 提供 `exact`、`upto`、`batch-settlement`、`exact_gasfree`（仅 TRON）和 `auth-capture`（仅 EVM）。 |
+| `network` | 此付款选项的具体 CAIP-2 网络标识，例如 Nile 的 `tron:3448148188` 或 Base 的 `eip155:8453`。资源服务端须注册该网络的方案，Facilitator 也须支持该网络与方案组合。 |
+| `amount` | 代币最小单位的整数字符串。同为 0.0001 USDT，Nile（6 位小数）填 `"100"`，BSC 测试网（18 位小数）填 `"100000000000000"`。 |
+| `asset` | 当前网络上的支付代币合约地址（TRON 为 TRC-20，EVM 为 ERC-20，包括 BSC 上的 BEP-20）。 |
 | `payTo`             | 卖家的钱包地址                              |
-| `maxTimeoutSeconds` | 支付有效期的最大时长                              |
-| `extra`             | 方案相关数据——`assetTransferMethod`（`eip3009` / `permit2`）、EIP-3009 资产、以及同时支持 EIP-2612 的 permit2 资产的 `name`/`version`，以及路由选择了非默认付款流程时的 `paymentFlow`（`upfront` 或 `escrow`）——默认的 `authorization` 流程不会写入 `extra`。TRON 方案与 EVM `upto` / `batch-settlement` 只支持 `authorization`；EVM `exact` 还支持 `upfront`。其中不含费用对象：各方案不收取 facilitator 费用。 |
+| `maxTimeoutSeconds` | 本页的两种 `exact` 客户端会将此秒数加到签名时间上。TRON SDK 2.1.6 单独计算 GasFree 许可的截止时间。|
+| `extra` | 方案专用字段包括 `assetTransferMethod`（`eip3009` 或 `permit2`）、签名所需的代币 `name` 和 `version`，以及 `paymentFlow`。TRON 方案使用 `authorization`。EVM 的 `exact` 默认使用 `authorization`，也支持 `upfront`。EVM 的 `auth-capture` 默认使用 `escrow`，也支持 `authorization`，还可带上该方案的费用条款。 |
 | `extensions`        | 支付方案的附加上下文（如 EVM gas 赞助、TRON 的 `trc20ApprovalResourceSponsoring`、payment-identifier） |
 
 ## 支付签名结构
 
-客户端在 `PAYMENT-SIGNATURE` 标头中以签名载荷进行响应：
+客户端通过 `PAYMENT-SIGNATURE` 发送签名载荷。下面摘录两笔 `exact` 付款解码后的选中报价与签名载荷。每次生成新的 Permit2 授权时，SDK 都会生成随机 nonce。TRON SDK 2.1.6 将它编码为带 `0x` 前缀的 32 字节十六进制字符串，EVM SDK 2.32.0 将它编码为无符号整数的十进制字符串。请让 SDK 为新授权生成 nonce，避免复用示例值。
+
+两个客户端都会将 `witness.validAfter` 设为 `"0"`，将 `deadline` 设为签名时的 Unix 秒数加上报价的 `maxTimeoutSeconds`。示例中的签名时间为 `1782864000`，有效期为 3600 秒。
 
 <Tabs>
 <TabItem value="TRON" label="TRON">
@@ -153,11 +174,11 @@ x402 定义了一组标准化 HTTP 标头用于支付通信：
   "payload": {
     "signature": "0x...",
     "permit2Authorization": {
-      "permitted": { "token": "0x...", "amount": "100" },
-      "spender": "0x...",
-      "nonce": "0",
-      "deadline": "1770820911",
-      "witness": { "to": "0x...", "validAfter": "1770817311" },
+      "permitted": { "token": "0xeca9bc828a3005b9a3b909f2cc5c2a54794de05f", "amount": "100" },
+      "spender": "0x3a2c916ce2b40f0ffc06cc80c0f72c0fc25be105",
+      "nonce": "0x8a234ca09d011340f6cb003b32baf60d16820a105824c0ee3c1c233a832aa1ba",
+      "deadline": "1782867600",
+      "witness": { "to": "0x...", "validAfter": "0" },
       "from": "0x..."
     }
   }
@@ -183,10 +204,10 @@ x402 定义了一组标准化 HTTP 标头用于支付通信：
     "signature": "0x...",
     "permit2Authorization": {
       "permitted": { "token": "0x337610d27c682E347C9cD60BD4b3b107C9d34dDd", "amount": "100000000000000" },
-      "spender": "<X402_PERMIT2_PROXY_ADDRESS>",
-      "nonce": "0",
-      "deadline": "1770820758",
-      "witness": { "to": "<SELLER_BSC_ADDRESS>", "validAfter": "1770817158" },
+      "spender": "0x402085c248EeA27D92E8b30b2C58ed07f9E20001",
+      "nonce": "105291673088887877543474532754970917085609687535829792782061180664864420198256",
+      "deadline": "1782867600",
+      "witness": { "to": "<SELLER_BSC_ADDRESS>", "validAfter": "0" },
       "from": "<CLIENT_BSC_ADDRESS>"
     }
   }
@@ -202,8 +223,8 @@ HTTP 402 是 x402 协议的基石，它赋能服务端直接在 HTTP 响应层�
 
 - **发出支付信号**：明确标记资源为“付费访问”状态。
 - **传递支付参数**：精准传达金额、代币合约及接收方地址等关键元数据。
-- **无缝集成**：完全兼容现有的标准 HTTP 工作流（无状态、RESTful）。
-- **程序化结算**：在区块链上实现全自动、无需人工干预的支付流程。
+- **HTTP 集成。** 客户端无需建立登录会话即可为请求付款。
+- **程序化结算。** 支付方案决定资金何时在链上划转。例如，使用 TRON 的 `batch-settlement` 时，服务端可先记录多笔凭证对应的费用，再上链收款。
 
 ## 下一步
 

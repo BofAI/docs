@@ -8,6 +8,36 @@ description: 'Release notes for SKILLS.'
 Release notes for SKILLS.
 
 <div className="changelog-entry">
+<div className="changelog-date">Nov 27, 2026</div>
+<div className="changelog-body">
+
+### Axios updates on the Skills development branch
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span></div>
+
+The `develop` branch updates Axios for SunPerp, USDD, and TronScan. The quick start covers stable installation and reproducing the development lockfiles. [Skills quick start](/McpServer-Skills/SKILLS/QuickStart/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">Nov 18, 2026</div>
+<div className="changelog-body">
+
+### Skills 3.1.0 and Wallet CLI 4.16.0
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span></div>
+
+- The Skill pins `@tron-walletcli/wallet-cli@4.16.0` and adds SunSwap swaps, V2/V3/V4 liquidity, and SunPump trading and launches. The dedicated SunSwap and SunPump Skills use `sun-cli` 1.2.2.
+- Updated command guidance for confirmation waits, `--timeout`, uncertain outcomes, approval transaction IDs, `--api-key-stdin`, and `sunswap swap --min-out`. Run commands serially when the network has no TronGrid API key.
+- SunPerp and USDD pin TronWeb 6.5.1. The bundled Node.js Skills require `^22.23.4 || ^24.22.1 || >=26.12.1`.
+
+[Skills quick start](/McpServer-Skills/SKILLS/QuickStart/) · [Wallet CLI command reference](/wallet-cli/command-reference/#tron-transaction-execution)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">Oct 27, 2026</div>
 <div className="changelog-body">
 

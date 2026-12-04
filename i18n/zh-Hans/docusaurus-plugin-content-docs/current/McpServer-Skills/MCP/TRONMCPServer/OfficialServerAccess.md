@@ -17,13 +17,13 @@
 
 ### 使用官方云服务的主要优点
 
-**1. 无私钥暴露风险**
+**1. 查询公开数据无需签名钱包**
 
-由于云服务是只读的，你完全不需要提供任何钱包私钥或助记词。这从根本上消除了密钥泄露、配置文件被误提交到 Git 等安全隐患。在团队协作场景中尤为方便——任何成员都可以直接接入，不存在密钥分发和管理的问题。
+查余额、交易或合约状态时，提供公开地址或交易 ID 即可。`generate_account` 在服务端离线生成新密钥对，也被归入只读工具。新私钥会直接出现在 MCP 客户端收到的结果中。需要签名钱包时，请按[本地部署](./LocalPrivatizedDeployment.md)中的钱包配置步骤操作。
 
 **2. 官方维护与持续升级**
 
-云服务由官方统一维护。实际部署版本与源码 tag、npm `latest` 是独立的，请通过 `https://tron-mcp-server.bankofai.io/` 返回的服务信息核对其上报版本。维护内容包括：
+云服务由官方统一维护。要确认实际部署版本，请用 MCP 客户端连接 `https://tron-mcp-server.bankofai.io/mcp`，读取 `initialize` 响应中的 `result.serverInfo.version`。要检查服务是否在线，可向同一主机发送 `GET /health`。维护内容包括：
 
 - 新工具和功能的更新
 - 底层 TRON 网络升级的适配
@@ -45,56 +45,49 @@
 
 ## 如何接入官方云服务？
 
-我们提供了三种安装方式。**根据你的使用习惯选一种即可**——对话式安装最简单；交互式安装控制最精细。
+如果客户端可以直接添加远程 MCP 地址，在 MCP 设置里选择 Streamable HTTP，填入 `https://tron-mcp-server.bankofai.io/mcp` 即可。以下项目级配置示例使用 Node.js、`npx` 和 `add-mcp` 2.6.1。
 
 ### 方式一：对话式安装（最简单）
 
-如果你已经在使用支持 shell 命令的 AI Agent（OpenClaw、Telegram Bot、Web 聊天页面、Claude Code、Cursor 等），你可以**直接在对话框里让 AI 完成安装**——不用自己打开终端，不用手动复制文件。
+在需要接入的项目中，把以下指令交给助手。
 
-:::tip 前置依赖
-**需要在 AI Agent 运行的机器上安装 Node.js**（Agent 内部会调用 `npx`）。如果还没装，去 [nodejs.org](https://nodejs.org) 下载 LTS 安装包，双击按提示装一次即可，后续无需再操作。
-:::
+```text
+在当前项目运行 npx --yes add-mcp@2.6.1 list -a codex。
+如果已经注册 https://tron-mcp-server.bankofai.io/mcp，展示现有条目。
+需要新增条目时使用下方命令。如果名称 tron-mcp-server 已被占用，先在命令末尾加上 --name 和一个未使用的名称。
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
+安装后再列出 Codex 服务，展示保存的名称和 URL。
+```
 
-**操作步骤：**
-
-1. 打开你的 AI Agent 对话框
-2. 复制下面这段 prompt 发送给 AI：
-
-   ```
-   运行 npx add-mcp https://tron-mcp-server.bankofai.io/mcp -y 安装 TRON MCP Server。
-   注意：请安装到当前 Agent 对应的 MCP 配置中。
-   ```
-
-3. AI 会自动完成以下流程（无需人工干预）：
-   - 识别远程 MCP 服务地址
-   - 自动检测当前正在使用的 AI 客户端
-   - 把 `tron-mcp-server` 配置写入对应的 MCP 配置文件（无需手动改 JSON）
-   - 完成后给出 ✅ 确认信息
-
-AI 给出 ✅ 确认后，TRON MCP Server 就已就位，可以直接开始提问。
-
-:::tip 这是新手最推荐的路径
-你不需要懂 `npx`、`npm` 是什么，也不用关心 MCP 配置文件在哪里。AI 会处理每一步，包括为你的客户端选对配置文件路径。
-:::
+如果使用 Claude Code，请在各条命令中将 `codex` 换成 `claude-code`；使用 Cursor 则换成 `cursor`。请在该客户端将要打开的项目目录内运行。
 
 ### 方式二：一键自动安装（命令行）
 
-如果你已经装好 Node.js 并习惯使用命令行，直接在终端运行以下命令：
+先在项目目录运行 `npx --yes add-mcp@2.6.1 list -a codex`。如果已有名为 `tron-mcp-server` 的条目，下方安装命令会替换整条配置，包括原有的本地启动命令或自定义请求头。如果目标 URL 已经注册，直接使用现有条目。如果该名称属于另一台服务，可在确认 `tron-cloud` 未被使用后，为安装命令加上 `--name tron-cloud`。
 
 ```bash
-npx add-mcp https://tron-mcp-server.bankofai.io/mcp -y
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
+npx --yes add-mcp@2.6.1 list -a codex
 ```
 
-`-y` 参数会跳过所有交互选择。add-mcp 随后在当前目录写入项目级配置：写给它在当前目录检测到的 AI 工具（依据 `.claude`、`.cursor`、`.vscode`、`.mcp.json` 等标志性文件夹和文件）；一个都没检测到时，则写给所有支持项目配置的工具。完成后会打印 `Installation complete` 以及安装到了哪些 Agent。
+`-a` 明确指定要配置的客户端。如果只传 `-y`，安装器会按项目目录里的标记选择客户端，可能选中多个。目录没有标记时，它会把所有支持项目级配置的客户端都列为安装目标。下表中的路径均相对于运行命令的目录。
 
-安装完成后，即可使用 TRON MCP Server 开始与 TRON 区块链交互。
+| 目标客户端 | `-a` 使用的名称 | 项目配置文件 |
+| --- | --- | --- |
+| Codex | `codex` | `.codex/config.toml` |
+| Claude Code | `claude-code` | `.mcp.json` |
+| Cursor | `cursor` | `.cursor/mcp.json` |
+
+列表命令读取已写入的配置。在目标客户端打开或重新加载项目，再执行下方的查询以验证连接。
+
+一次安装到多个客户端时，请逐个核对结果。出现 `Installed with errors` 且退出码为 1 时，部分客户端可能已经写入配置。分别列出各客户端的服务，修复失败的配置后，用 `-a` 单独重试该客户端。
 
 ### 方式三：交互式安装（最精细控制）
 
-如果你想手动选择安装到哪些 AI 工具，去掉 `-y` 参数即可：
+在终端中运行以下命令，可以手动选择目标客户端并在保存前核对配置。
 
 ```bash
-npx add-mcp https://tron-mcp-server.bankofai.io/mcp
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp
 ```
 
 :::tip 提示
@@ -184,7 +177,7 @@ npx add-mcp https://tron-mcp-server.bankofai.io/mcp
 
 | 分类 | 示例能力 |
 | :--- | :--- |
-| 余额查询 | 查询 TRX 余额、TRC20 代币余额、持仓汇总 |
+| 余额查询 | 查询地址的 TRX 余额、指定 TRC20 的余额，或列出 TronGrid 返回的 TRC20 持仓 |
 | 交易查询 | 查询交易详情、收据、资源消耗 |
 | 区块数据 | 按区块号、按哈希查询，最新区块，批量查询 |
 | 账户信息 | 账户详情、资源情况、委托信息、带宽/能量 |

@@ -1,7 +1,9 @@
 # Introduction
 
 :::note
-Agent Wallet documentation covers the `@bankofai/agent-wallet` 3.x SDK and CLI used by existing SDK, server, and community integrations. The official setup entry for new users is [wallet-cli](../wallet-cli/quickstart.md). Since 3.0, Agent-wallet can **link** an existing wallet-cli account through the `wallet_cli` wallet type, but it never imports, copies, or decrypts wallet-cli keys.
+Agent Wallet documentation covers the `@bankofai/agent-wallet` 3.x SDK and CLI used by existing SDK, server, and community integrations. For new wallet setup, use [wallet-cli](../wallet-cli/quickstart.md). Agent Wallet can link an existing account through the `wallet_cli` wallet type and delegate signing to that CLI.
+
+As of November 26, 2026, npm `latest` is **3.0.0** and `beta` is **3.1.0-beta.1**. The **3.1.0** source is on `main` and awaits npm publication. [npm release tags](https://registry.npmjs.org/@bankofai%2fagent-wallet) · [Installation and version requirements](./Developer/SDK-Guide.md#sdk-version-requirements).
 :::
 
 ## Enjoy the Convenience of AI Agents Without the Private Key Risk
@@ -14,7 +16,7 @@ So you save your private key as plaintext in a configuration file on your comput
 
 **That's like writing your bank card number and PIN on a sticky note and walking into a room full of strangers.**
 
-That room is your computer. Those strangers are everything else running on your machine — MCP servers, browser extensions, AI coding assistants, automation scripts. Every single one of them can read that file. Your private key has no password protection, no encryption, no access control — it's just plaintext, one app away from being gone.
+That room is your computer. Those strangers are everything else running on your machine — MCP servers, browser extensions, AI coding assistants, automation scripts. Any of them with read access to the file can copy the plaintext key.
 
 ---
 
@@ -24,9 +26,9 @@ That room is your computer. Those strangers are everything else running on your 
 
 - **The "helpful" agent that leaks too much.** Your AI assistant reads your project directory to understand context. Your configuration file is in there. The assistant sends file contents to a remote API for analysis. Your private key is now sitting quietly in someone else's server logs — not stolen, just "accidentally" uploaded.
 
-- **Git's perfect memory.** You hardcoded a key during development and deleted it later. But you committed it once, three weeks ago. It's still in `git log -p`. If that repo ever touched GitHub, even for 30 seconds, automated scrapers already found it.
+- **Git's perfect memory.** You hardcoded a key during development and deleted it later. But you committed it once, three weeks ago. It's still in `git log -p`. Anyone with access to that commit can still retrieve the key, even after you remove it from the latest version.
 
-The common thread: **your private key is always exposed somewhere** — on disk, in logs, or in git history.
+In each example, someone with access to the file, logs or commit can recover the key.
 
 ---
 
@@ -40,14 +42,14 @@ Agent-wallet 3.x supports three wallet types:
 
 | Wallet type | Where the key lives | Recommended for |
 | :--- | :--- | :--- |
-| `wallet_cli` | In the encrypted keystore of [wallet-cli](../wallet-cli/quickstart.md). Agent-wallet never reads or decrypts that keystore; each signature runs in a restricted wallet-cli subprocess, and the keystore password is handed to that subprocess only for that one signature. | Local production signing |
+| `wallet_cli` | [wallet-cli](../wallet-cli/quickstart.md) stores the software account’s key in its encrypted keystore. Agent Wallet starts a wallet-cli child process and supplies the password for that signing operation through stdin. | Local signing |
 | `privy` | Custodied by [Privy](https://privy.io) — no private key on your disk. Signing requests go to Privy's API. | Server-side agents that already use Privy |
 | `raw_secret` | Stored **in plaintext** in `~/.agent-wallet/wallets_config.json`. | Development and throwaway test keys only |
 
 For CI and other disposable environments, the SDK can also read a key straight from environment variables (`AGENT_WALLET_PRIVATE_KEY` or `AGENT_WALLET_MNEMONIC`). That is plaintext too — see the [SDK Guide](./Developer/SDK-Guide.md).
 
 :::caution Upgrading from 2.x
-3.0 removed the `local_secure` encrypted wallet type, the agent-wallet master password, `AGENT_WALLET_PASSWORD`, and `runtime_secrets.json`. Existing 2.x `local_secure` wallets are **not** converted automatically. Back up `~/.agent-wallet`, confirm you can still access the original key material with 2.x, then re-create the wallet as `wallet_cli` (recommended), `privy`, or `raw_secret`. See the [FAQ](./FAQ.md#upgrade-from-2x).
+3.0 removed the `local_secure` encrypted wallet type, the agent-wallet master password, `AGENT_WALLET_PASSWORD`, and `runtime_secrets.json`. Existing 2.x `local_secure` wallets are **not** converted automatically. Back up the actual 2.x directory and record both addresses for each wallet. Re-importing a mnemonic can restore only one of the two addresses. [2.x migration instructions](./FAQ.md#upgrade-from-2x).
 :::
 
 ---
@@ -101,20 +103,9 @@ You don't need to know any code! You can use the ready-made suite: **[OpenClaw E
 
 #### 🤝 How do they work together?
 
-To give you total peace of mind, we designed your AI assistant as a well-organized little "company" with clear division of labor:
+The hosted TRON MCP server exposes read-only tools. A local MCP server with write tools and a configured signer can submit transactions. The wallet-cli Skill calls wallet-cli directly. [TRON MCP deployment modes](../McpServer-Skills/MCP/TRONMCPServer/Intro.md) · [Wallet CLI Skill](../McpServer-Skills/SKILLS/BANKOFAISkill.md)
 
-- 🧠 **The Business Team (OpenClaw + Skills + MCP):** They do the legwork out in the field — quick-thinking and well-equipped, they know how to check prices, calculate slippage, and find the best quotes. But most importantly: they have zero authority to touch your funds.
-- 🏦 **The CFO (Agent Wallet):** The one in front of the vault. With the `wallet_cli` type, the vault itself is wallet-cli's encrypted keystore; with `privy`, it's Privy's infrastructure.
-
-Here's how a secure pipeline works:
-
-1. You sit back in the boss's chair and say: "Buy 100 USDT worth of TRX."
-2. The Business Team rushes off to check prices, calculate fees, and dutifully drafts a "transaction request form."
-3. They hand the form to the **CFO (Agent Wallet)**.
-4. The CFO has the vault stamp the form with an "approved" seal (technically called "signing") without ever taking the private key out, then passes only the stamped form back.
-5. The Business Team takes the stamped form and gets it done on the blockchain.
-
-✨ **The key takeaway:** the AI tools doing the legwork only ever receive the "stamped paper" — the signed transaction or signature.
+In an application that uses Agent Wallet, the application reviews the network, recipient and amount, then calls `signTransaction` on the selected wallet. For a `wallet_cli` software account, the local wallet-cli process signs with the keystore. The application receives the signed transaction and can broadcast it. Put any required user confirmation before the signing call. [Signing examples](./Developer/SDK-Cookbook.md)
 
 > Can't wait to try it? Head to 👉 **[Quick Start](./QuickStart.md)** and follow along.
 
@@ -153,7 +144,7 @@ Every network is given as a canonical CAIP-2 identifier:
 | **EVM** | `eip155:<chainId>` — Ethereum (`eip155:1`), BSC (`eip155:56`), Base (`eip155:8453`), and any other EVM-compatible chain, mainnet or testnet |
 | **TRON** | `tron:<chainId>` — Mainnet (`tron:728126428`), Nile Testnet (`tron:3448148188`), Shasta Testnet (`tron:2494104990`) |
 
-For `wallet_cli` wallets the network must also be one wallet-cli itself knows — its built-ins (`eip155:1`, `eip155:11155111`, `eip155:56`, `eip155:97`, `eip155:8453`, `eip155:84532` (the two Base networks were added in wallet-cli 4.14.0) and the three TRON networks) or a network added to wallet-cli's own config — otherwise signing fails with `network_mismatch`. `raw_secret` and `privy` wallets have no such limit.
+For a `wallet_cli` wallet, run `wallet-cli networks -o json` and pass the matching `id` to Agent Wallet. [SDK network parameters](./Developer/SDK-Guide.md#networks).
 
 Both chain types share the same interface — learn it once, use it everywhere.
 

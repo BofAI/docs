@@ -11,7 +11,7 @@ Requires Node.js 22.23.4+ (22.x), 24.22.1+ (24.x), or 26.12.1+. Select the Skill
 ## Install wallet-cli
 
 ```bash
-npm install -g @tron-walletcli/wallet-cli@4.14.0
+npm install -g @tron-walletcli/wallet-cli@4.16.0
 wallet-cli --version
 ```
 
@@ -22,29 +22,54 @@ If `npm install -g` fails with a permission error (such as `EACCES`) on macOS or
 ## Select the Skill
 
 ```bash
-npx skills add https://github.com/BofAI/skills/tree/main --skill wallet-cli -g
+npx --yes skills@1.7.4 add https://github.com/BofAI/skills/tree/main --skill wallet-cli -a codex -g -y
 ```
 
-`npx skills add` installs definitions, not external CLI dependencies. Since Skills 3.0.0, the `wallet-cli` Skill is pinned to `@tron-walletcli/wallet-cli@4.14.0`, the same version installed above. Keep the `/tree/main` suffix: the repository's default branch is `develop`, which can carry unreleased Skills pinned to a different CLI version.
+This installs the named Skill for Codex at user scope. For Claude Code, replace `codex` with `claude-code`. The package version in `npx` selects the installer. The Git URL selects the Skill source.
 
-For DeFi and data workflows (SunSwap, SunPump, SunPerp, TronScan, USDD), select additional Skills interactively:
+`npx skills add` installs Skill definitions. Install the CLI separately as shown above. Skills **3.1.0** pins `wallet-cli` to **4.16.0**. Keep `/tree/main` in the install URL to select the stable branch. See the [Skills 3.1.0 changelog](https://github.com/BofAI/skills/blob/v3.1.0/CHANGELOG.md).
+
+For Codex or Claude Code, Skills 3.1.0 also ships a dedicated wallet-cli installer. From the root of a `v3.1.0` checkout, preview which Skill directory and global CLI version it will use.
 
 ```bash
-npx skills add https://github.com/BofAI/skills/tree/main -g
+sh wallet-cli/install.sh --client codex --tag v3.1.0 --dry-run
 ```
 
-Install only what you need and read each Skill's dependency and credential requirements. Do not assume SunSwap, SunPump, SunPerp, and USDD implementations have all moved to wallet-cli.
+Use `--client claude` for Claude Code. This script copies the Skill into `~/.codex/skills/wallet-cli` or `~/.claude/skills/wallet-cli`. The preview prints the destination.
+
+Removing `--dry-run` makes the script clone the ref selected by `--tag` and copy the Skill from that clone. By default it installs **4.16.0** globally if npm reports a different version, including a newer one, or if `wallet-cli` is missing from `PATH`. Use `--skill-only` to keep your current CLI. The installer moves any existing Skill at the target to `.backups/` before copying the new version. [Installer options](https://github.com/BofAI/skills/blob/v3.1.0/wallet-cli/README.md).
+
+The installer’s `Verified CLI` line reads the global npm package version. In the terminal or runtime that will run the Skill, check `command -v wallet-cli` and `wallet-cli --version`. If the latter differs from `4.16.0`, check which executable appears first in `PATH`.
+
+To see the names available for DeFi and data workflows, list the Skills in the stable repository. The second command installs just TronScan for Codex. Copy the displayed Skill name, including spaces, when using `--skill`.
+
+```bash
+npx --yes skills@1.7.4 add https://github.com/BofAI/skills/tree/main --list
+npx --yes skills@1.7.4 add https://github.com/BofAI/skills/tree/main --skill "TronScan Data Lookup" -a codex -g -y
+```
+
+In a regular terminal, omit `--skill`, `-a` and `-y` to select interactively. When the installer detects an agent runtime it can skip prompts and select every Skill in the source if `--skill` is missing.
+
+Install the Skills you need and check their dependencies. The dedicated SunSwap and SunPump Skills use `sun-cli`. The `wallet-cli` Skill also covers those protocols through its own command groups.
 
 Two setup steps that `npx skills add` does not perform:
 
 - **sun-cli** for the SunSwap and SunPump Skills — they require exactly 1.2.2 (`sun --version`): `npm install -g @sun-protocol/sun-cli@1.2.2`.
-- **Node dependencies** for the SunPerp, TronScan and USDD Skills — run `npm install` inside each installed Skill folder, for example `cd ~/.agents/skills/tronscan-data-lookup && npm install`.
+- **Node dependencies** for SunPerp, TronScan and USDD. Run `npm install` in the directory the installer reports for that Skill and client. For a default global TronScan install, Codex uses `~/.agents/skills/tronscan-data-lookup` and Claude Code uses `~/.claude/skills/tronscan-data-lookup`.
+
+On the `develop` branch, SunPerp and USDD use TronWeb 6.5.1 and pin its Axios dependency to `1.21.1`. TronScan requires Axios `^1.21.1` directly and its lockfile resolves `1.21.1`. To reproduce those versions, run `npm ci` in the individual Skill’s source directory. The install commands above select the stable `main` branch. [Dependency changes](https://github.com/BofAI/skills/commit/6b7d48f60f7a6e5a2da68879f881f67591be8e34).
 
 ## Configure and use
 
-Configure and select an account locally using the [Wallet CLI quick start](/wallet-cli/quickstart/). Never paste passwords, mnemonics, or private keys into chat.
+If you installed the standalone SunSwap Skill, you can try a read-only Nile quote without a wallet. `sun swap:quote` takes the amount in the input token’s smallest unit, so `100000000` SUN is 100 TRX.
 
-- Wallet and general TRON operations: use the `wallet-cli` Skill. The Skill itself covers TRON wallet workflows; `x402`, `bai` and `8004` are wallet-cli command families outside the Skill's scope, so use their own references below.
+```bash
+sun --json --network nile swap:quote TRX USDT 100000000
+```
+
+For the `wallet-cli` Skill, configure and select an account locally using the [Wallet CLI quick start](/wallet-cli/quickstart/). Never paste passwords, mnemonics, or private keys into chat.
+
+- TRON wallet, SunSwap swaps and V2/V3/V4 liquidity, and SunPump trading and launches use the `wallet-cli` Skill. The CLI also has `x402`, `bai`, and `8004` command groups with separate usage instructions.
 - x402 payments: use [wallet-cli x402](/wallet-cli/command-reference/).
 - B.AI recharge and records: list the `bai` commands with `wallet-cli bai --help` (a single command's input schema: `wallet-cli bai recharge --json-schema`; `wallet-cli bai --json-schema` returns the whole command catalog, not just `bai`) and configure a B.AI API key.
 - DeFi and data workflows: follow each Skill's own requirements.

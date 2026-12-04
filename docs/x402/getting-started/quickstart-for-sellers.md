@@ -8,20 +8,18 @@ import TabItem from '@theme/TabItem';
 
 # Quickstart for Sellers
 
-> **Testnet First:** This guide uses the testnet by default. All operations use free test tokens — **no real funds are involved**. Once testing is complete, refer to the [Switch to Mainnet](#running-on-mainnet) section at the end of this guide.
+> **Choose your network before testing.** The TRON Nile example charges 1 test USDT. The Base example uses Base Mainnet and charges 1 real USDC when a buyer pays. You can inspect either offer with the unpaid curl request in Step 5.
 
 ## What You'll Build
 
 After completing this guide, you'll have a **service that charges for API calls**:
 
 - When a user or AI agent calls your API, the system automatically requires payment of a specified token
-- Supports per-request billing, metered usage, dynamic pricing, and more
+- The sample quotes a fixed price per call to `/credit`
 - Payment verification and blockchain settlement are fully automated — funds go directly to your wallet
 
-The entire flow takes **4 steps**, estimated time: **15–20 minutes**.
-
 :::info (TypeScript-only)
-x402 is a **TypeScript-only** SDK: the TRON mechanism ships as `@bankofai/x402-tron` and runs on the official `@x402/*` Core, EVM and framework packages. This guide shows how to build with the published npm packages.
+BANK OF AI’s TRON SDK is written in TypeScript: the TRON mechanism ships as `@bankofai/x402-tron` and runs on the official `@x402/*` Core, EVM and framework packages. This guide shows how to build with the published npm packages.
 :::
 
 ---
@@ -30,17 +28,17 @@ x402 is a **TypeScript-only** SDK: the TRON mechanism ships as `@bankofai/x402-t
 
 ### Verify Your Environment
 
-In your terminal (Terminal on macOS/Linux, or PowerShell/Command Prompt on Windows), run the following commands to confirm the required tools are installed:
+Use Bash for the commands in this guide. On Windows, open Bash in WSL and run the installation, startup and test commands there. Check that the required tools are available in that shell.
 
 ```bash
-node --version    # Requires Node.js 24.22.1 or higher
-pnpm --version    # Requires pnpm 11.1 or higher
+node --version    # Requires Node.js 24.22.1+ (24.x) or 26.12.1+
+pnpm --version    # This guide uses 11.1.1
 git --version     # Version control tool
 ```
 
 If any command says "command not found", install it first:
 - Node.js: go to [nodejs.org](https://nodejs.org/en/download) to download the installer (includes `npm`)
-- pnpm: after installing Node.js, run `npm install -g pnpm`
+- pnpm: after installing Node.js, run `npm install -g pnpm@11.1.1`
 - Git: go to [git-scm.com](https://git-scm.com/) to download
 
 ---
@@ -57,18 +55,11 @@ You need a blockchain wallet address to receive tokens from users. Follow the st
 1. Install the [TronLink extension](https://www.tronlink.org/) in your browser (Chrome/Firefox supported), or download the TronLink app on your phone
 2. Open the extension and click "Create Wallet"
 3. Set a login password (used to unlock the wallet, stored locally only)
-4. **Important:** The system will display a seed phrase (12 English words) — **write it down on paper** and keep it safe; this is the only way to recover your wallet
+4. **Important:** The system will display a seed phrase (12 English words) — **write it down on paper** and keep it safe. You can use it to restore your wallet
 5. Verify the seed phrase as prompted to complete wallet creation
 6. Copy your wallet address from the home screen (starts with the letter **`T`**, e.g. `TXyz1234...`)
 
-**Claim Free Test Tokens (approx. 2 minutes):**
-
-1. Go to the [Nile Testnet Faucet](https://nileex.io/join/getJoinPage)
-2. Paste your TRON wallet address into the input field
-3. Click to claim and wait about 1–2 minutes
-4. Switch to "Nile Testnet" in TronLink, refresh, and confirm your TRX and USDT/USDD balance has arrived
-
-> ✅ **Success:** Wallet shows test TRX and test USDT (or USDD) balance greater than 0
+Use this address as the Nile route’s `payTo`. To test a payment, the buyer needs Nile USDT and resources or test TRX for the first Permit2 approval.
 
 </TabItem>
 <TabItem value="BSC" label="BSC">
@@ -81,13 +72,7 @@ You need a blockchain wallet address to receive tokens from users. Follow the st
 4. Verify the seed phrase as prompted to complete creation
 5. Copy your wallet address from the home screen (starts with **`0x`**, e.g. `0xAbc123...`)
 
-**Claim Free Test Tokens (approx. 2 minutes):**
-
-1. Go to the [BSC Testnet Faucet](https://www.bnbchain.org/en/testnet-faucet)
-2. Paste your wallet address and claim test BNB and test USDT
-3. Switch to BSC Testnet in MetaMask and confirm the balance has arrived
-
-> ✅ **Success:** Wallet shows test BNB and test USDT balance greater than 0
+For a BSC route, configure this address as `payTo` and specify the token contract and atomic amount in the price. The worked examples below use Nile and Base.
 
 </TabItem>
 <TabItem value="BASE" label="Base">
@@ -99,11 +84,7 @@ You need a blockchain wallet address to receive tokens from users. Follow the st
 3. Switch to Base Mainnet
 4. Copy the `0x` wallet address that will receive USDC payments
 
-**Fund the payout wallet:**
-
-Deposit a small amount of official USDC on Base Mainnet. The resource server only publishes this address and never needs its private key. Mainnet payments use real funds.
-
-> ✅ **Success:** Wallet shows official Base USDC and the payout address starts with `0x`
+Set `payTo` to this public address. Its initial USDC balance can be zero. The buyer holds the USDC and signs the EIP-3009 authorization.
 
 </TabItem>
 </Tabs>
@@ -111,7 +92,7 @@ Deposit a small amount of official USDC on Base Mainnet. The resource server onl
 > ⚠️ **Wallet Security Reminder:**
 > - Your seed phrase and private key are the "master key" to your wallet — **no one (including platform support) should ever ask you for them**
 > - Write your seed phrase on paper and store it in a safe physical location — do not save it in your phone gallery or cloud storage
-> - This tutorial uses a test wallet; it is recommended to create a dedicated new wallet for testing rather than using a wallet with real assets
+> - Use Nile for a test payment. The Base example settles on mainnet and transfers real USDC even if you create a new wallet for this guide.
 
 ---
 
@@ -122,11 +103,8 @@ Deposit a small amount of official USDC on Base Mainnet. The resource server onl
 | **TRON Wallet Address** | Wallet address starting with `T` (your payout address) | Copy from TronLink |
 | **BSC Wallet Address** | Wallet address starting with `0x` (your payout address) | Copy from MetaMask |
 | **Base Wallet Address** | Wallet address starting with `0x` (your payout address) | Copy from Coinbase Wallet or MetaMask |
-| **Test TRX** | TRON testnet fee token | [Nile Faucet](https://nileex.io/join/getJoinPage) |
-| **Test USDT/USDD (TRON)** | TRON test payment token (both USDT and USDD supported) | [Nile Faucet](https://nileex.io/join/getJoinPage) |
-| **Test BNB** | BSC testnet fee token | [BSC Testnet Faucet](https://www.bnbchain.org/en/testnet-faucet) |
-| **Test USDT (BSC)** | BSC test payment token | [BSC Testnet Faucet](https://www.bnbchain.org/en/testnet-faucet) |
-| **USDC (Base)** | Official Base Mainnet settlement token | Bridge or transfer official USDC to Base Mainnet |
+| **Nile test funds** | The buyer pays 1 test USDT and needs resources or test TRX for the first Permit2 approval. A self-hosted facilitator needs resources or test TRX for settlement. | [Nile Faucet](https://nileex.io/join/getJoinPage) |
+| **Base Mainnet USDC** | The buyer pays 1 USDC to the seller’s `payTo` address. | Official USDC on `eip155:8453` |
 
 **Testnet vs. Mainnet:**
 
@@ -137,20 +115,24 @@ Deposit a small amount of official USDC on Base Mainnet. The resource server onl
 
 ## Step 1: Install the SDK Packages
 
-Install official Core, the Express adapter and the TRON/EVM payment schemes in your TypeScript API project:
+Use a project directory with a `package.json`. In a new, empty directory, run `npm init -y` first. The example uses Express 4 and its matching TypeScript declarations.
 
 ```bash
-pnpm add express @x402/core@2.29.0 @x402/express@2.29.0 @bankofai/x402-tron@2.1.2 @x402/evm@2.29.0
-pnpm add -D tsx   # to run the TypeScript entry point below
+pnpm add --save-exact express@4.22.3 @x402/core@2.32.0 @x402/express@2.32.0 @bankofai/x402-tron@2.1.6 @x402/evm@2.32.0 tronweb@6.5.2 ethers@6.17.0
+pnpm add -D --allow-build=esbuild tsx@4.22.4 typescript@5.9.3 @types/node@24 @types/express@4.17.25
 ```
 
-Use the framework package that matches your server (`@x402/express`, `@x402/hono`, `@x402/fastify`, or `@x402/next`), at the same `2.29.0` as `@x402/core` — `@bankofai/x402-tron` 2.1.2 declares `@x402/core@2.29.0` as an exact peer dependency. Install `@x402/evm` only for BSC/Base routes. Use `npm install` or `yarn add` with the same package names if your project does not use pnpm.
+pnpm saves `--allow-build=esbuild` in the project’s build settings so `tsx` can install its compiler. This flag is specific to pnpm.
+
+Use the framework package that matches your server (`@x402/express`, `@x402/hono`, `@x402/fastify`, or `@x402/next`) at version `2.32.0`. TRON SDK `2.1.6` requires exactly `@x402/core@2.32.0`. Install `@x402/evm` only for BSC/Base routes.
+
+For npm, use `npm install --save-exact` for the runtime packages and `npm install -D` for the development tools. With Yarn, use `yarn add --exact` and `yarn add -D`.
 
 For TronWeb HTTP dependency overrides in your own application, see [Dependency security](/x402/sdk-features/#dependency-security).
 
 When upgrading an existing application, align all official `@x402/*` transports too. If you use `@x402/core/schemas`, migrate to Zod 4 and replace `error.errors` with `error.issues`; see the [SDK Feature Matrix](/x402/sdk-features/).
 
-If you want a more complete client → server → facilitator example, refer to the repository [examples](https://github.com/BofAI/x402/tree/main/examples/typescript). Application development should still depend on the published packages instead of linking the monorepo source.
+If you want a more complete client → server → facilitator example, refer to the repository [examples](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript). Application development should still depend on the published packages instead of linking the monorepo source.
 
 ---
 
@@ -163,7 +145,7 @@ The minimal server needs only two values:
 | `HTTPFacilitatorClient.url` | Payment verification and settlement service URL | `https://facilitator.example.com` |
 | `payTo` | Your receiving address on the selected network | TRON: `T...`; BSC/Base: `0x...` |
 
-> 💡 **Keyless server:** The resource server never signs or holds a private key — it only advertises your public receiving address (`payTo`). Signing and settlement happen on the client and facilitator side.
+For the two `exact` routes below, the resource server needs only the seller’s public receiving address (`payTo`). The buyer signs the payment authorization and the facilitator submits the settlement.
 
 > ⚠️ **Security reminder:** Keep your private key only in a local env file or as an environment variable. **Never commit a file containing a private key to Git or share it with anyone.**
 
@@ -171,7 +153,7 @@ The minimal server needs only two values:
 
 ## Step 3: Create a Payment-Protected API Server
 
-Here are minimal Express resource servers for TRON and Base. `GET /credit` requires payment before it returns the credit payload.
+Choose the TRON or Base example, save it as `src/server.ts` (create `src` if needed), and replace the `payTo` placeholder with your public receiving address on that network. The example checks the address before listening. The TRON snippet uses `tronweb` for this check and the Base snippet uses `ethers`.
 
 <Tabs>
 <TabItem value="TRON" label="TRON">
@@ -183,14 +165,24 @@ import { x402HTTPResourceServer } from "@x402/core/http";
 import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { TRON_NILE } from "@bankofai/x402-tron";
 import { ExactTronScheme } from "@bankofai/x402-tron/exact/server";
+import { TronWeb } from "tronweb";
+
+const payTo: string = "T...";
+if (
+  !payTo.startsWith("T") || !TronWeb.isAddress(payTo) ||
+  TronWeb.address.toHex(payTo) === "41" + "0".repeat(40)
+) {
+  throw new Error("Set payTo to your TRON Base58 receiving address");
+}
 
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
     // Replace this before running — the server syncs with the facilitator on
     // startup, so a placeholder URL makes the first protected request fail
     // (500 for an unreachable host or an HTTP error status; 502 when the
     // facilitator times out or returns a body the SDK cannot parse).
-    // Official: https://facilitator.bankofai.io  ·  self-hosted example: http://localhost:4022
+    // Official: https://facilitator.bankofai.io  ·  local example: http://127.0.0.1:4022
     url: "https://facilitator.example.com",
   })
 );
@@ -198,6 +190,15 @@ const server = new x402ResourceServer(
 server.register(TRON_NILE, new ExactTronScheme());
 
 express()
+  .disable("etag")
+  .get("/credit", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (req.get("If-None-Match") !== undefined || req.get("If-Modified-Since") !== undefined) {
+      res.status(400).json({ error: "Send an unconditional GET /credit" });
+      return;
+    }
+    next();
+  })
   .use(
     paymentMiddlewareFromHTTPServer(
       new x402HTTPResourceServer(server, {
@@ -206,7 +207,7 @@ express()
             {
               scheme: "exact",
               network: TRON_NILE,
-              payTo: "T...",
+              payTo,
               price: "1 USDT",
             },
           ],
@@ -232,14 +233,21 @@ import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { x402HTTPResourceServer } from "@x402/core/http";
 import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { ExactEvmScheme } from "@x402/evm/exact/server";
+import { isAddress, ZeroAddress } from "ethers";
+
+const payTo: string = "0x...";
+if (!payTo.startsWith("0x") || !isAddress(payTo) || payTo.toLowerCase() === ZeroAddress) {
+  throw new Error("Set payTo to your Base receiving address");
+}
 
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
     // Replace this before running — the server syncs with the facilitator on
     // startup, so a placeholder URL makes the first protected request fail
     // (500 for an unreachable host or an HTTP error status; 502 when the
     // facilitator times out or returns a body the SDK cannot parse).
-    // Official: https://facilitator.bankofai.io  ·  self-hosted example: http://localhost:4022
+    // Use the hosted facilitator or an EVM facilitator that advertises exact on eip155:8453.
     url: "https://facilitator.example.com",
   })
 );
@@ -247,6 +255,15 @@ const server = new x402ResourceServer(
 server.register("eip155:8453", new ExactEvmScheme());
 
 express()
+  .disable("etag")
+  .get("/credit", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (req.get("If-None-Match") !== undefined || req.get("If-Modified-Since") !== undefined) {
+      res.status(400).json({ error: "Send an unconditional GET /credit" });
+      return;
+    }
+    next();
+  })
   .use(
     paymentMiddlewareFromHTTPServer(
       new x402HTTPResourceServer(server, {
@@ -255,7 +272,7 @@ express()
             {
               scheme: "exact",
               network: "eip155:8453",
-              payTo: "0x...",
+              payTo,
               price: "1 USDC",
             },
           ],
@@ -285,7 +302,15 @@ express()
 | `accepts[].scheme` | Payment scheme | `"exact"` |
 | `routes` | Map of `"METHOD /path"` → `{ accepts }` | `"GET /credit"` |
 
-**How it works:** When an unpaid request reaches your API, the middleware automatically returns an HTTP `402 Payment Required` response with payment instructions. The client SDK pays automatically and re-sends the request — the process is nearly invisible to the end user.
+The TRON example uses Permit2 for `"1 USDT"`. The Base example’s USDC quote omits `extra.assetTransferMethod`. The EVM `exact` client defaults to EIP-3009. When pricing a custom token with `{ asset, amount, extra }`, use a positive integer amount in atomic units and set `price.extra.assetTransferMethod` to match the token contract. On TRON, once the price passes validation, `accepts[].extra.assetTransferMethod` overrides the price’s method if set. See [TRON transfer methods](/x402/core-concepts/network-and-token-support/#tron-exact-transfer-method).
+
+Both route tokens have six decimals. Use at most six fractional digits when setting their prices. With the `exact` schemes used here, the TRON price parser rejects `"0.0010009 USDT"` and the Base parser truncates `"0.0010009 USDC"` to `"1000"` atomic units (0.001 USDC). Check the resulting `accepts[].amount` in `PAYMENT-REQUIRED`.
+
+Each paid `GET /credit` returns a fresh result. The route sends `Cache-Control: no-store` and rejects requests carrying `If-None-Match` or `If-Modified-Since` with HTTP `400` before requesting payment. Without this check, Express can return `304 Not Modified` with an empty body while the payment middleware still requests settlement.
+
+On the first unconditional request to `/credit`, the middleware returns HTTP `402` with the offer. The buyer signs the authorization and resends the request. In these `exact` routes, Express runs the handler after verification and buffers its response. For a status below `400`, including a `302` redirect, it requests settlement before sending the response. If the handler returns `4xx` or `5xx`, Express sends the handler’s error and skips settlement.
+
+The sample handler returns a fixed `credit` value. If a handler writes to an account balance before settlement, that write survives a later settlement failure. For real credits, record the pending order and credit each order only once, after settlement is confirmed.
 
 ---
 
@@ -295,15 +320,15 @@ express()
 
 A Facilitator is an **automated settlement service**: when someone pays your API, the Facilitator verifies the payment is genuine and settles it on-chain, ensuring funds reach your payout wallet. The server you built in Step 3 only points at a Facilitator through `HTTPFacilitatorClient` — it does not settle on its own.
 
-**You must have a Facilitator reachable before starting your API server.**
+The API server can start listening while its request to the Facilitator’s `/supported` endpoint is failing. Protected requests need that initialization to succeed. After a protected request reports the startup failure, the next protected request retries initialization.
 
 ### Two Options — Which Should You Choose?
 
 | | Official Facilitator (Recommended) | Self-Hosted Facilitator |
 |---|---|---|
 | **Maintenance required** | No — officially hosted | Yes — you run it yourself |
-| **Wallet private key required** | No | Yes (to settle on-chain) |
-| **Difficulty** | Low (just apply for an API Key) | Medium (run the example facilitator) |
+| **Settlement signer required from the seller** | No | Yes (to settle on-chain) |
+| **Difficulty** | Low (configure the service URL) | Medium (run the example facilitator) |
 | **Best for** | Fast deployment, most users | Full control over the settlement wallet, RPC endpoints, and registered networks/schemes |
 
 <Tabs>
@@ -318,6 +343,7 @@ Set the `url` in `HTTPFacilitatorClient` to the official endpoint:
 ```typescript
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
     url: "https://facilitator.bankofai.io",
   })
 );
@@ -325,7 +351,7 @@ const server = new x402ResourceServer(
 
 This is the address your x402 server uses to verify and settle payments — **for API calls only**, no need to open it in a browser.
 
-> ⚠️ **Without an API Key, this endpoint is rate-limited** (10 requests per IP per minute, counted separately for `/verify` and `/settle`). Suitable for testing only.
+Ordinary payments work with the URL alone. The official service allows 10 anonymous requests per IP per minute for each of `/verify` and `/settle`. For this quickstart, you can proceed to Step 5. Follow steps 4.2 and 4.3 for higher limits, the seller payment feed, or official Nile USDT approval resource sponsoring.
 
 #### 4.2 Apply for an API Key
 
@@ -333,32 +359,37 @@ This is the address your x402 server uses to verify and settle payments — **fo
 2. On the Dashboard, click **"Create API Key"**
 3. Confirm, then click **View** in the Dashboard to see and copy your API Key
 
-With an API Key, the official service allows **1,000 requests per API Key per minute for each of `/verify` and `/settle`**, sufficient for production use.
+With an API Key, the official service allows **1,000 requests per API Key per minute for each of `/verify` and `/settle`**.
 
 #### 4.3 Wire the API Key into Your Server
 
-The official key is sent as the `X-API-KEY` header on every facilitator call. Keep it in an environment variable or secret manager, and pass it with facilitator requests in production.
+The server sends the key in the `X-API-KEY` header. For deployment, supply `FACILITATOR_API_KEY` through your secret manager. For a local test, run this line in Bash, paste the key at the hidden prompt, press Enter, and start your server from the same shell.
 
 ```bash
-export FACILITATOR_API_KEY=paste_your_api_key_here
+IFS= read -r -s -p 'Facilitator API key: ' FACILITATOR_API_KEY && export FACILITATOR_API_KEY && printf '\n'
 ```
 
-`HTTPFacilitatorClient` sends the header only if you give it `createAuthHeaders` — without this the server silently stays on the anonymous tier:
+Replace the `server` declaration in Step 3 with the following, then register the scheme for your network.
 
 ```typescript
-const apiKeyHeaders = { "X-API-KEY": process.env.FACILITATOR_API_KEY! };
+const apiKey = process.env.FACILITATOR_API_KEY;
+if (!apiKey) throw new Error("Set FACILITATOR_API_KEY before starting the server");
 
-new HTTPFacilitatorClient({
-  url: "https://facilitator.bankofai.io",
-  createAuthHeaders: async () => ({
-    verify: apiKeyHeaders,
-    settle: apiKeyHeaders,
-    supported: apiKeyHeaders,
+const apiKeyHeaders = { "X-API-KEY": apiKey };
+const server = new x402ResourceServer(
+  new HTTPFacilitatorClient({
+    timeoutMs: 120_000,
+    url: "https://facilitator.bankofai.io",
+    createAuthHeaders: async () => ({
+      verify: apiKeyHeaders,
+      settle: apiKeyHeaders,
+      supported: apiKeyHeaders,
+    }),
   }),
-});
+);
 ```
 
-> **Key refreshes and retries:** Key creation and deletion take effect after the next successful Facilitator cache refresh (every 5 seconds in the built-in production configuration, independently per process). While the cache is fresh, unrecognized keys use anonymous access, so a successful call does not prove authentication. In v2.3.2, keyed verification and settlement requests receive `503 api_key_auth_unavailable` if the cache expires while refreshes are failing. Retain the authentication header and retry with backoff; see [authentication availability](../../core-concepts/facilitator#api-key-cache-and-authentication-availability).
+> **Key refreshes and retries:** Key creation and deletion take effect after the next successful Facilitator cache refresh (every 5 seconds in the built-in production configuration, independently per process). While the cache is fresh, unrecognized keys use anonymous access, so a successful call does not prove authentication. Keyed verification and settlement requests receive `503 api_key_auth_unavailable` if the cache expires while refreshes are failing. Retain the authentication header and retry with backoff; see [authentication availability](../../core-concepts/facilitator#api-key-cache-and-authentication-availability).
 
 > ⚠️ **Security reminder:** Your API Key is a service credential — **treat it like a password and never commit it to Git**.
 
@@ -367,47 +398,69 @@ new HTTPFacilitatorClient({
 </TabItem>
 <TabItem value="selfhost" label="Self-Hosted Facilitator">
 
-The self-hosted option gives you full control over the settlement wallet, RPC endpoints, and which networks and schemes you register — neither the SDK nor the facilitator charges a fee of its own. It runs the example facilitator (`examples/typescript/facilitator/basic`), which exposes `/verify`, `/settle`, `/supported` over HTTP and dispatches by the payment's `network` field.
+Self-hosting lets you choose the settlement wallet, RPC endpoints, networks, and schemes. The TRON `exact` payment in this example carries no Facilitator service fee. It runs the example facilitator (`examples/typescript/facilitator/basic`), which exposes `/verify`, `/settle`, `/supported` over HTTP and dispatches by the payment's `network` field.
 
-> **BSC and Base sellers:** since x402 v2.1.0 the bundled example facilitator registers TRON networks only (`TRON_NETWORKS` in `facilitator/basic/src/chains/tron.ts`). To settle on BSC or Base, either use the official facilitator — which enables `eip155:56`, `eip155:97`, `eip155:8453` and `eip155:84532` — or build an EVM facilitator with official `@x402/evm` following the [upstream examples](https://github.com/x402-foundation/x402/tree/main/examples/typescript).
+The bundled `facilitator/basic` example registers TRON networks only. For BSC or Base, you can use the official service or deploy the standalone `x402-facilitator`. Its production configuration enables `exact` on BSC Mainnet, BSC Testnet, Base Mainnet and Base Sepolia. Verify the scheme and network on your own deployment with `GET /supported`. [Standalone Facilitator setup](/x402/core-concepts/facilitator/)
 
 > ⚠️ **Security reminder — please read first:**
 > - A self-hosted Facilitator uses your wallet to submit on-chain settlement transactions — **this wallet should be separate from your receiving wallet**
-> - Only deposit a small amount of tokens into the Facilitator wallet (enough for fees); do not store large amounts
-> - Keep the private key only in `.env-exact` — **never commit it to Git or share it with anyone**
+> - Provide the example’s TRON settlement wallet with Energy and Bandwidth or enough TRX to cover network fees.
+> - If you use a test private key in `.env-exact`, keep the file local and out of version control.
 
 #### 4.1 How the Self-Hosted Facilitator Works
 
-The facilitator verifies signatures and settles on-chain. It registers the `exact` scheme per chain with a signer:
+In the v2.1.6 checkout, open `examples/typescript/facilitator/basic/src/index.ts` and replace the existing `const facilitator = …` declaration with the block below. The original failure hook logs its entire context, including the signed payment payload.
 
 ```typescript
-// examples/typescript/facilitator/basic/src/index.ts (abridged)
-import { x402Facilitator } from "@x402/core/facilitator";
-
 const facilitator = new x402Facilitator()
-  .onBeforeSettle(async ctx => console.log("[settle] before", ctx.requirements.network))
-  .onAfterSettle(async ctx => console.log("[settle] after", ctx.requirements.network))
-  .onSettleFailure(async ctx => console.log("[settle] failure", ctx));
-
-// Register each chain only if its wallet resolves. Only TRON networks are registered.
-const tron = await registerTron(facilitator);
-
-// Exposes POST /verify, POST /settle, GET /supported on FACILITATOR_PORT.
-app.listen(PORT, () => console.log(`🚀 Facilitator on http://localhost:${PORT}`));
+  .onBeforeSettle(async ({ requirements }) => {
+    console.info("[settle] before", requirements.network);
+  })
+  .onAfterSettle(async ({ requirements, result }) => {
+    console.info("[settle] result", {
+      network: requirements.network,
+      success: result.success,
+      transaction: result.transaction,
+    });
+  })
+  .onSettleFailure(async ({ requirements }) => {
+    console.error("[settle] exception", { network: requirements.network });
+  });
 ```
 
-The TRON chain module adapts the agent-wallet to a facilitator signer:
+Core calls `onAfterSettle` when the mechanism returns a result, including `success: false`. Check `success` and keep any transaction ID for reconciliation. A thrown mechanism error reaches `onSettleFailure`.
 
-- **TRON** — `createFacilitatorTronSigner(wallet, { network, apiKey })`, then `facilitator.register(network, new ExactTronScheme(signer))`
+At the end of the same file, replace the existing `app.listen(…)` call so this local test listens on IPv4 loopback. Keep the existing `/verify`, `/settle` and `/supported` handlers.
 
-The signer factory builds TronWeb internally; the example **never reads a raw private key** — `AGENT_WALLET_PRIVATE_KEY` is consumed by `@bankofai/agent-wallet`.
+```typescript
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(`Facilitator on http://127.0.0.1:${PORT}  (tron=${tron})`);
+});
+```
+
+For each TRON network, `registerTron` resolves an Agent Wallet, creates the signer with `createFacilitatorTronSigner(wallet, { network, apiKey })` and registers `ExactTronScheme`. Agent Wallet reads the test key when using environment credentials.
 
 #### 4.2 Start the Facilitator
 
-`FACILITATOR_URL` in your `.env-exact` already defaults to `http://localhost:4022`, which matches the example facilitator. From `examples/typescript`, run:
+From `examples/typescript` in a `v2.1.6` checkout of x402, install the workspace dependencies, build the local TRON packages, and prepare the environment file. [Example source and setup](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript).
 
 ```bash
-pnpm dev:facilitator
+pnpm install --frozen-lockfile
+pnpm --filter @bankofai/x402-tron --filter @bankofai/x402-tron-extensions build
+test -e .env-exact || cp .env-exact.example .env-exact
+```
+
+Set `HTTPFacilitatorClient.url` in Step 3 to `http://127.0.0.1:4022` for this local test.
+
+Start the example from `examples/typescript` with a dedicated Nile settlement wallet. Agent Wallet gives configured wallets priority over environment credentials.
+
+- **Existing Agent Wallet configuration.** Select the test wallet as the active wallet in that configuration, remove the `AGENT_WALLET_PRIVATE_KEY` placeholder from `.env-exact`, and run `FACILITATOR_PORT=4022 pnpm dev:facilitator`.
+- **Test key in `.env-exact`.** Set `AGENT_WALLET_PRIVATE_KEY` in that file to the test wallet’s private key. Launch with an empty wallet directory and clear inherited signing credentials for this process so the example reads the key from the file.
+
+```bash
+nile_wallet_dir=$(mktemp -d) &&
+  env -u AGENT_WALLET_PRIVATE_KEY -u AGENT_WALLET_MNEMONIC \
+    FACILITATOR_PORT=4022 AGENT_WALLET_DIR="$nile_wallet_dir" pnpm dev:facilitator
 ```
 
 **After a successful start, you should see output like:**
@@ -416,10 +469,10 @@ pnpm dev:facilitator
 [tron] facilitator registered tron:3448148188 (T…)
 [tron] facilitator registered tron:2494104990 (T…)
 [tron] facilitator registered tron:728126428 (T…)
-🚀 Facilitator on http://localhost:4022  (tron=true)
+Facilitator on http://127.0.0.1:4022  (tron=true)
 ```
 
-> ✅ **Success:** Facilitator is running on port 4022 — **keep this terminal window open, do not close it**
+Before sending a payment, check that the address on the `tron:3448148188` log line matches your Nile settlement wallet. The example also tries to register Shasta and Mainnet. A raw key produces the same address on all three networks. If the Nile address differs, stop the process and check the wallet configuration. Keep the verified instance running for Step 5.
 
 </TabItem>
 </Tabs>
@@ -430,11 +483,13 @@ pnpm dev:facilitator
 
 ### 5.1 Start the API Server
 
-Open a **new terminal window** (do not close the facilitator), and run your server entry point from your API project:
+From your API project, start the server in a terminal where `FACILITATOR_API_KEY` is set if you chose authenticated access. For the self-hosted option, leave the facilitator running in its own terminal.
 
 ```bash
-pnpm tsx src/server.ts
+pnpm exec tsx src/server.ts
 ```
+
+With npm, run `npm exec -- tsx src/server.ts`. With Yarn, run `yarn tsx src/server.ts`.
 
 **On success you should see:**
 
@@ -442,27 +497,40 @@ pnpm tsx src/server.ts
 Resource server on http://localhost:4021
 ```
 
-> ✅ **Success:** The process keeps running and the resource server listens on `http://localhost:4021`
+This log confirms that Express is listening. Check the protected route in the next step.
 
 ### 5.2 Test Unpaid Access (Should Be Rejected)
 
-In any terminal, run:
+Open another Bash terminal and send an unpaid request.
 
 ```bash
 curl -i http://localhost:4021/credit
 ```
 
-**Expected result:** an HTTP `402` whose **body is `{}`** — under x402 v2 the payment requirements travel in the `PAYMENT-REQUIRED` response header as base64 JSON. Decode it to see the `accepts` array (each entry carries `scheme`, `network`, `asset`, `amount`, `payTo`, `maxTimeoutSeconds`, `extra`):
+The expected HTTP status is `402` and the JSON body is `{"error":"Payment required"}`. From the API project directory, run this check to validate the status and the v2 quote in `PAYMENT-REQUIRED`. For a Yarn Plug’n’Play project, start the command with `yarn node` so it can load the project’s packages.
 
 ```bash
-curl -si http://localhost:4021/credit | grep -i '^payment-required:' | cut -d' ' -f2 | tr -d '\r' | base64 -d   # older macOS: base64 -D
+node --input-type=module <<'JS'
+import { decodePaymentRequiredHeader } from "@x402/core/http";
+import { PaymentRequiredV2Schema } from "@x402/core/schemas";
+
+const response = await fetch("http://localhost:4021/credit", { redirect: "manual" });
+if (response.status !== 402) throw new Error(`Expected HTTP 402, got ${response.status}`);
+if (response.headers.has("PAYMENT-RESPONSE") || response.headers.has("X-PAYMENT-RESPONSE")) {
+  throw new Error("Unpaid GET /credit returned a settlement receipt. Check the original request before paying.");
+}
+const header = response.headers.get("PAYMENT-REQUIRED");
+if (!header) throw new Error("Missing PAYMENT-REQUIRED header");
+const offer = PaymentRequiredV2Schema.parse(decodePaymentRequiredHeader(header));
+console.log(JSON.stringify(offer.accepts, null, 2));
+JS
 ```
 
-> ✅ **This is exactly what we want!** It confirms that payment protection is working — unpaid requests are successfully blocked.
+Before testing a payment, compare `payTo` with the receiving address in your wallet and check `scheme`, `network`, `asset`, and `amount` against the intended route. The v2 schema accepts any nonempty `payTo` string. The check exits with an error if the connection fails, the status differs, the initial response contains a settlement receipt, or the v2 quote is missing or fails schema validation.
 
 ### 5.3 Test the Full Payment Flow
 
-To test the complete pay → receive content flow, use the minimal client in [Quickstart for Human Users](./quickstart-for-human.md). Point it at `http://localhost:4021/credit`; the expected response is:
+For the Nile route, run the client from [Quickstart for Human Users](./quickstart-for-human.md) against `http://localhost:4021/credit`. For Base Mainnet, use an EVM client registered for `exact` on `eip155:8453` with a USDC-funded buyer wallet. To test with 0.001 USDC, [change and verify the mainnet price](#5-confirm-and-do-a-small-real-test) before running the client. For Nile, the buyer client prints the transaction ID from the settlement receipt. The `/credit` response body for either route is shown below.
 
 ```json
 { "status": "success", "credit": 1000000 }
@@ -476,10 +544,13 @@ To test the complete pay → receive content flow, use the minimal client in [Qu
 |---------|-------|----------|
 | `Failed to fetch` / connection refused | Facilitator or server not running | Start the facilitator first, then run your API server entry point |
 | Client selects nothing / no matching requirement | The client selected a network or token that the server does not advertise | Check the server's `accepts` (network + token), e.g. `TRON_NILE` + `USDT` |
-| `Top-level await is currently not supported with the "cjs" output format` under `npx tsx` | Project is not declared as ESM, so an entry file with top-level `await` is compiled as CommonJS | Add `"type": "module"` to your `package.json` |
 | `No network/scheme registered for x402 version: 2 …` | The selected client network has no registered scheme | Ensure the client registers your target network, such as `TRON_NILE` |
-| `Insufficient balance` / allowance error | Test wallet lacks test tokens, or Permit2 allowance too low | Claim test tokens from the faucet. On TRON the client auto-approves Permit2 on first payment; on EVM, approve Permit2 once yourself |
-| `Connection timeout` | Network or request timeout | Check your connection. Note the SDK reads no environment variables — `TRON_GRID_API_KEY` is read by the reference example apps; in your own code pass `apiKey` / `rpcUrl` to the signer factory |
+| Balance or allowance error | The buyer lacks the quoted token, or the Nile USDT Permit2 allowance is insufficient. | Check the buyer’s balance on the quoted network. On Nile, the client can submit the first approval using resources or test TRX. The Base USDC example uses EIP-3009 and needs no Permit2 approval. |
+| Facilitator request timed out (HTTP `502`) | Express did not receive the complete Facilitator response within the configured 120 seconds. The TRON SDK allows up to 90 seconds by default for receipt confirmation alone. | Check which operation timed out. For `/settle`, reconcile the original transaction ID or authorization before retrying the payment. |
+
+With the default Express route, the buyer can receive HTTP `402` even when the Facilitator returned `429` or `503`. A verification error is reported in `PAYMENT-REQUIRED.error`. A settlement error is reported in `PAYMENT-RESPONSE.errorReason`. For example, a `503 api_key_auth_unavailable` from `/settle` produces a failed receipt that can omit both `network` and `transaction`. Use the original authorization to trace the attempt. The authentication and rate-limit checks run before the service writes a settlement record.
+
+When the Facilitator reports `settlement_pending` with a nonempty `transaction`, Core 2.32.0 calls `/settle` once more with the same signed payload. Each call has its own 120-second timeout in this example. Use the original nonce to correlate the calls. The buyer supplies one signature for both.
 
 ---
 
@@ -489,52 +560,69 @@ After fully validating on the testnet, only a few steps are needed to go live an
 
 ### 1. Point the Client and Server at Mainnet
 
-Switch the server registration and receiving address to mainnet:
+- In the buyer script, replace the `TRON_NILE` import with `TRON_MAINNET` and set `const network = TRON_MAINNET`. Set `expectedAsset` to mainnet USDT (`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`) and `X402_EXPECTED_PAY_TO` to the seller’s mainnet receiving address. Replace the tutorial’s test-only `EnvWalletProvider` setup with the [configured wallet selection example](/Agent-Wallet/Developer/SDK-Guide/#resolve-a-wallet). Pass `{ network }` to `resolveWalletProvider`, select your configured mainnet payer by wallet ID, and verify its address before paying. The wallet, signer, scheme registration, receipt check and transaction output all use `network`.
+- In the TRON resource server, import `TRON_MAINNET`, use it in both `server.register()` and `accepts[].network`, and set `payTo` to your mainnet receiving address.
 
-```typescript
-import { TRON_MAINNET } from "@bankofai/x402-tron";
-
-server.register(TRON_MAINNET, new ExactTronScheme());
-
-// In accepts, update:
-network: TRON_MAINNET,
-payTo: "TYourMainnetTronAddress",
-price: "1 USDT",
-```
+The Base example already uses mainnet.
 
 ### 2. Set a Reliable EVM RPC
 
-BSC mainnet needs a stable endpoint, such as `https://bsc-rpc.publicnode.com`. The SDK reads no environment variables, and since v2.1.0 the repository examples are TRON-only — configure the endpoint on the EVM signers you build with official `@x402/evm`, for both the client and a self-hosted facilitator.
+The standalone Facilitator uses the RPC endpoints in its network registry. On BSC Mainnet it uses `bsc-dataseed.bnbchain.org` as the primary node and `bsc-dataseed-public.bnbchain.org` as a fallback for receipt reads. On Base Mainnet it uses `mainnet.base.org`. If you build your own signer, configure the RPC transport on that signer. [Facilitator v2.3.6 network registry](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/network.ts)
 
 ### 3. (Self-Hosted) Switch the Facilitator to Mainnet
 
-The example facilitator's `TRON_NETWORKS` already includes `TRON_MAINNET` (`tron:728126428`); it registers no EVM networks, so settle BSC or Base through the official facilitator or your own `@x402/evm` facilitator. Fund the Facilitator wallet with real TRX to cover settlement energy, then restart:
+For mainnet, deploy the standalone Facilitator with a dedicated settlement wallet. Restrict the API port to your resource server. For a native deployment on the same host, set `server.host` to `127.0.0.1`. For separate hosts, use a private network and a firewall rule that allows only the resource server to reach the port. The service accepts anonymous requests by default. [Self-hosted Facilitator deployment](/x402/core-concepts/facilitator/)
 
-```bash
-pnpm dev:facilitator
-```
-
-> For production TRON workloads, set your own `TRON_GRID_API_KEY` to avoid rate limiting.
+Point `HTTPFacilitatorClient.url` at that private endpoint and check that `GET /supported` lists `exact` on your target network. For TRON Mainnet, provision Energy or TRX for settlement and configure your TronGrid API key.
 
 ### 4. (Official Facilitator) No Local Change Needed
 
-If you use the official facilitator, keep `HTTPFacilitatorClient`'s `url` as `https://facilitator.bankofai.io` and continue using your `FACILITATOR_API_KEY`. Only your server's payout addresses move to mainnet.
+If you use the official facilitator, keep `HTTPFacilitatorClient`'s `url` as `https://facilitator.bankofai.io` and continue using your `FACILITATOR_API_KEY`. Update the route’s `network`, scheme registration, and `payTo` address together for the target mainnet.
 
 ### 5. Confirm and Do a Small Real Test
 
-> ⚠️ **Mainnet warning — real funds are involved. Please follow these steps carefully:**
->
-> 1. Ensure all functionality (payment, receipt, error handling) has been fully validated on the testnet
-> 2. After going live on mainnet, **start with one minimum-amount real test (e.g. `0.001 USDT`)**
-> 3. Confirm the transaction succeeded on the blockchain explorer ([TronScan](https://tronscan.org) or [BscScan](https://bscscan.com))
-> 4. Open your receiving wallet and confirm the funds have arrived
-> 5. Only open your API to the public after confirming everything is correct
+The Step 3 routes charge **1 USDT on TRON or 1 USDC on Base**. After testing the payment, receipt and error handling on testnet, check the mainnet quote before signing.
+
+1. For a 0.001-token test, change the `/credit` route’s `accepts[].price` to `"0.001 USDT"` on TRON Mainnet or `"0.001 USDC"` on Base Mainnet. Restart the resource server to load the price.
+2. Repeat the unpaid `GET /credit` from Step 5.2 and decode `PAYMENT-REQUIRED`. In the offer you intend to pay, verify the mainnet `network`, token contract in `asset`, and your receiving address in `payTo`. Check the transfer method for that route (TRON USDT uses Permit2 and Base USDC defaults to EIP-3009). Both tokens have six decimals, so `amount` must be `"1000"` for this test. A quote of `"1000000"` still charges one whole token.
+3. Apply the [small-payment policy](#small-payment-policy) in the buyer, then make one paid request. Look up the transaction on the explorer for that network and confirm the funds reached the receiving wallet. [TronScan](https://tronscan.org) · [BaseScan](https://basescan.org)
+4. Set the intended public price, restart the resource server, and verify the unpaid quote again before opening the API to the public.
+
+#### Pin the quote in the buyer {#small-payment-policy}
+
+The automatic payment client makes a fresh request to `/credit`. In the buyer process, set `X402_EXPECTED_PAY_TO` to the seller’s payout address configured in Step 3. If you use the TRON buyer quickstart, keep its existing policy. Set `network` to `TRON_MAINNET`, `expectedAsset` to the mainnet USDT address below and `expectedAmount` to `"1000"` for this test. In a client without a quote policy, add the following after creating `client` and before calling `fetchWithPay`.
+
+This example uses TRON Mainnet USDT. For Base Mainnet USDC, change `expectedNetwork` to `eip155:8453`, change `expectedAsset` to `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, and set `X402_EXPECTED_PAY_TO` to the Base route’s payout address. The policy accepts the SDK default when the transfer method is omitted. For these two assets the defaults are Permit2 for TRON USDT and EIP-3009 for Base USDC. An explicit transfer method must match the selected route.
+
+```typescript
+const expectedNetwork = "tron:728126428";
+const expectedAsset = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const expectedMethod = expectedNetwork.startsWith("tron:") ? "permit2" : "eip3009";
+const expectedPayTo = process.env.X402_EXPECTED_PAY_TO?.trim();
+if (!expectedPayTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's payout address");
+
+function sameAddress(value: string, expected: string): boolean {
+  return expectedNetwork.startsWith("eip155:")
+    ? value.toLowerCase() === expected.toLowerCase()
+    : value === expected;
+}
+
+client.registerPolicy((_version, offers) => offers.filter(offer =>
+  offer.scheme === "exact" &&
+  offer.network === expectedNetwork &&
+  sameAddress(offer.asset, expectedAsset) &&
+  sameAddress(offer.payTo, expectedPayTo) &&
+  (offer.extra?.assetTransferMethod ?? expectedMethod) === expectedMethod &&
+  offer.amount === "1000"
+));
+```
 
 ---
 
 ## Next Steps
 
-- If you want a more complete example, refer to the repository [examples](https://github.com/BofAI/x402/tree/main/examples/typescript), which include the client → server → facilitator loop plus the `gasfree`, `upto`, and `batch-settlement` scenarios
+- For TRON batch payments, the 2.1.6 example server schedules claims and payouts. Configure the channel’s `receiverAuthorizerSigner` for cooperative refunds. To schedule refunds, add both a positive `refundIntervalSecs` and a `selectRefundChannels` callback to the existing `manager.start({...})` call. The callback returns the channels eligible under your refund policy. Calling `start()` again while the manager is running leaves its current settings in effect. [Batch server setup](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript/servers/batch-settlement).
+- If you want a more complete example, refer to the repository [examples](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript), which include the client → server → facilitator loop plus the `gasfree`, `upto`, and `batch-settlement` scenarios
 - Read the [core concepts](../core-concepts/http-402.md) to understand how the x402 protocol works
 - Want detailed configuration for both Facilitator options? See the [Facilitator documentation](../core-concepts/facilitator.md)
 - Experience calling a paid API from the [user perspective](./quickstart-for-human.md), or configure an [AI agent](./quickstart-for-agent.md) to call your service automatically
@@ -547,7 +635,7 @@ Congratulations 🎉! You've completed the Seller Quickstart. Here's everything 
 
 | Step | What You Did |
 |------|----------|
-| **Prerequisites** | Created a receiving wallet, obtained test tokens, reviewed configuration parameters |
+| **Prerequisites** | Prepared the receiving address for the chosen network |
 | **Step 1** | Installed the x402 SDK packages |
 | **Step 2** | Prepared the facilitator URL and receiving address |
 | **Step 3** | Ran a keyless Express resource server with payment protection |

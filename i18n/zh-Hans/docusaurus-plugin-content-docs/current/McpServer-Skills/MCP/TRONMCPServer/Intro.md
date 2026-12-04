@@ -1,6 +1,6 @@
 # 简介
 
-> **版本状态（2026-11-12）**：本次核对的源码 tag 为 **v1.1.11**，npm `latest` 仍为 **1.1.7**。v1.1.11 将 TronWeb 升级为 6.5.2，保留 v1.1.10 引入的按部署覆盖主网 RPC 配置与 TronGrid 凭据转发限制，以及 v1.1.9 的依赖修复、工具输入限制和 HTTP、Docker 边界。需要这些更新时，请按[本地部署文档](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#方式-b从源码克隆)使用源码方式。
+> **版本状态（2026-11-27）**。npm `latest` 为 **1.1.7**。源码标签 **v1.1.11** 使用 TronWeb 6.5.2，包含主网 RPC 覆盖配置、TronGrid 凭据转发限制，以及工具输入、HTTP 和 Docker 的限制。该标签之后的 `main` 分支默认以只读模式启动 Streamable HTTP。开启 HTTP 写入须显式指定 `--allow-write`、配置 `MCP_HTTP_WRITE_TOKEN` 并随请求发送 Bearer 令牌。[标签版部署](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#方式-b从源码克隆) · [main 分支的 HTTP 写入配置](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write)。
 
 ## TRON MCP Server 是什么？
 
@@ -46,18 +46,18 @@ TRON MCP Server 覆盖了 TRON 区块链上几乎所有常见操作，从只读�
 
 **[官方云服务](./OfficialServerAccess.md)** — 适合快速体验和数据查询。不需要安装任何东西，在 AI 客户端的配置中加一行服务地址就能开始使用。但云服务只提供**只读**能力，不支持转账、合约写入等操作。
 
-**[本地私有化部署](./LocalPrivatizedDeployment.md)** — 适合需要完整功能的用户。在你自己的机器上运行 TRON MCP Server，配置钱包后即可解锁全部读写能力。私钥完全在本地管理，不会上传到任何远程服务。
+**本地私有化部署**可以只运行查询工具。使用 `main` 分支的 HTTP 服务时，查询是默认模式。要执行转账，请配置 `MCP_HTTP_WRITE_TOKEN`，以 `--allow-write` 启动，并在每次 `POST /mcp` 时发送匹配的 Bearer 令牌。转账工具执行时还需要可签名的 Agent Wallet 钱包。[本地部署与版本说明](./LocalPrivatizedDeployment.md#unreleased-http-write)。
 
-两者的核心区别归结为一点：**是否需要签名交易**。
+本地部署使用的 Agent Wallet 2.4.0 支持本机和远程签名。使用 `local_secure` 或私钥环境变量时在本机签名。使用 `privy` 时，由 Privy 签署交易摘要。
 
 | 对比项 | 官方云服务 | 本地私有化部署 |
 | :--- | :--- | :--- |
-| **功能范围** | 仅读取（查询） | 完整功能（读取 + 写入） |
-| **上手难度** | 加一条配置即可 | 需配置 Agent Wallet |
-| **是否需要钱包** | 不需要 | 需要（Agent Wallet，写入操作必须） |
-| **转账/合约写入** | 不支持 | 支持 |
+| **功能范围** | 仅读取（查询） | 可选只读或写入模式 |
+| **上手难度** | 添加服务地址 | 在本机启动服务 |
+| **是否需要钱包** | 查询公开数据无需钱包。 | 公开链上查询无需钱包。查看签名地址或签名时需要已配置的钱包。 |
+| **转账/合约写入** | 不支持 | 需启用写入并配置签名钱包 |
 | **适合场景** | 快速查询、入门体验 | 开发调试、自动化交易 |
-| **安全性** | 高（无私钥暴露风险） | 取决于你的密钥管理方式 |
+| **密钥使用** | 查询公开数据时提供地址或交易 ID 即可。 | 使用已配置的签名钱包签署交易。 |
 
 :::tip 不确定选哪个？
 如果你只是想试一试，或者日常只需要查询链上数据，从[官方云服务](./OfficialServerAccess.md)开始就好，1 分钟即可接入。等到需要转账或合约写入时，再切换到[本地私有化部署](./LocalPrivatizedDeployment.md)。

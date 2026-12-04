@@ -6,8 +6,8 @@
 BANK OF AI SKILLS 可以操作**真实的链上资产**。区块链交易一旦上链**不可撤销**——没有"撤回"按钮，没有客服回滚。
 
 1. **永远不要把私钥粘贴到聊天窗口里。** 请使用 [wallet-cli](/zh-Hans/wallet-cli/quickstart/)（相当于给 AI 开了一个专用"支付宝"，你不需要把银行卡密码直接给它）。
-2. **先用假钱练手。** 每个新操作都先在 Nile 测试网上试——测试网用的是免费"游戏币"，怎么折腾都不亏。
-3. **仔细看确认弹窗。** 任何花钱操作执行前，AI 都会把账单摊开给你看，你不点头它绝不动手。
+2. **先看命令支持哪个网络。** 使用 `wallet-cli` Skill 时，可在 Nile 测试转账和 SunSwap V2/V3/V4 流动性操作。该 Skill 的 SunSwap 换币和 SunPump 买入、卖出、发币仅支持 TRON 主网。
+3. **确认要求随网络和操作而变。** 主网转账和 DeFi 写入操作会先由 `wallet-cli` Skill 展示预览，等你明确确认后再执行。在 Nile 或 Shasta，明确的转账请求即可授权一次普通转账。修改账户权限等高风险操作在每个网络都需要确认。
 :::
 
 ---
@@ -16,18 +16,20 @@ BANK OF AI SKILLS 可以操作**真实的链上资产**。区块链交易一旦�
 
 | 技能 | 能干什么 | 需要什么钥匙/密码？ |
 | :--- | :--- | :--- |
-| **wallet-cli** | 通过锁定版 `@tron-walletcli/wallet-cli@4.14.0` 直接完成 TRON 钱包操作——转账、质押、投票、合约、签名、链上查询（机器可读 JSON） | wallet-cli 本地管理的钱包；Agent 执行时密码仅经 stdin 传入 |
+| **wallet-cli** | 通过 `@tron-walletcli/wallet-cli@4.16.0` 执行 TRON 钱包操作、SunSwap 换币与流动性管理、SunPump 买卖与发币 | 使用软件账户签名时，Agent 通过 `--password-stdin` 传入钱包密码。Ledger 账户需在设备上确认签名。只读账户无法签名。`sunpump launch` 在服务端执行，无需本地账户或密码。 |
 | **sunswap**<br/>安装后目录名 `sunswap-dex-trading` | 查价、报价、换币，管理 V2/V3/V4 流动性池 | 查询不需要；交易需要 `TRON_PRIVATE_KEY`（或 `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`）；可选 `TRON_NETWORK`、`TRONGRID_API_KEY` |
 | **sunpump-agent-skill**<br/>安装后目录名 `sunpump-meme-token-toolkit` | SunPump meme 币：一句话发币（服务端创建，无需钱包），查行情/排行/持有人/钱包持仓，买卖 meme 币（根据代币是否已发射自动选择兑换路线，仅 TRON 主网） | 只读查询与发币免配置；链上买卖需 `TRON_PRIVATE_KEY`（或 `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`）；可选 `TRONGRID_API_KEY`、`SUNPUMP_API_BASE_URL`，以及 `TRON_NETWORK`（如设置必须为 `mainnet`） |
-| **sunperp-skill**<br/>安装后目录名 `sunperp-perpetual-futures-trading` | 看行情、开仓、平仓、提现 | 看行情不需要；交易需要 `SUNPERP_ACCESS_KEY` 和 `SUNPERP_SECRET_KEY`；提现还需要 `TRON_PRIVATE_KEY` 用于签署确认（设置 `TRONGRID_API_KEY` 只会切换 RPC 节点） |
+| **sunperp-skill**<br/>安装后目录名 `sunperp-perpetual-futures-trading` | 看行情、开仓、平仓、提现 | 公开行情无需密钥。查询个人账户、交易和提现需要 `SUNPERP_ACCESS_KEY` 和 `SUNPERP_SECRET_KEY`。完整提现命令 `withdraw` 还会用 `TRON_PRIVATE_KEY` 签署确认。 |
 | **tronscan-skill**<br/>安装后目录名 `tronscan-data-lookup` | 查账户、交易、代币、区块、全网数据 | 可选 `TRONSCAN_API_KEY`——不配时请求走无密钥的 BofAI 代理，可能被限流 |
-| **usdd-skill**<br/>安装后目录名 `usdd-just-protocol` | USDD 稳定币——PSM 1:1 USDT ↔ USDD 兑换、金库查询、余额查看 | PSM / 金库信息不需要；余额查看（未传 `--address` 时）和 PSM 兑换（含 `--dry-run`）需要 `TRON_PRIVATE_KEY`；可选 `TRON_NETWORK`、`TRONGRID_API_KEY` |
+| **usdd-skill**<br/>安装后目录名 `usdd-just-protocol` | 主网 PSM 兑换 USDT 和 USDD、查询金库和余额 | 查询 PSM、金库或指定地址的余额无需私钥。查询本钱包余额及运行 PSM 兑换（含 `--dry-run`）需要 `TRON_PRIVATE_KEY`。`TRONGRID_API_KEY` 可选。 |
 
-其中 5 个技能安装后的目录名与仓库目录名不同——**安装后的那个名字**才是你在 `~/.agents/skills` 里看到的名字，也是让助手读取技能文件时要引用的名字。
+上表中有 5 个 Skill 的安装目录名与仓库目录名不同。用 `npx skills@1.7.4 list -g` 可以按名称查看全局安装的 Skill。如果为多个客户端分别安装了副本，请使用安装完成时为目标客户端列出的目录。若用 wallet-cli 专用脚本安装到自定义目录，请以脚本输出的路径为准。
 
 ### 凭据配置
 
 官方钱包配置见 [wallet-cli 快速入门](/zh-Hans/wallet-cli/quickstart/)。不要把私钥或密码交给聊天窗口。其他 Skill 按各自说明配置：TronScan API Key、SunPerp API Key/Secret，以及 USDD 或提现所需签名参数不会自动转换成 wallet-cli 配置。
+
+独立的 SunSwap 和 SunPump Skill 使用 `sun-cli` 1.2.2 及其依赖 Agent Wallet 2.x。已有的钱包配置优先于 `TRON_PRIVATE_KEY` 或 `TRON_MNEMONIC`，`AGENT_WALLET_PASSWORD` 用于解锁 2.x 钱包库。如果也在使用 Agent Wallet 3.x，请用 `AGENT_WALLET_DIR` 为 `sun` 进程指定独立的 2.x 目录。2.x 无法读取包含 3.x `wallet_cli` 条目的配置。如需使用环境变量里的私钥，可让 `sun` 读取空目录，并保持 `AGENT_WALLET_PASSWORD` 未设置。交易前请在同一环境运行 `sun --json wallet address`，核对是否为预期的签名地址。
 
 B.AI 的 API Key 在 [控制台](https://chat.bankofai.io/key)获取，通过 wallet-cli 支持的配置方式保存；不要打印或提交凭据。
 
@@ -39,9 +41,9 @@ B.AI 的 API Key 在 [控制台](https://chat.bankofai.io/key)获取，通过 wa
 
 ## wallet-cli {#wallet-cli}
 
-一个独立的 TRON 钱包工具箱。它教你的 AI 通过锁定版 `@tron-walletcli/wallet-cli@4.14.0` npm 包完成 TRON 钱包操作：账户、质押与代理状态查询，TRX/代币转账、质押与资源代理、SR 投票与治理、合约调用、消息签名、交易状态跟踪。所有命令都走 CLI 的机器可读接口（`-o json`）——AI 先看退出码、再看结构化字段，从不靠猜文本。
+`wallet-cli` Skill 使用 `@tron-walletcli/wallet-cli@4.16.0` 执行 TRON 转账、质押、资源代理、SR 投票、权限管理、合约调用、签名和链上查询。Agent 通过 `-o json` 调用 CLI，根据退出码和结构化字段判断结果。
 
-**绝对安全，只看不花钱：**
+**只读查询**
 
 > 用 wallet-cli 查一下我在 Nile 上的账户余额和质押状态。
 
@@ -63,9 +65,9 @@ wallet-cli 是官方钱包与 CLI 接入入口；其他 Skill 和服务端可能
 Agent 执行时，钱包密码只能通过 `--password-stdin` 从受信来源传入——AI 不会把密码放进命令行参数、环境变量或对话里，也永远不会让你在聊天中粘贴密码、助记词或私钥。`import` / `backup` / `delete` / `change-password` 这几类根钱包管理命令**按技能策略仅限你本人执行**：即使你给出确认，AI 也不会代跑。这是技能层面的拒绝，而非 CLI 的强制锁——CLI 自身只对 `import mnemonic` / `import private-key` / `import keystore`（`import watch` 和 `import ledger` 不需要）、`change-password`，以及不带 `--yes` 的 `delete` 强制要求 TTY，`backup` 甚至公开提供了 `--password-stdin` 的用法。主网上任何动钱的操作都会先预览、再等你明确确认。
 :::
 
-注意：wallet-cli 的规范网络标识是十进制 CAIP-2 ID——`tron:728126428`（主网）、`tron:3448148188`（Nile）、`tron:2494104990`（Shasta）；`tron:mainnet` / `tron:nile` / `tron:shasta` 仅作为输入别名被接受。这与 x402 协议元数据中的十六进制标识符（`tron:0x…`）不同；`wallet-cli x402` 仍使用 wallet-cli 的网络标识。
+命令和配置使用十进制 CAIP-2 网络标识 `tron:728126428`（主网）、`tron:3448148188`（Nile）、`tron:2494104990`（Shasta）。CLI 选择网络时也接受 `tron:mainnet`、`tron:nile` 和 `tron:shasta`。当前 x402 路由使用相同的十进制标识。参见 [x402 网络与代币支持](/zh-Hans/x402/core-concepts/network-and-token-support/)。
 
-本技能还支持 TRC20/TRC10 转账与代币查询、质押与 SR 投票，以及账户权限管理（`permission show|update`）。
+DeFi 操作中，`sunswap swap` 和 `sunpump buy`、`sell`、`launch` 使用 TRON 主网。SunSwap V2/V3/V4 流动性操作也可以在 Nile 测试。主网写操作前，Skill 会先执行 `--dry-run`，用自然语言说明预览结果并请求确认，包括所需授权和换币的最低到账量。SunPump 发币由平台创建，代币所有者也由平台选定。参见 [Wallet CLI 命令参考](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)。
 
 ---
 
@@ -73,17 +75,19 @@ Agent 执行时，钱包密码只能通过 `--password-stdin` 从受信来源传
 
 想在 SunSwap 上换币、查行情、管理流动性？对 AI 说下面的话就行。本技能基于 `@sun-protocol/sun-cli`（固定 1.2.2 版，需自行安装：`npm install -g @sun-protocol/sun-cli@1.2.2`），同时支持换币、V2 AMM、V3 集中流动性以及带 hooks 的 V4 池子。
 
-**绝对安全，只看不花钱：**
+**只读查询**
 
 > TRX 现在值多少钱？
 
 > 100 USDT 在 SunSwap 上能换多少 TRX？
 
-> 帮我查看 SunSwap 上收益最高的 10 个池子。
+> 用 `sun --json pool top-apy --page-size 10` 列出榜单前十项，并注明每个池子返回的收益率字段。
 
-> 帮我查看我当前所有的 SunSwap V3 流动性仓位。
+> 帮我查询公开地址 `T...` 持有的 SunSwap V3 流动性仓位。
 
-**需要你确认才会执行（AI 会先把账单给你看）：**
+换币时，`sun swap:quote` 查询兑换路线和预计到账量，`sun --dry-run swap` 展示输入参数后即结束。独立的 SunSwap 和 SunPump Skill 在执行写操作前都应先取得你的确认。`sun-cli` 1.2.2 使用 `--json`、`--output tsv` 或 `--yes` 时都会跳过终端确认提示。
+
+**需要确认的操作**
 
 > 在 Nile 测试网上帮我把 100 TRX 兑换成 USDT。
 
@@ -99,7 +103,9 @@ Agent 执行时，钱包密码只能通过 `--password-stdin` 从受信来源传
 
 > 想搬砖？ "帮我算算 100 U 在 SunSwap 换成 TRX 划不划算？"
 
-> 想挖矿？ "SunSwap 上哪个 V3 池子年化收益最高？帮我分析一下。"
+> 比较第一页 V3 池子返回的 `totalApr`，告诉我这一页里哪个池子的值最高。
+
+可以用 `sun --json pool list --protocol V3 --page 1 --page-size 20` 获取这一页。1.2.2 版的 `pool top-apy` 即使指定 `--protocol V3`，也只向接口发送分页参数。报告收益率时请注明接口返回的字段名。
 
 > 想抄底？ "TRX 现在什么价？再帮我看看这个池子最近 7 天的成交量变化。"
 
@@ -113,7 +119,7 @@ V3 仅支持 `100`、`500`、`3000`、`10000` 四档费率（对应 0.01% / 0.05
 
 想玩 SunPump 上的 meme 币？这个技能基于 `@sun-protocol/sun-cli`（固定 1.2.2 版，需自行安装：`npm install -g @sun-protocol/sun-cli@1.2.2`），帮你发币、查行情、做研究、买卖 meme 币。发币（`sun sunpump launch`）在**服务端完成、无需钱包**：给出名称、符号、描述和 logo，由平台签名并广播创建交易。交易时它会**自动判断交易路径**：还没在 SunSwap V2 上创建交易对的「发射前」代币走 `sun sunpump buy/sell`，已在 SunSwap V2 建好交易对的「发射后」代币走普通 `sun swap`——下单前 AI 会先用 `sunpump state` 帮你确认走哪条路。**sunpump-agent-skill 的所有功能（查询和交易）都只支持 TRON 主网，不支持测试网。**
 
-**绝对安全，只看不花钱：**
+**只读查询**
 
 > SunPump 上 24 小时涨幅前 10 的 meme 币有哪些？
 
@@ -142,7 +148,7 @@ V3 仅支持 `100`、`500`、`3000`、`10000` 四档费率（对应 0.01% / 0.05
 > 想盘点战绩？ "帮我看看钱包 T... 的 SunPump 持仓和买入历史。"
 
 :::tip 发射前 vs 发射后
-SunPump 代币有两种状态：**发射前**（还没在 SunSwap V2 上创建交易对，`state` = 1 TRADING 或 2 READY_TO_LAUNCH）和**发射后**（已在 SunSwap V2 建好交易对，`state` = 3 LAUNCHED）。这里的关键是 **Bonding Curve（发射进度条）**：随着社区买入，meme 币市值逐步增长，进度涨到 100% 后会自动在 SunSwap V2 上创建交易对，代币就「发射」了。AI 会自动选对命令——你不用关心细节，但理解这点能帮你看懂它的操作。
+先用 `sun sunpump state` 查看代币状态。`1 TRADING` 和 `2 READY_TO_LAUNCH` 表示仍可通过绑定曲线买卖，使用 `sun sunpump buy` 或 `sell`。状态变为 `3 LAUNCHED` 后，代币已迁移到 SunSwap V2，使用 `sun swap`。`0 NOT_EXIST` 表示 SunPump 未识别该代币，应停止报价和交易。
 :::
 
 :::caution meme 币风险高
@@ -157,9 +163,13 @@ meme 币波动剧烈、容易被庄家控盘。AI 在给你看代币信息时会
 
 ## sunperp-skill {#sunperp-skill}
 
-想做合约？这个技能帮你看行情、开仓、平仓、设止损。脚本层硬编码的安全锁：最高 20 倍杠杆（可在 `resources/sunperp_config.json` 里调整）、**每次开仓都必须带止损**——你没指定时默认设在距开仓价 5% 的位置，超过 25% 的止损距离会被直接拒绝。平仓单（`reduce_only`）本身就是在降低风险，所以免除强制止损。
+用 `position.js get_leverage` 查看合约当前杠杆。需要调整时，先用 `position.js set_leverage` 设置，下单前再查询一次确认已生效。默认允许设置的上限为 20 倍。`order.js place` 只校验可选参数 `lever_rate` 是否超过上限，发给交易所的订单中没有这个字段。下单数量 `volume` 的单位是合约张数。
 
-**绝对安全，只看不花钱：**
+`order.js place` 会输出交易所的响应。即使命令成功退出，也要检查响应是否报错。下单前指定并保存唯一的 `client_order_id`。如果没有收到响应，重试前先用 `order.js info` 传入 `contract_code` 和原来的 `client_order_id` 查询订单状态。也可以用准确的交易所 `order_id` 查询。如果交易所以 JSON 数字返回订单号，且数值超过 JavaScript 安全整数范围，脚本打印的订单号可能丢失精度。
+
+开仓单默认要求止损，参考价取委托价格。未给价格时，脚本尝试读取最新行情的 `tick.close`。省略 `sl_trigger_price` 时，脚本按参考价下方 5%（买入）或上方 5%（卖出）计算触发价，再四舍五入到小数点后两位。例如，委托价为 `0.05` 的买单会得到同为 `0.05` 的触发价。低价合约应显式传入符合最小报价单位的正数触发价，并核对买单止损低于参考价、卖单止损高于参考价。能取得参考价时，脚本只检查指定的触发价与参考价相差是否超过 25%，两个方向都会接受。只减仓订单（`reduce_only=1`）跳过这项检查。
+
+**只读查询**
 
 > BTC-USDT 永续合约现在什么价格？24h 涨跌和资金费率呢？
 
@@ -169,11 +179,17 @@ meme 币波动剧烈、容易被庄家控盘。AI 在给你看代币信息时会
 
 **需要你确认才会执行：**
 
-> 以市价在 SunPerp 开 1 张 BTC-USDT 多单，10 倍杠杆，设置 5% 止损。
+> 先查 BTC-USDT 当前杠杆，再给我看一笔 10 倍杠杆、止损 5% 的市价多单，数量 1 张。调整杠杆或下单前先让我确认。
 
-> 平掉我所有的 BTC-USDT 仓位。
+> 列出我的 BTC-USDT 仓位，告诉我准备平掉哪些方向的仓位，等我确认后再平仓。
 
-> 从 SunPerp 提现 10 USDT 到我的链上地址。
+只平一个合约时，先用 `position.js list contract_code=BTC-USDT` 查询持仓。对每个已确认要平的仓位，将它的 `contract_code`、`margin_mode` 和 `position_side` 传给 `order.js close`。单向持仓用 `both`，双向持仓按实际方向填 `long` 或 `short`。`order.js close_all` 会平掉整个账户的仓位，即使传入合约代码也会忽略。
+
+> 我想从 SunPerp 提现 10 USDT，请先列出收款地址、金额和手续费，等我确认。
+
+提现需要具有 **Withdraw** 权限的 SunPerp API Key。运行 `wallet.js withdraw` 前，请确认提现信息，并检查是否已配置 `TRON_PRIVATE_KEY`。脚本先提交申请，再检查签名密钥。如果打印 nonce 后报缺少密钥，表示 SunPerp 已受理申请，脚本停在确认之前。
+
+分步签名时，`wallet.js apply` 返回 nonce、待签内容和到期时间，`wallet.js confirm` 接收 nonce 和签名。交易所以 HTTP 200 返回业务错误时，这两条命令仍可能退出 `0`。请检查响应中的 `status` 和 `error-code`，再决定是否继续或报告成功。
 
 **实战场景：**
 
@@ -187,7 +203,7 @@ meme 币波动剧烈、容易被庄家控盘。AI 在给你看代币信息时会
 
 ## tronscan-skill {#tronscan-skill}
 
-想查链上发生了什么？这个技能帮你查账户、交易、代币、区块和全网统计。**纯查询，绝对安全，不花一分钱，不需要任何密码。** 非常适合作为你的第一个技能来上手。
+随包脚本查询 TRON 主网的账户、交易、代币、区块和网络统计。默认通过 BofAI 代理查询，设置 `TRONSCAN_API_KEY` 后直连配置中的 TronScan API。传入 `--network` 或设置 `TRON_NETWORK` 都不会将这些脚本切换到测试网。
 
 > 帮我查询地址 TDqSq...xxxxx 的完整账户信息和持仓。
 
@@ -197,13 +213,20 @@ meme 币波动剧烈、容易被庄家控盘。AI 在给你看代币信息时会
 
 > 给我一份 TRON 全网概览：当前 TPS、超级代表数量、账户总数。
 
-> 查询地址 TXX... 最近 20 笔 USDT 转账记录。
+查询转出的 USDT 时，将 `ADDRESS` 设为发送方的主网公开地址，在 `tronscan-data-lookup` 目录运行以下命令。脚本会把 `--direction` 原样传给 TronScan 的 `/api/transfer/trc20`。用 `1` 查转出，返回记录的 `from` 应为该地址。用 `2` 查转入，对应字段为 `to`。[TronScan 接口文档](https://docs.tronscan.org/en/api/wallet/transfer-trc20)
+
+```bash
+node scripts/transfer.js --trc20 "$ADDRESS" --direction 1 \
+  --token TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t --limit 20 --start 0
+```
 
 **实战场景：**
 
 > 发现了一个新币，想看靠不靠谱？ "帮我查一下代币 TXX... 的持仓分布和合约验证状态。"
 
-> 追踪鲸鱼动向？ "查一下地址 TXX... 最近 24 小时内超过 10 万 USDT 的所有交易。"
+> 过去 24 小时里，这个地址转出的 USDT 中有哪些单笔超过 10 万？
+
+用毫秒时间戳设置 `--start_timestamp` 和 `--end_timestamp`，再用 `--start` 翻页。`start + limit` 最大为 10,000，记录更多时需缩短每次查询的时间范围。筛选单笔超过 10 万 USDT 的转账时，将原始 `amount` 按整数与 `100000000000` 比较，只保留严格大于该值的记录。
 
 > 核实一笔转账？ "帮我查一下这笔交易到底成功了没有：abc123..."
 
@@ -211,45 +234,41 @@ meme 币波动剧烈、容易被庄家控盘。AI 在给你看代币信息时会
 
 ## usdd-skill {#usdd-skill}
 
-想玩转 TRON 生态的超额抵押稳定币 **USDD**？这个技能基于 JUST Protocol，支持通过 PSM（Peg Stability Module）进行 1:1 USDT ↔ USDD 兑换，查询金库（CDP）仓位和协议参数，查看 USDD/USDT/USDC/TRX/JST 余额。
+这个 Skill 使用随包提供的 TRON 主网合约地址，可以查询 PSM（锚定稳定模块）、USDD 金库和代币余额，也可以通过 PSM 兑换 USDT 和 USDD。默认网络是 `mainnet`。
 
-**绝对安全，只看不花钱：**
+**只读查询**
 
-> 帮我看看 PSM 当前状态：费率、USDT 储备金、USDD 总供应量。
+> 查一下 PSM 当前的手续费率、可用 USDT 储备和 USDD 总供应量。
 
-> 查一下我的 USDD、USDT 和 JST 余额。
+> 查一下指定地址的 USDD、USDT 和 JST 余额。
 
-> 列出所有 USDD 金库类型（TRX-A、TRX-B、sTRX-A、USDT-A 等），以及它们的债务上限和稳定费率。
+> 列出各类金库的链上债务和债务上限。TRX-A 在配置文件里的稳定费率是多少？
 
-> 查一下 CDP 仓位 #42 的抵押品、债务和抵押率。
+> 查一下 CDP #42 的抵押品、债务和按 Vat 的 `spot` 计算的抵押率。
 
-**需要你确认才会执行（AI 会先把账单给你看）：**
+`balance.js` 会逐个代币查询余额。某个代币查询失败时，它仍返回这一项，`balance` 为 `"0"`，并带有 `error`。统计持仓前先检查每项的 `error`，将失败项标为余额未知。
 
-> 通过 PSM 用 1000 USDT 兑换 1000 USDD（零手续费）。
+`psm-info.js` 从合约读取 `tin` 和 `tout` 两项费率。`vault-info.js` 从链上读取债务和债务上限，`stability_fee_pct` 来自随包的 `resources/usdd_contracts.json`。金库功能只支持查询。
 
-> 通过 PSM 把 500 USDD 赎回成 500 USDT。
+汇总债务前先检查 `vaults` 数组里每一项的 `error`。若只有部分读取成功，应把这些金库的债务之和标为小计，并列出缺少哪些金库。如果全部读取失败，即使命令正常退出，总债务也应标为未知。查询单个 CDP 时，`--cdp` 应传入 JavaScript 安全整数范围内的十进制正整数。例如，传入 `42x` 实际会查询 42 号 CDP，脚本不会提示输入错误。
 
-**实战场景：**
+**兑换预览与执行**
 
-> 第一次接触 USDD？ "帮我通过 PSM 用 1000 USDT 换成 USDD"——1:1 兑换，目前零手续费，自动处理 TRC20 授权。
+> 预览卖出 1000 USDT 换 USDD，告诉我是否需要授权。
 
-> 查看金库健康度？ "帮我列出所有金库类型和它们的稳定费率。"（TRX-A/B/C = 5%，sTRX-A = 1%，USDT-A = 0%）
+> 我想收到 500 USDT。先查 PSM 手续费率和储备，再用 USDD 购买这 500 USDT 做一次预览。
 
-> 关注某个具体 CDP？ "查一下 CDP #42 的抵押率。"
+`psm-swap.js sell 1000` 的金额是**付出的 USDT**，`buy 500` 的金额是**要收到的 USDT**。先加 `--dry-run` 查看余额和授权。余额不足时，结果的 `status` 为 `failed`。预览按两种代币等值检查，未计入 PSM 手续费。购买前还需核对可用 USDT 储备。
 
-:::tip PSM vs. 金库
-PSM 支持 **USDT ↔ USDD 即时 1:1 兑换**——是获取 USDD 最简单的方式。金库/CDP 仓位（通过抵押 TRX 等资产铸造 USDD）在本技能中为只读——你可以查询，但不能直接开仓、抵押、还款。
-:::
+买卖两个方向都请传正数，最多六位小数。`amount_usdt` 会原样回显输入，传给 PSM 合约的 USDT 数量则截断为六位小数。例如 `1.2345678` 会显示在结果里，合约参数实际为 `1234567` 个最小单位。买入时，脚本仍按输入的 USDD 精度检查余额和授权，因此额外的小数位还会影响预检。
 
-:::caution PSM 储备可能枯竭
-用 USDD 赎回 USDT 前，先用 `psm-info` 查一下——如果 USDT 储备不足，`buyGem` 会失败。USDD（18 位精度）和 USDT（6 位精度）的差异，技能会自动处理。
-:::
+额度不足时，脚本会提交一笔 `MaxUint256` 授权交易。卖出时授权 GemJoin 使用 USDT，买入时授权 PSM 使用 USDD。脚本在标准错误输出的 `Approval tx:` 后打印授权交易 ID，等待额度生效后才发送兑换。如果等待或后续兑换失败，标准输出可能只剩 `error`。重试前请用日志里的授权交易 ID 核对回执，并查询当前额度。兑换已提交时，用 `status: "submitted"` 结果中的 `tx_id` 核对兑换回执和实际到账金额。
 
 ---
 
 ## 推荐学习路径
 
-**从这里开始——零风险，零配置：** 用 tronscan-skill 查账户、看交易，用 sunswap 查价格和报价。纯查询，不花钱，不需要密码。
+**从只读查询开始。** 用 TronScan Skill 查账户和交易，或用 SunSwap Skill 查价格和报价。这些查询无需配置钱包。
 
 **接下来——用假钱练手：** 按 [sunswap](#sunswap) 的说明配置它自己的钱包凭据，然后在 Nile 测试网上试试换币和流动性操作。转账、质押则需配置 [wallet-cli](/zh-Hans/wallet-cli/quickstart/)——它的账户不会共享给 sunswap。确认 AI 的表现完全符合预期。
 

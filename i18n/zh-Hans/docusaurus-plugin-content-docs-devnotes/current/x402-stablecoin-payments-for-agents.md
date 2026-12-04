@@ -91,9 +91,9 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 ### 4.4 Batch Settlement：高频微支付的通道方案
 
-`batch-settlement` 面向连续、高频且单笔金额较小的服务调用。付款方先创建通道并 Deposit，之后每次消费由链下签名的累积 Voucher 表示；服务端验证 Voucher 后即可交付服务，再按请求数量、累计金额或时间窗口批量 Claim/Settle。这样无需让每一次 Agent 工具调用都等待链上交易。
+`batch-settlement` 面向连续、高频且单笔金额较小的服务调用。付款方先创建通道并 Deposit，之后每次消费由链下签名的累积 Voucher 表示；服务端验证 Voucher 后即可交付服务，再按请求数量、累计金额或时间窗口批量 Claim/Settle。首次开通道和追加存款需要等待链上入金；现有余额足够时，服务端可以在本地完成凭证扣费。
 
-它并非单笔支付的简单替代。通道资金会被预先占用，客户端和服务端都需要管理 Voucher 状态、有效期、重放防护、失败重试与最终对账。因此，它适合持续检索、行情订阅、多轮推理和 Agent 工作流；偶发的单次调用通常仍以 `exact` 或 `upto` 更为直接。
+它并非单笔支付的简单替代。通道资金会被预先占用，客户端和服务端都需要管理 Voucher 状态、待处理请求的超时、重放防护、失败重试与最终对账。因此，它适合持续检索、行情订阅、多轮推理和 Agent 工作流；偶发的单次调用通常仍以 `exact` 或 `upto` 更为直接。
 
 ### 4.5 支付方案选择
 
@@ -120,9 +120,9 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 - **Voucher**：每次调用由 Agent 签署一张累积凭证，核心字段是 `maxClaimableAmount`。它表示「截至这次调用，服务方最多可领取多少」，而不是一笔孤立的小额转账。
 - **Claim**：服务方提交一张或多张最新 Voucher，将可领取金额登记到链上 `totalClaimed`。这一步确认债权，但不一定立即转出 Token。
 - **Settle**：将同一收款方、同一 Token 下已登记的金额合并转出。一次 `settle` 可以覆盖多个通道和大量请求，这才是 batch 的主要成本优势。
-- **Refund / Withdraw**：合作退款可立即退回未用余额；若服务方不配合，付款方可发起带等待期的单边提现，保障资金不会永久锁定。
+- **Refund / Withdraw**：在 TRON SDK 2.1.6 中，协作退款需要通道收款方授权者的退款签名。退款附带领取操作时，还需领取签名。付款方也可发起单方提款，等待通道约定的期限后取回未领取的余额。[退款要求](/zh-Hans/x402/core-concepts/facilitator/#facilitator-235)。
 
-累积 Voucher 也是防重放的关键。第 N 次调用的上限等于「已计费累计金额 + 本次可接受的上限」，因此新凭证天然覆盖上一个较低的上限；服务端只需保留最新状态，旧凭证即使被重放也无法增加可领取金额。客户端在继续签署前应核对 `chargedAmount`、累计金额、通道余额和 `channelId`，不一致时停止签署并进入恢复或提现流程。
+每张 Voucher 的签名上限等于已确认的累计费用加本次报价。如果下次报价变低，新签上限可能低于上一张。资源服务器记录实际累计费用，并在处理请求时为该通道保留一个待处理位置。链上领取则按已领取总额记账。客户端在继续签署前应核对 `chargedAmount`、累计金额、通道余额和 `channelId`，不一致时停止签署并进入恢复或提现流程。
 
 ### 5.3 完整流程
 
@@ -130,18 +130,20 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 图中的流程可分为三个阶段。前两阶段分别解决「如何建立可支付余额」与「如何在不等待链上确认的情况下连续调用」；第三阶段才把累积的消费正式结算。
 
-#### 阶段一：开通道（首次链上交易）
+#### 阶段一：为通道存款
 
-1. **客户端提交 Deposit 载荷**：首次使用或通道余额耗尽时，Agent Wallet 发送 `ChannelConfig`、首张 Voucher 与 Token 存款授权。`ChannelConfig` 固定付款方、收款方、Token、授权方、提现等待期与 salt，并派生确定性的 `channelId`。
+1. **客户端提交 Deposit 载荷**：首次使用或可用余额不足以覆盖下一次报价时，Agent Wallet 发送 `ChannelConfig`、首张 Voucher 与 Token 存款授权。`ChannelConfig` 固定付款方、收款方、Token、授权方、提现等待期与 salt，并派生确定性的 `channelId`。
 2. **Resource Server 请求验证与存款**：服务端将载荷交给 Facilitator，执行 `/verify` 和 `/settle(deposit)`；Facilitator 验证签名与存款授权后，把资产存入通道托管合约。
 3. **通道准备就绪**：链上通道保存资金与初始状态。此后付款方不必为每次调用再提交链上交易；Facilitator 负责该次链上操作的资源费用。
+
+Nile USDT 使用 Permit2。若额度为零，自付资源的买家还需要先签署并广播一笔代币授权交易，之后 Facilitator 才能提交通道存款。
 
 #### 阶段二：高频请求（本地签名，链下执行）
 
 1. **客户端签署新的累积 Voucher**：每次请求，Agent Wallet 将 `maxClaimableAmount` 更新为「历史已计费累计金额 + 本次可接受的最高费用」，并只在本地完成签名。
-2. **服务端本地验签并执行业务**：Resource Server 验证 Voucher、通道配置、累计上限与余额，无需为这一笔请求访问链上；验证通过后立即执行推理、检索或其他付费服务。
+2. **验证凭证并执行业务**。链上状态缓存仍然有效，且付款授权者为非零地址时，资源服务器可以本地验证凭证、通道配置、累计上限和余额。缓存缺失或过期时，服务器通过 Facilitator 核验最新链上状态，验证通过后再执行推理或检索。
 3. **服务端回传计费快照**：服务端返回 `200 OK`、本次实际 `chargedAmount` 与 `channelState`。实际费用不得超过 Voucher 的上限；客户端在下一次签名之前核对金额、累计值、余额和 `channelId`。
-4. **新凭证覆盖旧凭证**：同一通道重复 N 次后，服务端只需持久化最新的累积 Voucher 与 `chargedCumulativeAmount`。较低金额的旧凭证不会增加可领取金额，因此无需为每笔调用单独管理 nonce。
+4. **保存结算状态。** 服务端原子保存最新签名凭证和实际累计费用。链上 Claim 只领取尚未登记的差额。Voucher 签名绑定 `channelId` 与 `maxClaimableAmount`，没有逐次请求的 nonce 或到期时间。
 
 #### 阶段三：批量结算（按策略上链）
 
@@ -170,19 +172,19 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 设想一个研究 Agent 正在完成一项跨来源的分析任务。它需要连续调用同一个推理服务：先摘要一批文档，再做多轮追问、抽取结构化结论，最后生成报告。每次调用的金额很小，但整个任务可能在几十分钟内产生数十到数百次请求。
 
-如果每次推理都单独在 TRON 上结算，服务响应会被链上交互拖慢，网络成本也会吞噬微支付的经济性。这里采用 `batch-settlement`：Agent 首次调用时在 **TRON Nile** 上以 TRC-20 USDT 或 USDD 打开并充值支付通道；随后每次推理只签署一张递增的 Voucher；推理服务即时返回结果，并在后台把多次消费合并领取。
+如果每次推理都单独在 TRON 上结算，服务响应会被链上交互拖慢，网络成本也会吞噬微支付的经济性。这里采用 `batch-settlement`：Agent 首次调用时在 **TRON Nile** 上以 TRC-20 USDT 或 USDD 打开并充值支付通道；通道可用余额足够时，每次推理签署一张累积 Voucher；推理服务即时返回结果，并在后台把多次消费合并领取。
 
 ### 6.2 推理服务的计费模型
 
-与固定价格天气查询不同，推理成本取决于模型、上下文长度和生成长度。服务端应在 402 要求中明确 `network=TRON_NILE`、可接受的 TRC-20 资产（如 USDT 或 USDD）和本次调用的**最高费用**，并将输入 Token 单价、输出 Token 单价、模型等级和最小计费单位写清楚。Agent 的预算策略据此决定是否签署 Voucher；服务完成后，实际费用必须不超过该次上限。
+与固定价格天气查询不同，推理成本取决于模型、上下文长度和生成长度。服务端应在 402 要求中明确 `network: "tron:3448148188"`（SDK 常量 `TRON_NILE`）、可接受的 TRC-20 资产（如 USDT 或 USDD）和本次调用的**最高费用**，并将输入 Token 单价、输出 Token 单价、模型等级和最小计费单位写清楚。Agent 的预算策略据此决定是否签署 Voucher；服务完成后，实际费用必须不超过该次上限。
 
-一次成功的推理响应除模型结果外，还应返回以下可审计信息：
+首次存款和追加存款的回执用顶层 `amount` 表示本次存入通道的金额，用 `transaction` 返回存款交易哈希。余额足够时，链下 Voucher 的 `transaction` 为空字符串。两条路径都从 `extra.chargedAmount` 读取本次服务费。Nile USDT 金额是最小单位的整数字符串，1 USDT 等于 1,000,000 个最小单位。模型结果和用量明细由推理服务在响应正文中提供。
 
 | 返回字段 | 推理服务中的含义 | Agent 的核对动作 |
 | --- | --- | --- |
 | `chargedAmount` | 本次实际收费 | 不得超过本次签署的最高费用。 |
-| `channelState.chargedCumulativeAmount` | 本任务在该通道上的累计消费 | 必须等于上次累计值加本次实际收费。 |
-| `channelState.balance` | 通道剩余可用资金的依据 | 余额不足时停止继续调用或充值新通道。 |
+| `channelState.chargedCumulativeAmount` | 该通道历次请求的累计消费 | 必须等于上次累计值加本次实际收费。 |
+| `channelState.balance` | 用于核对下次签名上限的通道余额 | 余额减去累计费用不足以覆盖下次报价时，向该通道追加存款或停止调用。 |
 | 使用量明细 | 输入/输出 Token、模型版本、计费规则版本 | 用于账单解释、成本分析和异常审计。 |
 
 这样，Batch Settlement 只负责把多次已授权的消费聚合结算；「本次推理究竟为什么收费」仍由推理服务的计量系统负责，并应随结果一同公开给付款方。
@@ -192,7 +194,7 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 假设 Agent 在 TRON Nile 上获得 5 USDT 的研究预算，要对 40 份材料做摘要、交叉提问和报告生成。服务将单次推理的上限设为 0.10 USDT，实际价格按输入/输出 Token 计算。支付过程可以这样理解：
 
 1. **任务开始**：Agent 使用 TRON 钱包在首次调用时打开通道并 Deposit 5 USDT。它不需要预先知道每次推理的精确成本，只需确认每次最高不超过 0.10 USDT、总任务不超过 5 USDT。
-2. **第 1 次摘要**：Agent 签署最高 0.10 USDT 的 Voucher；服务实际使用 12,000 输入 Token 和 800 输出 Token，计费 0.042 USDT。响应返回摘要、`chargedAmount=0.042` 以及累计消费 `0.042`。
+2. **第 1 次摘要**：Agent 签署最高 0.10 USDT 的 Voucher；服务实际使用 12,000 输入 Token 和 800 输出 Token，计费 0.042 USDT。响应返回摘要、`extra.chargedAmount="42000"` 以及 `extra.channelState.chargedCumulativeAmount="42000"`。
 3. **后续推理**：第 2 次调用前，Agent 以已确认的 `0.042` 为基础签署新的累积上限。随着多轮检索、比较和改写进行，服务持续返回 Token 用量与新的累计值；Agent 发现任何金额、通道或计量规则不一致时立即停止签署。
 4. **达到结算阈值**：例如累计消费到 1 USDT 或经过 10 分钟，服务端通过 TRON Facilitator 将该通道及其他用户通道的最新 Voucher 批量 Claim，再按收款方与 TRC-20 Token 集中 Settle。模型调用本身始终不等待这次链上操作。
 5. **任务结束**：报告生成完成时，假设 80 次调用实际消费 3.16 USDT。已签 Voucher 使服务方可以领取这部分费用；未消费的 1.84 USDT 通过合作 Refund 或提现流程回到 Agent。
@@ -201,64 +203,162 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 ### 6.4 最小参考实现
 
-仓库的 [examples/typescript](https://github.com/BofAI/x402/tree/main/examples/typescript) 提供了与上述 **TRON Nile** 结构相同的可运行参考实现：它以 `GET /weather` 代替推理端点，但首笔 TRC-20 Deposit、后续 Voucher 与后台 Claim/Settle 的路径完全一致。要将它用于推理服务，只需把路由业务替换为模型调用，并保留 `batch-settlement` 的 TRON 支付注册与通道管理。
+下列代码对应 [v2.1.6 的批量结算示例](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript/servers/batch-settlement)。示例的 `GET /weather` 固定收取 0.001 Nile USDT。推理服务若按用量收费，需将路由报价设为单次上限，在 Express 处理函数返回正文前调用 `setSettlementOverrides(res, { amount: "42000" })`（从 `@x402/express` 导入）。这里的 `"42000"` 来自本次计量，表示 0.042 USDT。省略覆盖时按报价结算。
 
-Facilitator 是这条 TRON 路径中不可缺少的结算服务。最小接入建议优先使用 BANK OF AI 官方托管 Facilitator。两者是同一个地址：`https://facilitator.bankofai.io` 同时服务 TRON 主网与 Nile——把 `FACILITATOR_URL` 指向它，网络在注册 scheme 时选择即可。它负责验证、Deposit、Claim、Settle 与 Refund 的链上执行。
+官方 Facilitator 同时服务 TRON 主网和 Nile。生产配置对匿名请求按每个 IP 每分钟 10 次限流，持有效 API Key 时按每个 Key 每分钟 1,000 次限流；`/verify` 与 `/settle` 在每个实例上分别计数。
 
 ```ts
-import { HTTPFacilitatorClient } from "@bankofai/x402-core/server";
+import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 
+const apiKey = process.env.FACILITATOR_API_KEY?.trim();
 const facilitator = new HTTPFacilitatorClient({
-  url: "https://facilitator.bankofai.io", // 同时服务 TRON 主网与 Nile
-  // 生产环境请附上密钥，脱离官方 /settle 的匿名档位
-  //（每个 IP 每分钟 1 次）：
-  // createAuthHeaders: async () => {
-  //   const h = { "X-API-KEY": process.env.FACILITATOR_API_KEY! };
-  //   return { verify: h, settle: h, supported: h };
-  // },
+  url: "https://facilitator.bankofai.io",
+  timeoutMs: 120_000,
+  ...(apiKey && {
+    createAuthHeaders: async () => {
+      const headers = { "X-API-KEY": apiKey };
+      return { verify: headers, settle: headers, supported: headers };
+    },
+  }),
 });
+const resourceServer = new x402ResourceServer(facilitator);
 ```
 
-客户端的关键是注册 `BatchSettlementTronScheme`，再将普通 `fetch` 包装为具备支付能力的请求函数：
+在上游仓库的 `examples/typescript` 目录将 `.env-batch.example` 复制为 `.env-batch`。将 `TRON_ADDRESS` 设为卖家的 Nile 收款地址。使用上文的托管 Facilitator 时，将 `FACILITATOR_URL` 设为 `https://facilitator.bankofai.io`，模板默认连接 `http://localhost:4042`。安装并构建示例依赖后运行 `pnpm dev:batch-server`。在买家进程中，将 `X402_EXPECTED_PAY_TO` 设为同一卖家地址。下面的客户端只接受这条固定报价。首次存入相当于 5 次报价的 0.005 USDT；要实现第 6.3 节中 5 USDT 的首次存款，还须显式设置存款金额，并将 Core 默认的 1 美元单笔限额提高到至少 5 美元。任务总预算需要跨存款和追加存款累计控制。
 
 ```ts
-import { resolveWallet } from "@bankofai/agent-wallet";
-import { x402Client, wrapFetchWithPayment } from "@bankofai/x402-fetch";
+import { resolveWallet, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
+import { x402Client } from "@x402/core/client";
+import { decodePaymentSignatureHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import { wrapFetchWithPayment } from "@x402/fetch";
 import { createClientTronSigner, TRON_NILE } from "@bankofai/x402-tron";
 import { BatchSettlementTronScheme } from "@bankofai/x402-tron/batch-settlement/client";
+import { isBatchSettlementDepositPayload, isBatchSettlementVoucherPayload } from "@bankofai/x402-tron/batch-settlement";
 
-const wallet = (await resolveWallet({ network: TRON_NILE })) as
-  Parameters<typeof createClientTronSigner>[0];
-const signer = await createClientTronSigner(wallet, { network: TRON_NILE });
-const client = new x402Client((_version, accepts) =>
-  accepts.find((item) =>
-    item.scheme === "batch-settlement" && item.network === TRON_NILE,
-  )!,
-);
+const payTo = process.env.X402_EXPECTED_PAY_TO?.trim();
+if (!payTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's Nile payout address");
+const wallet = await resolveWallet({ network: TRON_NILE });
+function supportsTypedData(w: Wallet): w is Wallet & Eip712Capable {
+  return "signTypedData" in w && typeof w.signTypedData === "function";
+}
+if (!supportsTypedData(wallet)) throw new Error("The Nile wallet must support typed-data signing");
+const signer = await createClientTronSigner(wallet, {
+  network: TRON_NILE, apiKey: process.env.TRON_GRID_API_KEY,
+});
+const client = new x402Client();
+client.register(TRON_NILE, new BatchSettlementTronScheme(signer, {
+  depositPolicy: { depositMultiplier: 5 },
+}));
+client.registerPolicy((_version, offers) => offers.filter(offer =>
+  offer.scheme === "batch-settlement" && offer.network === TRON_NILE &&
+  offer.asset === "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf" &&
+  offer.payTo === payTo && offer.amount === "1000"
+));
 
-client.register(
-  TRON_NILE,
-  new BatchSettlementTronScheme(signer, {
-    depositPolicy: { depositMultiplier: 5 },
-  }),
-);
+function settlementHeader(headers: Headers): string | null {
+  const current = headers.get("PAYMENT-RESPONSE");
+  if (current) return current;
+  return headers.get("X-PAYMENT-RESPONSE") ?? current;
+}
 
-const paidFetch = wrapFetchWithPayment(fetch, client);
-const response = await paidFetch("https://inference.example.com/v1/generate");
+const paidFetch = wrapFetchWithPayment(async (input, init) => {
+  const request = new Request(input, init);
+  const signature = request.headers.get("PAYMENT-SIGNATURE");
+  if (!signature) {
+    const result = await fetch(request);
+    if (settlementHeader(result.headers) !== null) {
+      throw new Error("Received a settlement receipt before sending a signed payment");
+    }
+    return result;
+  }
+
+  const payment = decodePaymentSignatureHeader(signature);
+  const payload = payment.payload;
+  const isDeposit = isBatchSettlementDepositPayload(payload);
+  if (!isDeposit && !isBatchSettlementVoucherPayload(payload)) {
+    throw new Error("Expected a signed deposit or voucher for GET /weather");
+  }
+  const reference = `channel ${payload.voucher.channelId}, signed cap ${payload.voucher.maxClaimableAmount}`;
+  let result: Response;
+  try {
+    result = await fetch(request);
+  } catch (cause) {
+    throw new Error(`No payment response for ${reference}. Check the original request before retrying.`, { cause });
+  }
+  const header = settlementHeader(result.headers);
+  if (header === null) {
+    if (result.status === 402 && result.headers.has("PAYMENT-REQUIRED")) return result;
+    throw new Error(`HTTP ${result.status} without a receipt for ${reference}. Check the original request before retrying.`);
+  }
+  let receipt: ReturnType<typeof decodePaymentResponseHeader>;
+  try {
+    receipt = decodePaymentResponseHeader(header);
+  } catch (cause) {
+    throw new Error(`Unreadable receipt for ${reference}. Check the original request before retrying.`, { cause });
+  }
+  if (receipt.success !== true) return result;
+  const state = receipt.extra?.channelState;
+  const charged = receipt.extra?.chargedAmount;
+  if (receipt.network !== TRON_NILE || charged !== "1000" ||
+      typeof state !== "object" || state === null || !("channelId" in state) ||
+      typeof state.channelId !== "string" ||
+      state.channelId.toLowerCase() !== payload.voucher.channelId.toLowerCase()) {
+    throw new Error(`Check the receipt for channel ${payload.voucher.channelId} before retrying`);
+  }
+  if (isDeposit) {
+    const tx = typeof receipt.transaction === "string" ? receipt.transaction.replace(/^0x/i, "") : "";
+    if (!/^[0-9a-f]{64}$/i.test(tx) || /^0+$/.test(tx) || receipt.amount !== payload.deposit.amount) {
+      throw new Error(`Check the deposit amount and transaction for channel ${payload.voucher.channelId} before retrying`);
+    }
+  } else if (receipt.transaction !== "") {
+    throw new Error(`Unexpected transaction on an off-chain voucher receipt for channel ${payload.voucher.channelId}`);
+  }
+  const expectedTotal = BigInt(payload.voucher.maxClaimableAmount) - BigInt(payment.accepted.amount) + BigInt(charged);
+  const balance = "balance" in state ? state.balance : undefined;
+  if (typeof balance !== "string" || !/^[0-9]{1,39}$/.test(balance) ||
+      BigInt(balance) >= 2n ** 128n || BigInt(balance) < expectedTotal ||
+      (isDeposit && BigInt(balance) < BigInt(payload.deposit.amount))) {
+    throw new Error(`Invalid balance for channel ${payload.voucher.channelId}. Check the channel before retrying.`);
+  }
+  if (!("chargedCumulativeAmount" in state) || state.chargedCumulativeAmount !== String(expectedTotal)) {
+    throw new Error(`Unexpected cumulative charge for channel ${payload.voucher.channelId}. Check the original request before retrying.`);
+  }
+  return result;
+}, client);
+const response = await paidFetch("http://localhost:4041/weather", { redirect: "manual" });
+const header = settlementHeader(response.headers);
+if (!header) throw new Error(`GET /weather returned HTTP ${response.status} without a receipt. Check the request before retrying.`);
+const receipt = decodePaymentResponseHeader(header);
+if (receipt.success !== true) {
+  throw new Error(`Check the original payment before retrying: HTTP ${response.status}, ${JSON.stringify(receipt)}`);
+}
+const charge = JSON.stringify(receipt.extra?.channelState);
+if (!response.ok) {
+  throw new Error(`Already charged, but GET /weather returned HTTP ${response.status}. Ask the seller for the result using ${charge}. Do not pay again.`);
+}
+const body = await response.json().catch(() => undefined);
+if (typeof body?.report?.weather !== "string" || !body.report.weather.trim() || !Number.isFinite(body.report.temperature)) {
+  throw new Error(`Already charged, but the weather report is missing or invalid. Contact the seller with ${charge}. Do not pay again.`);
+}
+console.log(body.report);
 ```
 
-服务端则注册同一 TRON scheme，并把通道管理器放在后台运行：注意导入路径：客户端与服务端的类名同为 `BatchSettlementTronScheme`，只靠子路径区分，因此服务端文件必须从 `/batch-settlement/server` 导入——客户端那个类没有 `createChannelManager`。
+服务端从 `/batch-settlement/server` 导入 scheme。下例每 60 秒检查可领取的凭证，每 120 秒检查待转账资金。按金额筛选通道需要配置 `selectClaimChannels`。若要在付款方发起提现时领取，应用还需监测链上提现请求。默认通道存储在进程内。要在重启后保留未领取的凭证，应向服务端 scheme 传入持久化的 `storage`。
 
 ```ts
 import { BatchSettlementTronScheme } from "@bankofai/x402-tron/batch-settlement/server";
+import { TRON_NILE } from "@bankofai/x402-tron";
 
-const scheme = new BatchSettlementTronScheme(process.env.TRON_ADDRESS!);
+const payTo = process.env.TRON_ADDRESS?.trim();
+if (!payTo) throw new Error("Set TRON_ADDRESS to the Nile payout address");
+const scheme = new BatchSettlementTronScheme(payTo);
 resourceServer.register(TRON_NILE, scheme);
 
 scheme.createChannelManager(facilitator, TRON_NILE).start({
   claimIntervalSecs: 60,
   settleIntervalSecs: 120,
   maxClaimsPerBatch: 100,
+  onError: error => console.error("Batch settlement job failed", error),
 });
 ```
 
