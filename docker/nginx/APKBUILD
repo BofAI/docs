@@ -1,5 +1,5 @@
 pkgname=nginx
-pkgver=1.31.9
+pkgver=1.31.10
 pkgrel=0
 pkgdesc="NGINX HTTP server for BofAI docs"
 url="https://nginx.org/"
@@ -35,5 +35,5 @@ package() {
 }
 
 sha512sums="
-282f12d4106b49f2e715defdea6855ecf32fe5957a8c61c19ed0ca73bad5ea737c47f73dd8c5fa2cfe67f441d2912cedc3649b5d00fce895537f54eb9f765210  nginx-1.31.9.tar.gz
+3c0cb11d42038bd76d6d49de23cdd309531b98fe500d355f2d2e2bbdfa2fcf7619cace551db286119a56ad23b8b282bc8aeaeb9c3383f7cab70e328eca7b2b33  nginx-1.31.10.tar.gz
 "
