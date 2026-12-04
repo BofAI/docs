@@ -163,6 +163,10 @@
     "message": "智谱 AI（GLM）",
     "description": "The label for the Z.AI model category in sidebar docsSidebar"
   },
+  "sidebar.docsSidebar.doc.GLM-5.4": {
+    "message": "GLM-5.4",
+    "description": "The label for the GLM-5.4 model document in sidebar docsSidebar"
+  },
   "sidebar.docsSidebar.category.Moonshot AI (Kimi)": {
     "message": "Moonshot AI（Kimi）",
     "description": "The label for the Moonshot AI model category in sidebar docsSidebar"
@@ -174,6 +178,10 @@
   "sidebar.docsSidebar.category.MiniMax": {
     "message": "MiniMax",
     "description": "The label for the MiniMax model category in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.doc.MiniMax-M4": {
+    "message": "MiniMax-M4",
+    "description": "The label for the MiniMax-M4 model document in sidebar docsSidebar"
   },
   "sidebar.docsSidebar.category.OpenClaw": {
     "message": "OpenClaw 集成",
