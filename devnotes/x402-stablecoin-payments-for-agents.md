@@ -46,27 +46,29 @@ In this layering, x402 is the open payment protocol in the infrastructure and st
 
 ### 3.1 The participants
 
-- **AI agent and Agent Wallet**: the agent decides whether to buy a resource; the wallet holds keys, checks budget and policy, and produces a TIP-712 signature for the payment requirement. Private keys should never be handed to the Resource Server or Facilitator.
-- **Resource Server**: serves the protected resource, generates Payment Requirements, and delivers content or performs the service once verification and settlement succeed.
+- **AI agent and Agent Wallet**. The client checks the offer against the agent’s budget and approved recipient. Agent Wallet signs the selected scheme’s authorization through its configured signer. The Resource Server and Facilitator receive the signed payload.
+- **Resource Server**. It quotes the price, handles the protected request and returns the payment result. The payment flow determines when the handler runs relative to settlement.
 - **Facilitator**: verifies payment credentials per network and scheme, simulates or submits on-chain settlement, and returns an auditable result. It can be deployed independently, or the server can take on the same logical responsibility.
 - **Blockchain network and payment contracts**: carry the assets, authorizations, and settlement transactions; different schemes may rely on different contracts or proxies. The payment flow diagram here uses TRON and TRC-20 assets as the example.
 
 ### 3.2 One complete x402 payment
 
+The diagram follows a successful TRON `exact` payment using the default Express flow.
+
 ![One complete BANK OF AI x402 payment](/img/devnotes/tron-x402-payment-flow-en.svg)
 
 1. The agent sends an ordinary HTTP request to a paid endpoint.
 2. The Resource Server returns `402 Payment Required`, publishing the acceptable payment options.
-3. The agent's selector picks a supported network, asset, and scheme; the wallet simultaneously checks balance, limits, recipient, and validity window.
+3. Before signing, the client checks the offered network, asset, scheme, amount, recipient and validity window against the terms the agent approved.
 4. The wallet signs a Payment Payload for the chosen requirement, and the agent retries the original request carrying `PAYMENT-SIGNATURE`.
-5. The Resource Server passes the requirements and payload to the Facilitator for verification, settling either before or after delivery depending on the service's own value and failure-handling policy.
-6. The Facilitator returns the verification/settlement result and a transaction identifier; the Resource Server delivers the resource and returns the outcome to the client in `PAYMENT-RESPONSE`.
+5. The Resource Server sends the requirements and payload to the Facilitator for verification. On success, the Express middleware runs the route handler and buffers its response, then requests settlement.
+6. After settlement succeeds, the middleware sends the buffered resource with the settlement receipt in `PAYMENT-RESPONSE`. The receipt for this on-chain payment includes the transaction hash.
 
 ### 3.3 The core protocol data
 
 - **`PAYMENT-REQUIRED`**: the payment challenge in the 402 response, typically containing an `accepts` list. Each entry describes one payable combination rather than a vague "please send money."
 - **`PAYMENT-SIGNATURE`**: the encoded payment response on the retried request, containing the requirement the client accepted plus the scheme-specific signed payload.
-- **`PAYMENT-RESPONSE`**: settlement information on a successful response — final settled amount, transaction hash, or the scheme's follow-up state.
+- **`PAYMENT-RESPONSE`** carries the settlement result. Check it even on a redirect or HTTP error. An on-chain payment can have a transaction hash, while an off-chain voucher can return channel state and an empty `transaction`. [Payment headers](/x402/core-concepts/http-402/#payment-headers).
 - **Payment Requirements / Payload**: the former is the quote, the latter a verifiable commitment to it. A secure implementation must check the binding between them and reject credentials that are expired, tampered with, replayed, or over-settled.
 
 ## 4. The payment schemes
@@ -224,7 +226,11 @@ const facilitator = new HTTPFacilitatorClient({
 const resourceServer = new x402ResourceServer(facilitator);
 ```
 
-In the upstream `examples/typescript` directory, copy `.env-batch.example` to `.env-batch` and set `TRON_ADDRESS` to the seller’s Nile payout address. For the hosted Facilitator shown above, set `FACILITATOR_URL` to `https://facilitator.bankofai.io`. The template defaults to `http://localhost:4042`. After installing and building the example dependencies, run `pnpm dev:batch-server`. In the buyer process, set `X402_EXPECTED_PAY_TO` to the same seller address. This client accepts its fixed quote. Its first deposit covers five quotes, or 0.005 USDT. For the 5 USDT initial deposit in Section 6.3, the client must also size that deposit explicitly and raise Core’s default per-payment limit from $1 to at least $5. Track the total task budget across deposits and top-ups.
+In the upstream `examples/typescript` directory, copy `.env-batch.example` to `.env-batch` and set `TRON_ADDRESS` to the seller’s Nile payout address. For the hosted Facilitator shown above, set `FACILITATOR_URL` to `https://facilitator.bankofai.io`. The template defaults to `http://localhost:4042`. After installing and building the example dependencies, run `pnpm dev:batch-server`.
+
+In the buyer process, set `X402_EXPECTED_PAY_TO` to the seller’s Nile payout address. For this example server, set `X402_EXPECTED_RECEIVER_AUTHORIZER` to the exact `extra.receiverAuthorizer` value in your trusted Facilitator’s `GET /supported` entry for `batch-settlement` on `tron:3448148188`. The buyer checks both addresses, the 900-second withdrawal delay and the Permit2 deposit method before signing. Changing the authorizer or withdrawal delay creates a different channel ID and can require another deposit.
+
+The buyer’s first deposit covers five quotes, or 0.005 USDT. For the 5 USDT initial deposit in Section 6.3, the client must also size that deposit explicitly and raise Core’s default per-payment limit from $1 to at least $5. Track the total task budget across deposits and top-ups.
 
 ```ts
 import { resolveWallet, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
@@ -237,6 +243,8 @@ import { isBatchSettlementDepositPayload, isBatchSettlementVoucherPayload } from
 
 const payTo = process.env.X402_EXPECTED_PAY_TO?.trim();
 if (!payTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's Nile payout address");
+const receiverAuthorizer = process.env.X402_EXPECTED_RECEIVER_AUTHORIZER?.trim();
+if (!receiverAuthorizer) throw new Error("Set X402_EXPECTED_RECEIVER_AUTHORIZER for the Nile channel");
 const wallet = await resolveWallet({ network: TRON_NILE });
 function supportsTypedData(w: Wallet): w is Wallet & Eip712Capable {
   return "signTypedData" in w && typeof w.signTypedData === "function";
@@ -252,7 +260,9 @@ client.register(TRON_NILE, new BatchSettlementTronScheme(signer, {
 client.registerPolicy((_version, offers) => offers.filter(offer =>
   offer.scheme === "batch-settlement" && offer.network === TRON_NILE &&
   offer.asset === "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf" &&
-  offer.payTo === payTo && offer.amount === "1000"
+  offer.payTo === payTo && offer.amount === "1000" &&
+  offer.extra?.receiverAuthorizer === receiverAuthorizer &&
+  offer.extra?.withdrawDelay === 900 && offer.extra?.assetTransferMethod === "permit2"
 ));
 
 function settlementHeader(headers: Headers): string | null {
@@ -261,8 +271,7 @@ function settlementHeader(headers: Headers): string | null {
   return headers.get("X-PAYMENT-RESPONSE") ?? current;
 }
 
-const paidFetch = wrapFetchWithPayment(async (input, init) => {
-  const request = new Request(input, init);
+async function sendWeatherRequest(request: Request, remember: (reference: string) => void) {
   const signature = request.headers.get("PAYMENT-SIGNATURE");
   if (!signature) {
     const result = await fetch(request);
@@ -279,59 +288,67 @@ const paidFetch = wrapFetchWithPayment(async (input, init) => {
     throw new Error("Expected a signed deposit or voucher for GET /weather");
   }
   const reference = `channel ${payload.voucher.channelId}, signed cap ${payload.voucher.maxClaimableAmount}`;
-  let result: Response;
-  try {
-    result = await fetch(request);
-  } catch (cause) {
-    throw new Error(`No payment response for ${reference}. Check the original request before retrying.`, { cause });
-  }
+  remember(reference);
+  const result = await fetch(request);
   const header = settlementHeader(result.headers);
   if (header === null) {
     if (result.status === 402 && result.headers.has("PAYMENT-REQUIRED")) return result;
-    throw new Error(`HTTP ${result.status} without a receipt for ${reference}. Check the original request before retrying.`);
+    throw new Error(`HTTP ${result.status} without a settlement receipt`);
   }
-  let receipt: ReturnType<typeof decodePaymentResponseHeader>;
-  try {
-    receipt = decodePaymentResponseHeader(header);
-  } catch (cause) {
-    throw new Error(`Unreadable receipt for ${reference}. Check the original request before retrying.`, { cause });
+  const receipt = decodePaymentResponseHeader(header);
+  if (receipt.success !== true) {
+    throw new Error(`HTTP ${result.status}, settlement receipt ${JSON.stringify(receipt)}`);
   }
-  if (receipt.success !== true) return result;
+  if (result.status === 402) {
+    remember(`${reference}, HTTP 402 with settlement receipt ${JSON.stringify(receipt)}`);
+  }
   const state = receipt.extra?.channelState;
   const charged = receipt.extra?.chargedAmount;
   if (receipt.network !== TRON_NILE || charged !== "1000" ||
       typeof state !== "object" || state === null || !("channelId" in state) ||
       typeof state.channelId !== "string" ||
       state.channelId.toLowerCase() !== payload.voucher.channelId.toLowerCase()) {
-    throw new Error(`Check the receipt for channel ${payload.voucher.channelId} before retrying`);
+    throw new Error("Receipt network, fee or channel ID differs from the signed payment");
   }
   if (isDeposit) {
     const tx = typeof receipt.transaction === "string" ? receipt.transaction.replace(/^0x/i, "") : "";
     if (!/^[0-9a-f]{64}$/i.test(tx) || /^0+$/.test(tx) || receipt.amount !== payload.deposit.amount) {
-      throw new Error(`Check the deposit amount and transaction for channel ${payload.voucher.channelId} before retrying`);
+      throw new Error("Invalid deposit amount or transaction ID in receipt");
     }
   } else if (receipt.transaction !== "") {
-    throw new Error(`Unexpected transaction on an off-chain voucher receipt for channel ${payload.voucher.channelId}`);
+    throw new Error("Unexpected transaction on an off-chain voucher receipt");
   }
   const expectedTotal = BigInt(payload.voucher.maxClaimableAmount) - BigInt(payment.accepted.amount) + BigInt(charged);
   const balance = "balance" in state ? state.balance : undefined;
   if (typeof balance !== "string" || !/^[0-9]{1,39}$/.test(balance) ||
       BigInt(balance) >= 2n ** 128n || BigInt(balance) < expectedTotal ||
       (isDeposit && BigInt(balance) < BigInt(payload.deposit.amount))) {
-    throw new Error(`Invalid balance for channel ${payload.voucher.channelId}. Check the channel before retrying.`);
+    throw new Error("Invalid channel balance in receipt");
   }
   if (!("chargedCumulativeAmount" in state) || state.chargedCumulativeAmount !== String(expectedTotal)) {
-    throw new Error(`Unexpected cumulative charge for channel ${payload.voucher.channelId}. Check the original request before retrying.`);
+    throw new Error("Unexpected cumulative charge in receipt");
   }
   return result;
-}, client);
-const response = await paidFetch("http://localhost:4041/weather", { redirect: "manual" });
-const header = settlementHeader(response.headers);
-if (!header) throw new Error(`GET /weather returned HTTP ${response.status} without a receipt. Check the request before retrying.`);
-const receipt = decodePaymentResponseHeader(header);
-if (receipt.success !== true) {
-  throw new Error(`Check the original payment before retrying: HTTP ${response.status}, ${JSON.stringify(receipt)}`);
 }
+
+async function fetchWeather() {
+  let signedReference: string | undefined;
+  const paidFetch = wrapFetchWithPayment((input, init) =>
+    sendWeatherRequest(new Request(input, init), reference => { signedReference = reference; }), client);
+  const response = await paidFetch("http://localhost:4041/weather", { redirect: "manual" }).catch((cause: unknown) => {
+    if (!signedReference) throw cause;
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`${message}. Check the original request for ${signedReference} before retrying.`, { cause });
+  });
+  const header = settlementHeader(response.headers);
+  if (!header) {
+    const reference = signedReference ?? "the unsigned request";
+    throw new Error(`GET /weather returned HTTP ${response.status} without a receipt for ${reference}. Check the request before retrying.`);
+  }
+  return { response, receipt: decodePaymentResponseHeader(header) };
+}
+
+const { response, receipt } = await fetchWeather();
 const charge = JSON.stringify(receipt.extra?.channelState);
 if (!response.ok) {
   throw new Error(`Already charged, but GET /weather returned HTTP ${response.status}. Ask the seller for the result using ${charge}. Do not pay again.`);

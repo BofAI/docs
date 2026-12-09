@@ -35,7 +35,7 @@ For Codex or Claude Code, Skills 3.1.0 also ships a dedicated wallet-cli install
 sh wallet-cli/install.sh --client codex --tag v3.1.0 --dry-run
 ```
 
-Use `--client claude` for Claude Code. This script copies the Skill into `~/.codex/skills/wallet-cli` or `~/.claude/skills/wallet-cli`. The preview prints the destination.
+Use `--client claude` for Claude Code. For Codex, the script copies the Skill to `~/.codex/skills/wallet-cli`. The `npx skills` command above uses `~/.agents/skills/wallet-cli`. Choose one installer per Codex installation and use it for updates to avoid leaving a second copy behind. For Claude Code, the script defaults to `~/.claude/skills/wallet-cli`.
 
 Removing `--dry-run` makes the script clone the ref selected by `--tag` and copy the Skill from that clone. By default it installs **4.16.0** globally if npm reports a different version, including a newer one, or if `wallet-cli` is missing from `PATH`. Use `--skill-only` to keep your current CLI. The installer moves any existing Skill at the target to `.backups/` before copying the new version. [Installer options](https://github.com/BofAI/skills/blob/v3.1.0/wallet-cli/README.md).
 

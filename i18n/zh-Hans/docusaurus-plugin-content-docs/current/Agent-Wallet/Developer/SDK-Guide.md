@@ -60,7 +60,9 @@ nvm use --lts
 npm install @bankofai/agent-wallet
 ```
 
-该包同时提供 ESM 和 CommonJS 构建。`wallet_cli` 签名后端和 `/integrations/wallet-cli` 中的 TRON 辅助函数都要调用 wallet-cli。可以在项目中安装下面的可选 peer 依赖，也可以提供兼容的 CLI 可执行文件。
+该包同时提供 ESM 和 CommonJS 构建。使用 Agent Wallet 3.0.0 和 TypeScript 5.9 的 `module: "Node16"` 时，在 CommonJS 文件中静态导入可能会报 `TS1479`。3.0.0 的三个公开入口都向 TypeScript 提供 ESM 类型声明。可以在异步函数内动态导入，例如 `const { resolveWallet } = await import("@bankofai/agent-wallet")`，也可以在 ESM 源文件（`.mts`）中静态导入。
+
+`wallet_cli` 签名后端和 `/integrations/wallet-cli` 中的 TRON 辅助函数都要调用 wallet-cli。可以在项目中安装下面的可选 peer 依赖，也可以提供兼容的 CLI 可执行文件。
 
 ```bash
 npm install '@tron-walletcli/wallet-cli@^4.13.0'
@@ -300,7 +302,7 @@ if (provider instanceof ConfigWalletProvider) {
 
 ### 错误处理
 
-SDK 的类型化错误继承自 `WalletError`。少数配置和输入错误会直接抛出普通 `Error`：找不到钱包来源（既没有已配置的钱包，也没有 `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC`）、这两个环境变量同时设置、私钥格式错误，或 `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` 无效。捕获你能处理的具体类型：
+SDK 的类型化错误继承自 `WalletError`。少数配置和输入错误会直接抛出普通 `Error`：找不到钱包来源（既没有已配置的钱包，也没有 `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC`）、这两个环境变量同时设置、私钥格式错误，或 `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` 无效。下面的函数在成功时返回已签名交易，失败时为已识别的错误输出诊断信息，并把原始异常传给调用方。
 
 ```typescript
 import {
@@ -309,21 +311,24 @@ import {
   SigningError,
   WalletCliNotFoundError,
   WalletCliExecutionError,
+  type WalletProvider,
+  type TransactionPayload,
 } from "@bankofai/agent-wallet";
 
-try {
-  const wallet = await provider.getActiveWallet();
-  const signed = await wallet.signTransaction(unsignedTx);
-} catch (e) {
-  if (e instanceof WalletNotFoundError) {
-    console.error("找不到钱包——请检查钱包 ID");
-  } else if (e instanceof NetworkError) {
-    console.error("网络无效或不匹配——请使用规范 CAIP-2，例如 tron:3448148188");
-  } else if (e instanceof WalletCliNotFoundError) {
-    console.error("未安装 wallet-cli，或不在 PATH 中");
-  } else if (e instanceof WalletCliExecutionError || e instanceof SigningError) {
-    console.error("签名失败：", e.message);
-  } else {
+export async function signWithDiagnostics(provider: WalletProvider, unsignedTx: TransactionPayload) {
+  try {
+    const wallet = await provider.getActiveWallet();
+    return await wallet.signTransaction(unsignedTx);
+  } catch (e) {
+    if (e instanceof WalletNotFoundError) {
+      console.error("找不到钱包——请检查钱包 ID");
+    } else if (e instanceof NetworkError) {
+      console.error("网络无效或不匹配——请使用规范 CAIP-2，例如 tron:3448148188");
+    } else if (e instanceof WalletCliNotFoundError) {
+      console.error("未安装 wallet-cli，或不在 PATH 中");
+    } else if (e instanceof WalletCliExecutionError || e instanceof SigningError) {
+      console.error("签名失败：", e.message);
+    }
     throw e;
   }
 }
@@ -369,7 +374,29 @@ WalletError
 
 `broadcast()` 和 `signAndBroadcast()` 属于可选的 TRON 集成。wallet-cli 4.16.0 的 `tx broadcast` 默认等待确认。在 Agent Wallet 3.0.0、3.1.0-beta.1 及本次核对的 3.1.0 源码中，广播响应可以省略 `blockNumber`。如果返回该字段，其值必须是字符串。CLI 返回数字区块高度时，SDK 可能在交易已经提交后抛出 `contract_mismatch`。
 
-如果 `signAndBroadcast()` 成功解析了广播响应，且省略了 `wait` 或将其设为 `false`，它会返回 `{ txId, stage: 'submitted' }`，即使 CLI 已经查到链上交易成功或失败。在同一网络调用 `getTxStatus(client, txId, network)` 可查询是否已入块。对于 TRC-20 转账等合约调用，节点尚未报告执行结果时，该查询也可能返回 `confirmed`。这同样影响 `wait: true` 的 SDK 轮询。请调用 `getTxInfo(client, txId, network)`，检查返回对象中的 `data.info.receipt.result`。在 wallet-cli 4.16.0 中，即便 `data.info` 为空或合约结果为 `DEFAULT`，汇总字段 `data.status` 仍可能是 `success`。请等到合约回执明确返回 `SUCCESS` 再报告执行成功。
+如果 `signAndBroadcast()` 成功解析了广播响应，且省略了 `wait` 或将其设为 `false`，它会返回 `{ txId, stage: 'submitted' }`，即使 CLI 已经查到链上交易成功或失败。在同一网络调用 `getTxStatus(client, txId, network)` 可查询是否已入块。对于 TRC-20 转账等合约调用，节点尚未报告执行结果时，该查询也可能返回 `confirmed`。这同样影响 `wait: true` 的 SDK 轮询。请调用 `getTxInfo(client, txId, network)`，检查返回对象中的 `data.info.receipt.result`。在 wallet-cli 4.16.0 中，即便 `data.info` 为空或合约结果为 `DEFAULT`，汇总字段 `data.status` 仍可能是 `success`。执行结果仍未知时，请保留原交易 ID 以便后续查询。
+
+在 Agent Wallet 3.0.0 中，`getTxInfo()` 返回的 `data` 的 TypeScript 类型为 `unknown`。如果 `data.info.result` 为 `FAILED`，即使内层回执显示 `SUCCESS`，也应判为失败。
+
+```typescript
+import type { WalletCliClient } from "@bankofai/agent-wallet/advanced";
+import { getTxInfo } from "@bankofai/agent-wallet/integrations/wallet-cli";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function readContractExecution(client: WalletCliClient, txId: string, network: string) {
+  const { data } = await getTxInfo(client, txId, network);
+  if (!isRecord(data) || !isRecord(data.info)) return "unknown";
+  const info = data.info;
+  if (info.result === "FAILED") return "failed";
+  const result = isRecord(info.receipt) ? info.receipt.result : undefined;
+  if (result === "SUCCESS") return "success";
+  if (typeof result === "string" && result !== "" && result !== "DEFAULT") return "failed";
+  return "unknown";
+}
+```
 
 设置 `wait: true` 时，CLI 先在广播调用期间等待确认。广播调用返回后，SDK 才开始轮询计时。每次发起状态查询前，SDK 都会检查 `waitTimeoutMs` 对应的截止时间。如果已到期，就返回 `{ txId, stage: 'timeout' }`。已经发出的查询即使在到期后返回，SDK 仍会接受其 `confirmed` 或 `failed` 结果。如果查询未得到最终状态，SDK 会等满三秒后再检查截止时间。见 [Wallet CLI 交易结果](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)。
 

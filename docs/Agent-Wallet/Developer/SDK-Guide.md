@@ -60,7 +60,9 @@ You can also download the **LTS** installer directly from [nodejs.org](https://n
 npm install @bankofai/agent-wallet
 ```
 
-The package ships both ESM and CommonJS builds. The `wallet_cli` signing backend and the TRON helpers in `/integrations/wallet-cli` both run wallet-cli. Install the optional peer dependency in your project, or provide a compatible CLI executable.
+The package ships both ESM and CommonJS builds. With Agent Wallet 3.0.0 and TypeScript 5.9 in `module: "Node16"` mode, a static import from a CommonJS file can fail with `TS1479`. Version 3.0.0 points TypeScript at ESM declarations for all three public entry points. Use a dynamic import inside an async function, such as `const { resolveWallet } = await import("@bankofai/agent-wallet")`, or use an ESM source file (`.mts`) for the static import.
+
+The `wallet_cli` signing backend and the TRON helpers in `/integrations/wallet-cli` both run wallet-cli. Install the optional peer dependency in your project, or provide a compatible CLI executable.
 
 ```bash
 npm install '@tron-walletcli/wallet-cli@^4.13.0'
@@ -300,7 +302,7 @@ For a `wallet_cli` entry with no `params.account`, obtaining the adapter leaves 
 
 ### Error Handling
 
-The SDK's typed errors extend `WalletError`. A few setup and input failures are thrown as plain `Error` instead: no wallet source found (no configured wallets and no `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC`), both of those env vars set at once, a malformed private key, or an invalid `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX`. Catch the specific types you can handle:
+The SDK's typed errors extend `WalletError`. A few setup and input failures are thrown as plain `Error` instead: no wallet source found (no configured wallets and no `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC`), both of those env vars set at once, a malformed private key, or an invalid `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX`. This helper returns the signed transaction on success. On failure it logs a diagnostic for recognized errors and propagates the original error to the caller.
 
 ```typescript
 import {
@@ -309,21 +311,24 @@ import {
   SigningError,
   WalletCliNotFoundError,
   WalletCliExecutionError,
+  type WalletProvider,
+  type TransactionPayload,
 } from "@bankofai/agent-wallet";
 
-try {
-  const wallet = await provider.getActiveWallet();
-  const signed = await wallet.signTransaction(unsignedTx);
-} catch (e) {
-  if (e instanceof WalletNotFoundError) {
-    console.error("Wallet not found — check the wallet id");
-  } else if (e instanceof NetworkError) {
-    console.error("Invalid or mismatched network — use canonical CAIP-2, e.g. tron:3448148188");
-  } else if (e instanceof WalletCliNotFoundError) {
-    console.error("wallet-cli is not installed or not on PATH");
-  } else if (e instanceof WalletCliExecutionError || e instanceof SigningError) {
-    console.error("Signing failed:", e.message);
-  } else {
+export async function signWithDiagnostics(provider: WalletProvider, unsignedTx: TransactionPayload) {
+  try {
+    const wallet = await provider.getActiveWallet();
+    return await wallet.signTransaction(unsignedTx);
+  } catch (e) {
+    if (e instanceof WalletNotFoundError) {
+      console.error("Wallet not found — check the wallet id");
+    } else if (e instanceof NetworkError) {
+      console.error("Invalid or mismatched network — use canonical CAIP-2, e.g. tron:3448148188");
+    } else if (e instanceof WalletCliNotFoundError) {
+      console.error("wallet-cli is not installed or not on PATH");
+    } else if (e instanceof WalletCliExecutionError || e instanceof SigningError) {
+      console.error("Signing failed:", e.message);
+    }
     throw e;
   }
 }
@@ -369,7 +374,29 @@ With `wait: true`, a status query that fails after broadcast throws `WalletCliSu
 
 `broadcast()` and `signAndBroadcast()` use the optional TRON integration. With wallet-cli 4.16.0, `tx broadcast` waits for confirmation by default. In Agent Wallet 3.0.0, 3.1.0-beta.1, and the reviewed 3.1.0 source, `blockNumber` is optional in the broadcast response. When present, it must be a string. A numeric `blockNumber` from the CLI can therefore raise `contract_mismatch` after the transaction was already submitted.
 
-When `signAndBroadcast()` successfully parses the broadcast response and `wait` is omitted or `false`, it returns `{ txId, stage: 'submitted' }` even if the CLI already observed an on-chain success or failure. Use `getTxStatus(client, txId, network)` on the same network to check inclusion. For a contract call such as a TRC-20 transfer, it can report `confirmed` before the node reports the execution result. This also applies to SDK polling with `wait: true`. Call `getTxInfo(client, txId, network)` and inspect `data.info.receipt.result` in the returned envelope. With wallet-cli 4.16.0, the summary `data.status` can be `success` even when `data.info` is empty or the contract result is `DEFAULT`. Wait for `SUCCESS` before reporting that the contract call succeeded.
+When `signAndBroadcast()` successfully parses the broadcast response and `wait` is omitted or `false`, it returns `{ txId, stage: 'submitted' }` even if the CLI already observed an on-chain success or failure. Use `getTxStatus(client, txId, network)` on the same network to check inclusion. For a contract call such as a TRC-20 transfer, it can report `confirmed` before the node reports the execution result. This also applies to SDK polling with `wait: true`. Call `getTxInfo(client, txId, network)` and inspect `data.info.receipt.result` in the returned envelope. With wallet-cli 4.16.0, the summary `data.status` can be `success` even when `data.info` is empty or the contract result is `DEFAULT`. If execution remains unknown, retain the original transaction ID for follow-up.
+
+In Agent Wallet 3.0.0, TypeScript types the `data` from `getTxInfo()` as `unknown`. A top-level `data.info.result` of `FAILED` takes precedence even if the nested receipt says `SUCCESS`.
+
+```typescript
+import type { WalletCliClient } from "@bankofai/agent-wallet/advanced";
+import { getTxInfo } from "@bankofai/agent-wallet/integrations/wallet-cli";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function readContractExecution(client: WalletCliClient, txId: string, network: string) {
+  const { data } = await getTxInfo(client, txId, network);
+  if (!isRecord(data) || !isRecord(data.info)) return "unknown";
+  const info = data.info;
+  if (info.result === "FAILED") return "failed";
+  const result = isRecord(info.receipt) ? info.receipt.result : undefined;
+  if (result === "SUCCESS") return "success";
+  if (typeof result === "string" && result !== "" && result !== "DEFAULT") return "failed";
+  return "unknown";
+}
+```
 
 With `wait: true`, the CLI waits for confirmation during the broadcast call. The SDK starts its own polling clock once that call returns. Before each status query, the SDK checks the deadline set by `waitTimeoutMs`. If the deadline has been reached, it returns `{ txId, stage: 'timeout' }`. A query already in progress can still return `confirmed` or `failed` after the deadline. If the query finds no final status, the SDK waits the full three seconds before checking the deadline again. [Wallet CLI transaction results](/wallet-cli/command-reference/#tron-transaction-execution).
 

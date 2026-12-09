@@ -167,7 +167,7 @@ Each `multicall` entry needs `address`, `functionName` and `abi`. Without `multi
 | `generate_account` | Generate a keypair offline. The result contains `address.base58` and the new `privateKey`. The server neither saves it nor activates the address. | - | Read |
 | `validate_address` | Validate a TRON address and detect its format. | `address` | Read |
 | `create_account` | Activate a new address. The signing account pays the account creation fee and covers the transaction’s Bandwidth cost. [TRON activation fees](https://developers.tron.network/docs/account#activating-an-account) | `address`, `network` | Write |
-| `update_account` | Update account name (can only be set once). | `accountName`, `network` | Write |
+| `update_account` | Set the signing account’s name. Check `getAllowUpdateAccountName` in the target network’s chain parameters. With `0`, the name must be unique and can only be set once. With `1`, the account can be renamed. [TRON account update rules](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#accountupdatecontract) | `accountName`, `network` | Write |
 | `account_permission_update` | Update account permissions (multi-signature configuration). | `ownerPermission`, `activePermissions`, `witnessPermission`, `network` | Write |
 
 **Example prompts:**
@@ -215,7 +215,7 @@ For account and contract transaction pages, pass the previous response’s `fing
 | :--- | :--- | :--- | :--- |
 | `get_contract_transactions` | Get transaction history for a contract. | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | Read |
 | `get_contract_internal_transactions` | Get internal transactions for a contract. | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | Read |
-| `get_trc20_token_holders` | Get token holder list for a TRC20 contract. | `address`, `limit`, `fingerprint`, `orderBy`, `network` | Read |
+| `get_trc20_token_holders` | Return one page of holders. For the five largest balances, set `orderBy: "balance,desc"` and `limit: 5`. `count` is the number of rows on this page. To continue, pass the returned `fingerprint` with the same filters and limit. [TronGrid holder query](https://developers.tron.network/reference/get-trc20-token-holder-balances) | `address`, `limit`, `fingerprint`, `orderBy`, `network` | Read |
 
 **Example prompts:**
 - "Who are the top holders of this TRC20 token?"
@@ -268,7 +268,7 @@ For the unstaking delay, find `getUnfreezeDelayDays` in `get_chain_parameters`. 
 
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
-| `list_witnesses` | List all Super Representatives on the network. | `network` | Read |
+| `list_witnesses` | List all registered candidates. To find the active block producers, keep entries with `isJobs: true`. [TRON witness list](https://developers.tron.network/reference/listwitnesses) | `network` | Read |
 | `get_paginated_witnesses` | Return a slice of the full witness list using `offset` and `limit`. The list includes candidates. | `offset`, `limit`, `network` | Read |
 | `get_next_maintenance_time` | Read the scheduled maintenance time. See the timestamp units below. | `network` | Read |
 | `get_reward` | Query unclaimed voting reward for an address. | `address`, `network` | Read |
@@ -282,7 +282,7 @@ For the unstaking delay, find `getUnfreezeDelayDays` in `get_chain_parameters`. 
 In source v1.1.11 with TronWeb 6.5.2, `nextMaintenanceTime.secondsUntilNextMaintenance` contains the scheduled Unix time in **seconds**. The server treats those seconds as a duration and adds them to the current time when it computes `nextMaintenanceTimestamp` and `nextMaintenanceDate`, so both derived fields are incorrect. For the scheduled Unix time in **milliseconds**, read `num` from the node. [TRON maintenance time API](https://developers.tron.network/reference/getnextmaintenancetime)
 
 **Example prompts:**
-- "List the top 27 Super Representatives on TRON"
+- "List the active Super Representatives on TRON mainnet using the `isJobs` field."
 - "How much unclaimed voting reward does my address have?"
 - "Vote for SR candidate TXyz... with 1000 votes"
 
@@ -295,8 +295,8 @@ In source v1.1.11 with TronWeb 6.5.2, `nextMaintenanceTime.secondsUntilNextMaint
 | `list_proposals` | List all governance proposals. | `network` | Read |
 | `get_proposal` | Get proposal details by ID. | `proposalId`, `network` | Read |
 | `create_proposal` | Create a governance proposal (SR only). | `parameters`, `network` | Write |
-| `approve_proposal` | Vote to approve/disapprove a proposal. | `proposalId`, `approve`, `network` | Write |
-| `delete_proposal` | Delete a governance proposal (creator only). | `proposalId`, `network` | Write |
+| `approve_proposal` | Pass `approve: true` to add the signing representative’s approval. Pass `false` to withdraw that representative’s existing approval. [TRON approval rules](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#proposalapprovecontract) | `proposalId`, `approve`, `network` | Write |
+| `delete_proposal` | The proposer can cancel a pending proposal before it expires. After cancellation, `get_proposal` still returns the proposal with state `CANCELED`. [TRON cancellation rules](https://github.com/tronprotocol/java-tron/blob/develop/actuator/src/main/java/org/tron/core/actuator/ProposalDeleteActuator.java) | `proposalId`, `network` | Write |
 
 **Example prompts:**
 - "Show all active TRON governance proposals"
@@ -367,7 +367,9 @@ The batch block queries read from the full node. The receipt lookup `get_transac
 | `get_bandwidth_prices` | Query historical bandwidth unit prices over time. | `network` | Read |
 | `get_burn_trx` | Query total TRX burned from transaction fees. | `network` | Read |
 | `get_approved_list` | Query signers. Pass the signed transaction as a JSON string in `transaction`. | `transaction`, `network` | Read |
-| `get_block_balance` | Get all balance change operations in a specific block. | `hash`, `number`, `network` | Read |
+| `get_block_balance` | Read the TRX balance changes recorded by the node, in SUN. Supply the hash and height of the same block. | `hash`, `number`, `network` | Read |
+
+If `get_block_balance` returns `Error`, check the height and block ID with `get_block_by_num`. An existing block can lack a balance history record. To retrieve its changes, query a node that had `storage.balance.history.lookup` enabled when it processed that block. [TRON block balance history](https://developers.tron.network/reference/getblockbalance)
 
 For a range scan, check the returned `block` array and its heights before advancing. An empty, reversed or oversized range can return `{}` as a normal MCP response. A node error can also appear in the response body as `Error`. Retry from the first missing height using a valid range. [java-tron range validation](https://github.com/tronprotocol/java-tron/blob/develop/framework/src/main/java/org/tron/core/services/http/GetBlockByLimitNextServlet.java) · [FullNode response format](https://developers.tron.network/reference/getblockbylimitnext)
 

@@ -93,7 +93,7 @@ x402 supports **TRC-20, BEP-20, and ERC-20** tokens. TRON/BSC routes use their c
 | **USDC** | `eip155:8453`  | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` |
 | **USDC** | `eip155:84532` | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` |
 
-For Nile USDD, the TRON SDK v2.1.6 resolves the price string `"1 USDD"` to the Permit2 contract. To quote 1 USDD on `exact_gasfree`, set the route price to `{ asset: "TYQF9cAeJ3Faq8QXpHxTcFco72DRCQbgFt", amount: "1000000000000000000" }`. The buyer’s `allowedAssets` entry must use that same address. [Nile GasFree token list](https://facilitator.bankofai.io/nile/api/v1/config/token/all).
+On Nile, the TRON SDK v2.1.6 resolves `"1 USDD"` to the USDD token at `TGjgvdTWWrybVLaVeFqSyVqJQWjxqRYbaK`, which the `exact` scheme transfers via Permit2. To quote 1 USDD on `exact_gasfree`, set the route price to `{ asset: "TYQF9cAeJ3Faq8QXpHxTcFco72DRCQbgFt", amount: "1000000000000000000" }`. The buyer’s `allowedAssets` entry must use that same address. [Nile GasFree token list](https://facilitator.bankofai.io/nile/api/v1/config/token/all).
 
 > **Default assets vs. opt-in assets (SDK 1.1.0+)**: the default-asset registries resolve **USDT** on TRON (`tron:728126428`, `tron:3448148188`, `tron:2494104990`, from `@bankofai/x402-tron`) and **USDC** on Base (`eip155:8453`, `eip155:84532`, from the official `@x402/evm` 2.32.0). `@x402/evm` also ships defaults for further EVM networks (Ethereum, Polygon, Arbitrum, Avalanche, Celo, Sei, MegaETH, Monad, XDC, Flare and others) that this page does not table, but **none for BSC**: a BSC route must be priced with an explicit `{ asset, amount, extra }` object. Everything else in the table above — TRON USDD, every BSC asset, and any custom token — is server-advertised only: with the 1.1.0 client spend controls on by default, a client refuses to pay it unless you allowlist it via `spendControls.allowedAssets`. To cap payments for an opt-in asset, set `maxAmountPerPayment` on its entry in atomic units. For CLI asset selection, follow the [wallet-cli command reference](/wallet-cli/command-reference/).
 
@@ -130,16 +130,12 @@ Buyers sign typed payment authorizations with their chosen wallet. A token appro
 
 ## Token Configuration Parameters
 
-When configuring an `HTTP 402` payment request on the server side, you must explicitly define:
+To charge **1 USDT** on a Nile `exact` route, set `network: TRON_NILE` and use either form of `price`.
 
-1. **Network** – The unique network identifier (e.g., `tron:3448148188` or `eip155:8453`)
-2. **Asset** – The TRC-20/BEP-20/ERC-20 token **contract address**
-3. **Amount** – The integer value in the token’s **smallest unit (raw amount)**
+- `price: "1 USDT"` gives the price in USDT. The SDK looks up the token contract and converts the price to its smallest unit using six decimals.
+- `price: { asset: "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf", amount: "1000000" }` specifies the contract and the integer amount in the token’s smallest unit.
 
-> **Precision Example**
-> USDT on TRON uses **6 decimals**.
-> To charge **1.0 USDT**, you must configure the amount as:
-> `1000000`
+Both produce a `PAYMENT-REQUIRED` offer with `network: "tron:3448148188"`, the Nile USDT contract in `asset`, and `amount: "1000000"`. A bare numeric `price: 1000000` would quote **1,000,000 USDT** on this route.
 
 ---
 

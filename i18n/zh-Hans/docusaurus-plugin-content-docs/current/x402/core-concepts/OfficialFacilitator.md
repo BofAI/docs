@@ -272,7 +272,9 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 | `eip155:56`（BSC）· `eip155:97`（BSC 测试网） | 主网 · 测试网 |
 | `eip155:8453`（Base）· `eip155:84532`（Base Sepolia） | 主网 · 测试网 |
 
-以上网络均注册了 `exact`、`upto` 与 `batch-settlement`；TRON 在服务持有 GasFree 中继凭证的网络上（TRON 主网与 Nile）额外注册 `exact_gasfree`。以所连接部署的 `/supported` 返回为准。TRON 网络以十进制 CAIP-2 标识返回；旧的十六进制写法（`tron:0x2b6653dc`、`tron:0xcd8690dc`）仍可作为输入别名。
+以上网络均注册了 `exact`、`upto` 与 `batch-settlement`。服务持有相应的 GasFree 中继凭证时，TRON 主网与 Nile 还会注册 `exact_gasfree`。
+
+调用 `POST /verify` 和 `POST /settle` 时，`paymentRequirements.network` 和 `paymentPayload.accepted.network` 都应使用该部署的 `GET /supported` 返回的十进制 TRON 网络标识。Nile 应填写 `tron:3448148188`。自托管服务的 YAML 配置接受旧写法 `tron:0xcd8690dc`，但支付请求使用这一写法会匹配不到已注册的 Nile 方案。
 
 `/supported` 列出两个扩展：
 

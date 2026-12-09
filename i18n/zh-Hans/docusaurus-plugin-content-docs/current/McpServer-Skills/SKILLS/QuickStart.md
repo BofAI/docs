@@ -35,7 +35,7 @@ npx --yes skills@1.7.4 add https://github.com/BofAI/skills/tree/main --skill wal
 sh wallet-cli/install.sh --client codex --tag v3.1.0 --dry-run
 ```
 
-在这个脚本中，Claude Code 使用 `--client claude`。它会将 Skill 复制到 `~/.codex/skills/wallet-cli` 或 `~/.claude/skills/wallet-cli`，预览会显示目标路径。
+在这个脚本中，Claude Code 使用 `--client claude`。安装到 Codex 时，脚本把 Skill 复制到 `~/.codex/skills/wallet-cli`，上面的 `npx skills` 命令则使用 `~/.agents/skills/wallet-cli`。为同一套 Codex 选择一种安装方式，并用它更新，以免留下两份副本。脚本安装到 Claude Code 时默认使用 `~/.claude/skills/wallet-cli`。
 
 去掉 `--dry-run` 后，脚本会克隆 `--tag` 指定的分支或标签，再从中复制 Skill。如果 npm 报告的全局版本与 **4.16.0** 不同（包括更高版本），或 `PATH` 中找不到 `wallet-cli`，脚本默认全局安装 4.16.0。若只更新 Skill，请加 `--skill-only`。已有的目标 Skill 目录会先移到同级 `.backups/` 目录，再安装新副本。[安装脚本选项](https://github.com/BofAI/skills/blob/v3.1.0/wallet-cli/README.md)。
 

@@ -50,7 +50,9 @@ In your own terminal, switch to a private backup directory outside your source r
 wallet-cli backup '<account-id>' --out ./wallet-backup.json
 ```
 
-Choose **Native wallet backup** if prompted. The file contains the unencrypted recovery phrase for an HD wallet or the private key for a private-key account. Store it offline. For an encrypted Web3 keystore, use `--keystore` and select the intended network with `--network`. That format exports one account key and requires the wallet-cli master password used at export.
+Choose **Native wallet backup** if prompted and store the file offline. It contains the recovery phrase or private key in plaintext. To restore it, enter its `mnemonic` in the hidden prompt of `wallet-cli import mnemonic`, or its `privateKey` in `wallet-cli import private-key`, according to the file’s `secretType`.
+
+For an encrypted Web3 keystore, export with `--keystore` and select the network with `--network`. Restore the file in your terminal with `wallet-cli import keystore <path>`. Enter the destination wallet-cli master password, then the password used at export. An HD account’s keystore restores one private key for the selected chain family. Compare the restored address for that family with your records. The other family’s address is derived from the imported key and can differ from the original HD address.
 
 Before backing up an HD wallet, record its address indices. A fresh `wallet-cli import mnemonic` restores index 0. Derive the other standard indices and compare each address with your records. [Restore a specific address index](../Agent-Wallet/FAQ.md#what-if-i-forget-the-wallet-cli-password).
 

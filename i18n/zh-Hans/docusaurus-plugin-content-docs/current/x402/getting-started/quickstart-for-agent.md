@@ -5,12 +5,12 @@ description: "使用 wallet-cli 配置 Agent 的支付入口。"
 
 # AI Agent 支付快速入门
 
-新的支付入口使用 **wallet-cli**，无需安装独立 x402-cli。钱包配置与签名由 wallet-cli 管理，Agent 负责选择命令、预览支付并解释结果。
+本教程使用 **wallet-cli 4.16.0** 内置的 `x402 pay`。钱包配置与签名由 wallet-cli 管理，Agent 负责选择命令、预览支付并解释结果。如果使用 5.0.0 源码版，请先检查 x402 插件。[Wallet CLI 版本说明](/zh-Hans/wallet-cli/#wallet-cli-5-plugins)。
 
 1. 按 [Wallet CLI 快速入门](/zh-Hans/wallet-cli/quickstart/)安装 CLI，在本地配置账户并核对地址。
 2. 如需 Skill，按 [Skills 快速入门](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/)选择安装；核对 Skill 的依赖版本与 CLI 一致。
 3. 向服务方获取接口 URL，用 `--dry-run -o json` 预览报价。下方命令以本地 Nile `/credit` 接口为例。先检查返回的 `command`。若为 `"migration"` 且 `data.originalCommandExecuted` 为 `false`，CLI 尚未请求该接口。迁移完成后重新运行预览，预览命令本身返回 `command: "x402.pay"`。
-4. 预览返回 `data.paymentRequired: true` 时，向用户展示 `data.selected` 中的网络、收款地址、代币合约及以最小单位计的金额。此 Nile `exact` 预览不含单独授权代币所需的网络费用。实际付款会重新获取报价。若用户只授权向预览中的地址付款，请使用能在签名前核对 `payTo` 的客户端，并从已批准的安全来源读取签名所需的密码。
+4. 预览返回 `data.paymentRequired: true` 时，向用户展示 `data.selected` 中的网络、收款地址、代币合约及以最小单位计的金额。若报价缺少收款地址，或 `maxTimeoutSeconds` 不是正整数，请让服务方更正报价后再付款。此 Nile `exact` 预览不含单独授权代币所需的网络费用。实际付款会重新获取报价。若用户只授权向预览中的地址付款，请使用能在签名前核对 `payTo` 的客户端，并从已批准的安全来源读取签名所需的密码。
 5. 先确认返回的 `command` 为 `"x402.pay"`。若 `success` 为 `true`，分别检查 `data.settled` 和 `data.delivered`，保存成功回执中的 `data.paymentResponse.transaction`。若回执来自首次响应，结果中没有 `data.payer` 和 `data.payment`，请勿将它记为本次付款。若命令失败但 `error.details.paymentStatus` 为 `"settled"`，保留 `error.details.txHash`。资源缺失或回执归属不清时，凭原哈希向服务方核对。[支付结果字段](/zh-Hans/wallet-cli/command-reference/#x402-payment-result)。
 
 ```bash

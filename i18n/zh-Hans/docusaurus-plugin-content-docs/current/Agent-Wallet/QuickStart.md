@@ -100,7 +100,7 @@ op read 'op://Private/wallet-cli-password/password'
 
 将 `op://…` 替换为保存该 wallet-cli 主密码的条目引用。如果 `~/bin` 目录尚不存在，先创建目录，再将脚本保存为 `~/bin/fetch-wallet-cli-password.sh`，运行 `chmod 700 "$HOME/bin/fetch-wallet-cli-password.sh"`。代理运行脚本时也需要有权读取该密码。
 
-**2.4 将账户绑定到 Agent-wallet。** 把下方的 `<account-id>` 替换为步骤 2.2 返回的 `data.accountId`。恢复钱包时，先核对 `data.addresses` 中对应链的地址与原地址是否一致。如果导入返回 `data.status: "existing"`，wallet-cli 会保留账户原有的标签，命令中指定的 `main-1` 可能属于另一个账户。
+**2.4 将账户绑定到 Agent-wallet。** 新建账户时，将下方的 `<account-id>` 替换为步骤 2.2 返回的 `data.accountId`。首次导入助记词会恢复索引 0。如果原账户使用其他索引，先[派生原索引](./FAQ.md#忘了-wallet-cli-密码怎么办)，再填写 `derive` 返回的 `data.accountId`。绑定前先核对 `data.addresses` 中对应链的地址是否与原地址一致。如果导入返回 `data.status: "existing"`，wallet-cli 会保留账户原有的标签，命令中指定的 `main-1` 可能属于另一个账户。
 
 ```bash
 agent-wallet start wallet_cli \

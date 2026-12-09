@@ -19,7 +19,8 @@ wallet-cli bai recharge --json-schema -o json
 - 支持 `--wait` 的 TRON 交易命令默认等待确认。使用 `--no-wait` 时，主交易提交后即返回。重复传入同一个不带值的标志，含义相同。混用两个标志，或写成 `--wait=false` 等带布尔值的形式，会返回 `invalid_option`。`x402 pay` 由 Facilitator 结算付款，传入任一等待标志都会返回 `invalid_option`。
 - `--timeout <ms>` 为命令设置统一时限。授权交易、等待链上确认，以及通过 `--password-stdin` 等 `*-stdin` 参数读取输入，都计入时限。CLI 在交互终端显示提示并等待用户回答时，计时会暂停。默认 90,000 毫秒，可通过 `timeoutMs` 配置，设为 `0` 则取消时限。此前使用 `--wait-timeout` 的集成请改用 `--timeout`。
 - 对于返回 `data.stage` 的交易命令，即使退出码为 `0`，也应检查该字段。对链上交易，`confirmed` 表示交易成功，`failed` 表示链上执行失败，`submitted` 表示结果仍待确认。用原交易 ID 在同一网络执行 `tx status` 查询。对于 `gasfree transfer`，用 `gasfree trace` 查询原 `traceId`。若返回 `error.details.outcome: "unknown"`，先核对已发起的操作再考虑重试。
-- `tx status` 返回 `data.state`。即使回执中的执行结果缺失或为 `DEFAULT`，已入块的 TRON 合约调用仍可能显示 `confirmed`。请在原网络运行 `wallet-cli tx info --txid <id> --network <network> -o json`，查看 `data.info` 中的原始回执。汇总字段 `data.status` 可能取自交易的 `contractRet`，此时仍可能显示 `success`。如果回执没有报告失败，且 `data.info.receipt.result` 缺失或为 `DEFAULT`，请继续用原交易 ID 查询，直至回执给出合约执行结果。
+- `tx status` 通过 `data.state` 报告状态。节点已看到交易但仍待确认时返回 `pending`，查不到交易时返回 `not_found`，两者都可能以 0 退出。请在原网络上限时轮询同一交易 ID。超时后将结果保留为未知，重发前先核对原交易。在 TRON 上用 `tx info` 查询未知 ID，则可能以 1 退出并返回 `rpc_error`。
+- 对于已入块的 TRON 合约调用，即使回执中的执行结果缺失或为 `DEFAULT`，`tx status` 也可能显示 `confirmed`。请运行 `wallet-cli tx info --txid <id> --network <network> -o json`，检查 `data.info` 中的失败信息或明确的执行结果。回执尚无定论时，汇总字段 `data.status` 仍可能取自交易的 `contractRet` 而显示 `success`。
 - SunSwap 或 SunPump 命令需要先发送授权交易时，即使设置 `--no-wait`，也会等授权确认后再提交主交易。成功时查 `data.approvalTxIds`，失败时查 `error.details.approvalTxIds`，可获得已提交的授权交易 ID。
 - `sunswap swap` 的 `--min-out` 以输出代币的最小单位指定最低到账量，不能与 `--slippage` 或 `--quote` 同时使用。主网换币前，可用 `--dry-run` 查看最低到账量和所需授权。
 - 对于含 TRX 的 SunSwap V3 池，wallet-cli 将交易对的 TRX 一侧按 WTRX 处理。添加流动性时指定 `TRX` 会支出 WTRX。移除流动性和领取手续费时，这一侧以 WTRX 返还。路由换币需支出代币，或 V4 添加流动性需新的 Permit2 签名时，使用 `--dry-run` 预览，这些调用会拒绝 `--build-only`。
@@ -39,6 +40,8 @@ wallet-cli bai recharge --json-schema -o json
 - `--password-stdin`：实际签名所需主密码的安全输入通道。
 - `-o json`：机器输出。
 
+x402 v2 端点应在 `PAYMENT-REQUIRED` 响应头中返回 Base64 编码的报价。4.16.0 可以预览仅放在 JSON 正文中的报价，但实际支付会返回 `provider_error` 和 `error.details.paymentStatus: "not_sent"`。即使缺少 `payTo` 或 `maxTimeoutSeconds`，预览也可能返回 `data.selected`。批准付款前请核对收款地址和授权有效期。
+
 ## GasFree 支付 {#gasfree-payments-tron}
 
 要通过 GasFree 支付 TRON 路线，请指定 `--scheme exact_gasfree`，并用 `--max-gasfree-fee`（或以最小单位计的 `--max-gasfree-fee-raw`）限制手续费。不指定 `--scheme` 时，会使用服务端给出的第一条匹配路线，这条路线可能就是 GasFree；如需排除，请指定 `--scheme exact`。支付金额上限不包含 GasFree 手续费。对已登记的代币，如果手续费上限必须为零，使用 `--max-gasfree-fee 0`。按最小单位填写的 `--max-gasfree-fee-raw` 只接受正整数，传 `0` 会返回 `invalid_amount`。
@@ -55,7 +58,9 @@ wallet-cli 4.16.0 在 `--dry-run` 阶段核对付款金额上限。实际付款�
 
 收到 HTTP 响应后，`data.delivered` 表示 HTTP 状态是否为 2xx。`data.settled` 表示端点是否返回了与所选网络匹配、带交易哈希的成功结算回执。需要独立确认到账时，按回执中的网络和哈希查询链上记录。
 
-判断本次调用是否付款时，先看 CLI 自己记录的 `data.payer.address` 和 `data.payment`。即使没有使用 `--dry-run`，首次响应也可能已带成功回执。这时 `data.settled` 可以为 `true`，但这两个字段都不存在，本次调用只发送了未签名请求。若在处理该响应正文时出错，`error.details.paymentStatus` 也可能为 `"settled"`，且没有 `error.details.payer`。保留哈希，向服务方核对回执属于哪次付款，再记账。
+判断本次调用是否付款时，先看 CLI 自己记录的 `data.payer.address` 和 `data.payment`。即使没有使用 `--dry-run`，首次请求的非 402 响应也可能已带成功回执。这时 `data.settled` 可以为 `true`，但这两个字段都不存在，本次调用只发送了未签名请求。若在处理该响应正文时出错，`error.details.paymentStatus` 也可能为 `"settled"`，且没有 `error.details.payer`。保留哈希，向服务方核对回执属于哪次付款，再记账。
+
+若首次 HTTP 402 响应同时携带匹配的报价和 `PAYMENT-RESPONSE` 回执，wallet-cli 4.16.0 会处理报价并忽略这份回执。预览会返回 `settled: false`，实际运行时仍可能发出新的签名付款请求。若上一次付款的结果未明，请先向服务方核对，再决定是否重新运行命令。
 
 | 返回结果 | 如何处理 |
 | --- | --- |
@@ -109,7 +114,7 @@ wallet-cli bai recharge-orders --limit 20 --offset 0 -o json
 
 主网支持 TRON 的 USDT 或 USDD、BSC 的 USDT 和 Base 的 USDC。Base 默认使用 USDC，另外两个网络默认使用 USDT。发起新充值时，请输入正数，小数部分最多填六位。USDT 和 USDC 最低充值 1 枚。使用 Base USDC 或 TRON USDT 时，代币精度检查会把末尾的零也计入位数。例如，输入 `1.0000000` 会返回 `invalid_amount`，应填写 `1`。
 
-省略 `--to` 或传入本次付款钱包在所选链上的地址，都会给 API Key 对应的账户充值。代他人充值时，填写对方的 B.AI 邮箱或 EVM、TRON、Solana 地址。预览会检查钱包绑定状态并解析收款账户，返回 `data.rechargeTarget.confirmedTarget.targetId`，不会创建订单或付款。实际充值可能先要求签署钱包绑定消息，并会重新解析收款账户。4.16.0 的 `bai recharge` 无法锁定预览中的目标 ID。订单和入账报送采用实际充值时解析的 ID；后续补报请使用该次结果中的收款信息。
+省略 `--to` 或传入本次付款钱包在所选链上的地址，都会给 API Key 对应的账户充值。此时预览中的 `data.rechargeTarget` 为 `{ type: "self", walletAddress }`。代他人充值时，填写对方的 B.AI 邮箱或 EVM、TRON、Solana 地址，此时预览会返回 `data.rechargeTarget.confirmedTarget.targetId`。两种预览都会检查钱包绑定状态，不会创建订单或付款。实际充值可能先要求签署钱包绑定消息。代他人充值时，4.16.0 会重新解析收款账户，并用当次解析的 ID 创建订单和报送交易。后续补报请保存并使用实际充值时的收款信息。
 
 `bai recharge` 默认使用 `exact`。在 TRON 上选择 `--scheme exact_gasfree` 时，实际从 GasFree 账户扣款。两种模式的预览字段 `data.balance` 都显示普通付款钱包的余额，以最小单位计，取不到时为 `null`。使用 GasFree 充值时需另查 GasFree 账户的代币余额，可用 `--max-gasfree-fee` 限制手续费。`bai recharge` 的两种手续费上限参数都要求填正数。预览中的 `data.estimatedFee` 为 `null`。
 
@@ -131,5 +136,7 @@ wallet-cli bai report-recharge "$TX_HASH" --chain base --amount 1 \
 ```
 
 给自己充值时同时省略两个收款人参数。TRON 使用 `--chain tron`，交易 ID 填写 64 位十六进制数。BSC（`--chain bnb`）和 Base（`--chain base`）的交易哈希需要在这 64 位前保留 `0x` 前缀。知道原金额时可一并提供。补报使用原 API Key 和原交易信息，无需本地钱包或签名密码，只向 B.AI 发送补报请求。
+
+即使 B.AI 拒绝已配置的 API Key 或对补报限流，`bai report-recharge` 也可能以退出码 0 返回 `data.creditStatus: "unconfirmed"`。请读取 `data.code`。`bai_auth_failed` 表示需要核对原 Key 及其权限。`provider_rate_limited` 表示应稍后用同一哈希补报，如果返回了 `data.error.details.retryAfterSeconds`，请按该秒数等待。`RECHARGE_TX_TOO_OLD` 表示已超过补报期限，请保留原哈希并联系 B.AI 支持。
 
 [快速入门](/zh-Hans/wallet-cli/quickstart/) · [常见问题](/zh-Hans/wallet-cli/faq/)

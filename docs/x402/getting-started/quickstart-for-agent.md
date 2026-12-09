@@ -5,12 +5,12 @@ description: "Set up agent payments through wallet-cli."
 
 # Quickstart for AI Agents
 
-Use **wallet-cli** for new payment integrations; do not install the standalone x402-cli. wallet-cli manages the account and signing, while the agent selects commands, previews payments, and interprets results.
+This quickstart uses the built-in `x402 pay` command in **wallet-cli 4.16.0**. wallet-cli manages the account and signing, while the agent selects commands, previews payments, and interprets results. For the 5.0.0 source build, check the x402 plugin first. [Wallet CLI versions](/wallet-cli/#wallet-cli-5-plugins).
 
 1. Follow the [Wallet CLI quick start](/wallet-cli/quickstart/), configure an account locally, and verify its address.
 2. If using a Skill, follow the [Skills quick start](/McpServer-Skills/SKILLS/QuickStart/) and match its dependency version to the CLI.
 3. Obtain the endpoint URL from the provider and preview its offer with `--dry-run -o json`. The command below uses the local Nile `/credit` endpoint. Check `command` in the result. If it is `"migration"` and `data.originalCommandExecuted` is `false`, no request reached the endpoint. Rerun the preview once migration is complete. The preview itself returns `command: "x402.pay"`.
-4. When the preview returns `data.paymentRequired: true`, show the network, recipient, token contract and amount in smallest units from `data.selected`. The Nile `exact` preview omits any network fee for a separate token approval. A real payment fetches a fresh offer. If authorization is limited to the previewed recipient, use a client that checks `payTo` before signing. Use an approved secure password source for signing.
+4. When the preview returns `data.paymentRequired: true`, show the network, recipient, token contract and amount in smallest units from `data.selected`. If the recipient is missing or the offer has no positive integer `maxTimeoutSeconds`, ask the provider for a corrected offer before paying. The Nile `exact` preview omits any network fee for a separate token approval. A real payment fetches a fresh offer. If authorization is limited to the previewed recipient, use a client that checks `payTo` before signing. Use an approved secure password source for signing.
 5. Check that the result names `command: "x402.pay"`. If `success` is `true`, read `data.settled` and `data.delivered` separately and save `data.paymentResponse.transaction` for a successful receipt. A receipt on the initial response has no `data.payer` or `data.payment` and should not be booked as a payment by this invocation. On failure with `error.details.paymentStatus: "settled"`, retain `error.details.txHash`. Ask the provider to trace the original hash if the resource is missing or the receipt cannot be attributed. [Payment result fields](/wallet-cli/command-reference/#x402-payment-result).
 
 ```bash

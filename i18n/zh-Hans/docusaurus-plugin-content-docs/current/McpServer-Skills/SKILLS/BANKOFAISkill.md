@@ -23,7 +23,7 @@ BANK OF AI SKILLS 可以操作**真实的链上资产**。区块链交易一旦�
 | **tronscan-skill**<br/>安装后目录名 `tronscan-data-lookup` | 查账户、交易、代币、区块、全网数据 | 可选 `TRONSCAN_API_KEY`——不配时请求走无密钥的 BofAI 代理，可能被限流 |
 | **usdd-skill**<br/>安装后目录名 `usdd-just-protocol` | 主网 PSM 兑换 USDT 和 USDD、查询金库和余额 | 查询 PSM、金库或指定地址的余额无需私钥。查询本钱包余额及运行 PSM 兑换（含 `--dry-run`）需要 `TRON_PRIVATE_KEY`。`TRONGRID_API_KEY` 可选。 |
 
-上表中有 5 个 Skill 的安装目录名与仓库目录名不同。用 `npx skills@1.7.4 list -g` 可以按名称查看全局安装的 Skill。如果为多个客户端分别安装了副本，请使用安装完成时为目标客户端列出的目录。若用 wallet-cli 专用脚本安装到自定义目录，请以脚本输出的路径为准。
+上表中有 5 个 Skill 的安装目录名与仓库目录名不同。通过 `npx skills` 全局安装的 Skill 可用 `npx skills@1.7.4 list -g` 按名称查看。如果为多个客户端分别安装了副本，请使用安装完成时为目标客户端列出的目录。通过 wallet-cli 专用脚本安装时，请到脚本输出的路径核对。
 
 ### 凭据配置
 

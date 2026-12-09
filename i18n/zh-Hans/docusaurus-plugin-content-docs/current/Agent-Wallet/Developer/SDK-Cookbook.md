@@ -39,7 +39,7 @@ import ThemedImage from '@theme/ThemedImage';
   }}
 />
 
-`raw_secret` 在应用进程内签名，`wallet_cli` 委托本机子进程签名，`privy` 将签名请求发送给 Privy API。
+`raw_secret` 在应用进程内签名，`wallet_cli` 委托本机子进程签名，`privy` 将签名请求发送给 Privy API。Agent Wallet 3.0.0 通过 wallet-cli 4.16.0 的 `tx sign --transaction` 离线签署 TRON 交易。这条签名路径会跳过在线参考区块校验，因此构建交易时应使用所选网络上可信的 TronGrid 节点。
 
 ### 安装依赖
 
@@ -56,7 +56,7 @@ import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import axios from "axios";
 import { TronWeb, utils } from "tronweb";
 
-const TRONGRID_API = "https://nile.trongrid.io"; // Nile 测试网；主网改为 https://api.trongrid.io
+const TRONGRID_API = "https://nile.trongrid.io"; // 必须与下方钱包选择的网络一致
 const REQUEST_TIMEOUT_MS = 15_000;
 
 async function transferTRX(
@@ -340,7 +340,7 @@ async function signTransferWithAuthorization(
   }
   const expectedPayer = getAddress(approved.from);
   // 初始化 Agent-wallet（EVM 钱包，network 必须与 x402 支付网络匹配）
-  // 使用 wallet_cli 钱包时，Base 需要 wallet-cli 4.14.0 及以上（更早的版本会报 network_mismatch）
+  // wallet-cli 4.16.0 内置了 Base，且属于 Agent Wallet 3.0.0 支持的 4.x 版本范围。
   const provider = resolveWalletProvider({ network: "eip155:8453" }); // Base 主网
   const wallet = await provider.getActiveWallet();
   const from = getAddress(await wallet.getAddress());

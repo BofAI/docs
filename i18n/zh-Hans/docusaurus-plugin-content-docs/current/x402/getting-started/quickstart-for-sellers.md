@@ -142,7 +142,7 @@ pnpm add -D --allow-build=esbuild tsx@4.22.4 typescript@5.9.3 @types/node@24 @ty
 
 | 配置 | 说明 | 示例 |
 |------|------|------|
-| `HTTPFacilitatorClient.url` | 付款验证与结算服务地址 | `https://facilitator.example.com` |
+| `HTTPFacilitatorClient.url` | 付款验证与结算服务地址 | `https://facilitator.bankofai.io` |
 | `payTo` | 所选网络上的收款地址 | TRON：`T...`；BSC/Base：`0x...` |
 
 下面两个 `exact` 路由只需要卖家的公开收款地址（`payTo`）。买家签署付款授权，facilitator 提交结算。
@@ -178,11 +178,8 @@ if (
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
     timeoutMs: 120_000,
-    // 运行前请替换——服务端启动时会与 facilitator 同步，
-    // 占位地址会让第一个受保护请求失败（主机不可达或返回 HTTP 错误状态时是 500；
-    // facilitator 超时、或返回 SDK 无法解析的响应体时是 502）。
-    // 官方：https://facilitator.bankofai.io  ·  本机示例：http://127.0.0.1:4022
-    url: "https://facilitator.example.com",
+    // 若使用第四步的本机 TRON Facilitator，请改用 http://127.0.0.1:4022。
+    url: "https://facilitator.bankofai.io",
   })
 );
 
@@ -242,11 +239,8 @@ if (!payTo.startsWith("0x") || !isAddress(payTo) || payTo.toLowerCase() === Zero
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
     timeoutMs: 120_000,
-    // 运行前请替换——服务端启动时会与 facilitator 同步，
-    // 占位地址会让第一个受保护请求失败（主机不可达或返回 HTTP 错误状态时是 500；
-    // facilitator 超时、或返回 SDK 无法解析的响应体时是 502）。
-    // 使用官方 Facilitator，或已为 eip155:8453 注册 exact 的 EVM Facilitator。
-    url: "https://facilitator.example.com",
+    // 自托管 Facilitator 需要在 eip155:8453 上支持 exact。
+    url: "https://facilitator.bankofai.io",
   })
 );
 
@@ -336,20 +330,9 @@ Facilitator 是一个**自动结算服务**：当有人为您的 API 付款时�
 
 #### 4.1 配置服务端点
 
-在 `HTTPFacilitatorClient` 中将 `url` 设为官方端点：
+第三步的两个示例都已使用 `https://facilitator.bankofai.io`。测试普通付款可直接进入第五步。官方服务允许每个 IP 每分钟匿名调用 `/verify` 和 `/settle` 各 10 次。需要提高限额或查询卖家收款记录时，请完成 4.2 和 4.3。
 
-```typescript
-const server = new x402ResourceServer(
-  new HTTPFacilitatorClient({
-    timeoutMs: 120_000,
-    url: "https://facilitator.bankofai.io",
-  })
-);
-```
-
-这是您的 x402 server 用于验证和结算付款的地址——**仅供 API 调用**，无需在浏览器中打开。
-
-普通付款只需配置服务地址。每个 IP 每分钟可以匿名调用 `/verify` 和 `/settle` 各 10 次。按本教程测试普通付款时，可以直接进入第五步。需要更高限额、查询卖家收款记录流或使用官方 Nile USDT 授权资源赞助时，再完成 4.2 和 4.3。
+若要赞助 Nile USDT 授权所需的链上资源，请配置已获识别的 API Key，在卖家路由声明赞助扩展，并在买家客户端注册该扩展。第三步示例使用常规的 Permit2 授权流程。[Nile USDT 赞助配置](/zh-Hans/x402/sdk-features/#extensions)。
 
 #### 4.2 申请 API Key
 

@@ -87,7 +87,7 @@ x402 支持 **TRC-20、BEP-20 和 ERC-20** 代币。TRON/BSC 路由使用各自�
 | **USDC** | `eip155:8453`  | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` |
 | **USDC** | `eip155:84532` | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` |
 
-在 Nile 上，TRON SDK v2.1.6 会把价格字符串 `"1 USDD"` 解析为 Permit2 使用的合约。要用 `exact_gasfree` 报价 1 USDD，请将路由价格设为 `{ asset: "TYQF9cAeJ3Faq8QXpHxTcFco72DRCQbgFt", amount: "1000000000000000000" }`。买家的 `allowedAssets` 也须填写同一地址。[Nile GasFree 支持的代币](https://facilitator.bankofai.io/nile/api/v1/config/token/all)。
+在 Nile 上，TRON SDK v2.1.6 将 `"1 USDD"` 解析为 USDD 代币合约 `TGjgvdTWWrybVLaVeFqSyVqJQWjxqRYbaK`，`exact` 方案通过 Permit2 转移该代币。要用 `exact_gasfree` 报价 1 USDD，请将路由价格设为 `{ asset: "TYQF9cAeJ3Faq8QXpHxTcFco72DRCQbgFt", amount: "1000000000000000000" }`。买家的 `allowedAssets` 也须填写同一地址。[Nile GasFree 支持的代币](https://facilitator.bankofai.io/nile/api/v1/config/token/all)。
 
 > **默认资产与需显式放行的资产（SDK 1.1.0 起）**：默认资产注册表在 TRON（`tron:728126428`、`tron:3448148188`、`tron:2494104990`，来自 `@bankofai/x402-tron`）上解析 **USDT**，在 Base（`eip155:8453`、`eip155:84532`，来自官方 `@x402/evm` 2.32.0）上解析 **USDC**。`@x402/evm` 还为本页未列表的其他 EVM 网络（Ethereum、Polygon、Arbitrum、Avalanche、Celo、Sei、MegaETH、Monad、XDC、Flare 等）内置了默认资产，但**不包括 BSC**：BSC 路由必须用显式的 `{ asset, amount, extra }` 对象定价。上表中的其余代币——TRON USDD、所有 BSC 资产以及任何自定义代币——都属于「仅由服务端公布」：1.1.0 的客户端消费管控默认开启，除非你通过 `spendControls.allowedAssets` 放行，否则客户端会拒绝支付。要限制这类资产的单笔金额，须在对应条目中按代币最小单位设置 `maxAmountPerPayment`。CLI 资产选择请参见 [wallet-cli 命令参考](/zh-Hans/wallet-cli/command-reference/)。
 
@@ -115,15 +115,12 @@ EVM 默认资产注册表中，MegaETH 的 MegaUSD（主网）、Mezo 的 mUSD �
 
 ## 代币配置参数
 
-在服务端配置 `HTTP 402` 支付要求时，您需要明确指定以下三个核心参数：
+在 Nile 的 `exact` 路由收取 **1 USDT** 时，将网络设为 `network: TRON_NILE`，价格可以用以下两种写法。
 
-1.  **网络 (Network)**：目标网络的唯一标识符（例如 `tron:3448148188` 或 `eip155:8453`）。
-2.  **资产 (Asset)**：目标 TRC-20/BEP-20/ERC-20 代币的**合约地址**。
-3.  **金额 (Amount)**：基于代币**最小单位**（Raw Amount）的整数值。
+- `price: "1 USDT"` 按 USDT 计价，SDK 会查出代币合约和 6 位小数精度。
+- `price: { asset: "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf", amount: "1000000" }` 直接指定代币合约，`amount` 是以最小单位表示的整数字符串。
 
-> **精度换算示例**：
-> TRON 上 USDT 的精度 (Decimals) 为 **6**。
-> 若需收取 **1.0 USDT**，配置的数值应为 `1000000`。
+两种写法生成的 `PAYMENT-REQUIRED` 报价都包含 `network: "tron:3448148188"`、Nile USDT 合约地址和 `amount: "1000000"`。如果直接写 `price: 1000000`，这条路由会报价 **100 万 USDT**。
 
 ## 支付方案
 

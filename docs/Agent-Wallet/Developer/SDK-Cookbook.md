@@ -39,7 +39,7 @@ This example calls TronGrid’s `createtransaction` endpoint to build an unsigne
   }}
 />
 
-The `raw_secret` backend signs in the application process, `wallet_cli` signs in a local subprocess, and `privy` sends the signing request to the Privy API.
+The `raw_secret` backend signs in the application process, `wallet_cli` signs in a local subprocess, and `privy` sends the signing request to the Privy API. Agent Wallet 3.0.0 sends the TRON transaction to wallet-cli 4.16.0 via `tx sign --transaction`, which signs offline. Use a trusted TronGrid endpoint for the selected network because this signing path skips the online reference-block check.
 
 ### Install Dependencies
 
@@ -57,7 +57,7 @@ import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import axios from "axios";
 import { TronWeb, utils } from "tronweb";
 
-const TRONGRID_API = "https://nile.trongrid.io"; // Nile testnet; change to https://api.trongrid.io for mainnet
+const TRONGRID_API = "https://nile.trongrid.io"; // Must match the wallet network below.
 const REQUEST_TIMEOUT_MS = 15_000;
 
 async function transferTRX(
@@ -341,7 +341,7 @@ async function signTransferWithAuthorization(
   }
   const expectedPayer = getAddress(approved.from);
   // Initialize Agent-wallet (EVM wallet, network must match the x402 payment network)
-  // With a wallet_cli wallet, Base needs wallet-cli 4.14.0 or later (earlier versions fail with network_mismatch)
+  // For Agent Wallet 3.0.0, wallet-cli 4.16.0 includes Base and is within the supported 4.x range.
   const provider = resolveWalletProvider({ network: "eip155:8453" }); // Base mainnet
   const wallet = await provider.getActiveWallet();
   const from = getAddress(await wallet.getAddress());

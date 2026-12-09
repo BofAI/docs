@@ -50,7 +50,9 @@ wallet-cli create --label main-1 -o json
 wallet-cli backup '<account-id>' --out ./wallet-backup.json
 ```
 
-如果出现格式选项，选择 **Native wallet backup**。HD 钱包导出的文件包含未加密的助记词，私钥账户导出的文件包含未加密的私钥。请离线保管。若需要加密的 Web3 密钥库文件，使用 `--keystore` 并通过 `--network` 选择目标网络。这种格式导出单个账户密钥，解密时需要导出时使用的 wallet-cli 主密码。
+如果出现格式选项，选择 **Native wallet backup** 并将文件离线保管。恢复时按文件中的 `secretType` 选择命令：用 `wallet-cli import mnemonic` 在隐藏提示中输入 `mnemonic`，或用 `wallet-cli import private-key` 输入 `privateKey`。原生备份中的助记词或私钥以明文保存。
+
+如需加密的 Web3 密钥库，导出时加上 `--keystore`，并用 `--network` 选择网络。恢复时在终端运行 `wallet-cli import keystore <path>`，先输入目标 wallet-cli 密钥库的主密码，再输入导出时使用的密码。HD 账户以这种方式恢复的是所选链族的一把私钥。请核对该链族的地址。另一链族的地址会从导入的私钥生成，可能与原 HD 账户的地址不同。
 
 备份 HD 钱包前，请记录使用过的地址索引。在新环境中，`wallet-cli import mnemonic` 会恢复索引 0。其他标准索引需另行派生，并与原地址逐个核对。[恢复指定地址索引的示例](../Agent-Wallet/FAQ.md#忘了-wallet-cli-密码怎么办)。
 

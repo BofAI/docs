@@ -46,27 +46,29 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 ### 3.1 核心参与方
 
-- **AI Agent 与 Agent Wallet**：Agent 决定是否购买资源；钱包保存密钥、检查预算和策略，并为付款要求生成 TIP-712 签名。私钥不应交给 Resource Server 或 Facilitator。
-- **Resource Server**：提供受保护资源，生成 Payment Requirements，在验证和结算成功后交付内容或执行服务。
+- **AI Agent 与 Agent Wallet**。客户端按 Agent 的预算和已批准的收款方核对报价。Agent Wallet 通过配置的签名后端签署所选方案的付款授权。Resource Server 和 Facilitator 收到的是签名后的载荷。
+- **Resource Server**。资源服务器提供报价、处理受保护的请求并返回支付结果。业务处理与结算的先后顺序取决于支付流程。
 - **Facilitator**：按网络和 scheme 验证支付凭证、模拟或提交链上结算，并返回可审计的结果。它可以独立部署，也可以由服务端承担相同的逻辑职责。
 - **区块链网络与支付合约**：承载资产、授权及结算交易；不同 scheme 可能依赖不同的合约或代理。本文的支付流程图以 TRON 和 TRC-20 资产为例。
 
 ### 3.2 一次完整的 x402 支付
 
+下图以 Express 默认流程中一笔成功的 TRON `exact` 支付为例。
+
 ![一次完整的 BANK OF AI x402 支付](/img/devnotes/tron-x402-payment-flow.svg)
 
 1. Agent 向付费端点发送普通 HTTP 请求。
 2. Resource Server 返回 `402 Payment Required`，公布可接受的支付选项。
-3. Agent 的选择器从中挑选支持的网络、资产与 scheme；钱包同时检查余额、额度、收款方和有效期。
+3. 签名前，客户端按 Agent 已批准的条件核对报价中的网络、资产、支付方案、金额、收款方和有效期。
 4. 钱包为所选要求签署 Payment Payload，Agent 带着 `PAYMENT-SIGNATURE` 重试原请求。
-5. Resource Server 将 requirements 与 payload 交给 Facilitator 验证；在交付前或交付后结算，取决于服务自身的价值和失败处理策略。
-6. Facilitator 返回验证/结算结果及交易标识，Resource Server 交付资源，并以 `PAYMENT-RESPONSE` 向客户端回传结果。
+5. Resource Server 将付款要求与签名载荷交给 Facilitator 验证。验证通过后，Express 中间件执行路由处理函数并暂存响应，然后请求结算。
+6. 结算成功后，中间件发送暂存的资源，并通过 `PAYMENT-RESPONSE` 返回结算回执。这笔链上支付的回执包含交易哈希。
 
 ### 3.3 核心协议数据
 
 - **`PAYMENT-REQUIRED`**：402 响应中的支付挑战，通常包含 `accepts` 列表。每项描述一种可支付的组合，而非笼统地说「请转账」。
 - **`PAYMENT-SIGNATURE`**：重试请求中的已编码支付响应，包含客户端接受的要求和 scheme 特定的签名 payload。
-- **`PAYMENT-RESPONSE`**：成功响应中的结算信息，例如最终结算金额、交易哈希或 scheme 的后续状态。
+- **`PAYMENT-RESPONSE`** 携带结算结果。即使收到重定向或 HTTP 错误，也要检查这个响应头。链上支付的回执可以包含交易哈希，链下凭证的回执则可以返回通道状态，`transaction` 为空字符串。[支付标头](/zh-Hans/x402/core-concepts/http-402/#支付标头)。
 - **Payment Requirements / Payload**：前者是报价，后者是对报价的可验证承诺。安全实现必须校验它们的绑定关系，并拒绝过期、篡改、重复使用或超额结算的凭证。
 
 ## 4. BANK OF AI x402 的支付方案
@@ -224,7 +226,11 @@ const facilitator = new HTTPFacilitatorClient({
 const resourceServer = new x402ResourceServer(facilitator);
 ```
 
-在上游仓库的 `examples/typescript` 目录将 `.env-batch.example` 复制为 `.env-batch`。将 `TRON_ADDRESS` 设为卖家的 Nile 收款地址。使用上文的托管 Facilitator 时，将 `FACILITATOR_URL` 设为 `https://facilitator.bankofai.io`，模板默认连接 `http://localhost:4042`。安装并构建示例依赖后运行 `pnpm dev:batch-server`。在买家进程中，将 `X402_EXPECTED_PAY_TO` 设为同一卖家地址。下面的客户端只接受这条固定报价。首次存入相当于 5 次报价的 0.005 USDT；要实现第 6.3 节中 5 USDT 的首次存款，还须显式设置存款金额，并将 Core 默认的 1 美元单笔限额提高到至少 5 美元。任务总预算需要跨存款和追加存款累计控制。
+在上游仓库的 `examples/typescript` 目录将 `.env-batch.example` 复制为 `.env-batch`。将 `TRON_ADDRESS` 设为卖家的 Nile 收款地址。使用上文的托管 Facilitator 时，将 `FACILITATOR_URL` 设为 `https://facilitator.bankofai.io`，模板默认连接 `http://localhost:4042`。安装并构建示例依赖后运行 `pnpm dev:batch-server`。
+
+在买家进程中，将 `X402_EXPECTED_PAY_TO` 设为卖家的 Nile 收款地址。对于这个示例服务，从可信 Facilitator 的 `GET /supported` 中找到 `tron:3448148188` 网络的 `batch-settlement` 条目，将 `extra.receiverAuthorizer` 的原值设为 `X402_EXPECTED_RECEIVER_AUTHORIZER`。买家在签名前核对这两个地址、900 秒的提款等待期和 Permit2 存款方式。更换授权地址或等待期会产生不同的通道 ID，可能需要再次存款。
+
+示例买家首次存入相当于 5 次报价的 0.005 USDT；要实现第 6.3 节中 5 USDT 的首次存款，还须显式设置存款金额，并将 Core 默认的 1 美元单笔限额提高到至少 5 美元。任务总预算需要跨存款和追加存款累计控制。
 
 ```ts
 import { resolveWallet, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
@@ -237,6 +243,8 @@ import { isBatchSettlementDepositPayload, isBatchSettlementVoucherPayload } from
 
 const payTo = process.env.X402_EXPECTED_PAY_TO?.trim();
 if (!payTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's Nile payout address");
+const receiverAuthorizer = process.env.X402_EXPECTED_RECEIVER_AUTHORIZER?.trim();
+if (!receiverAuthorizer) throw new Error("Set X402_EXPECTED_RECEIVER_AUTHORIZER for the Nile channel");
 const wallet = await resolveWallet({ network: TRON_NILE });
 function supportsTypedData(w: Wallet): w is Wallet & Eip712Capable {
   return "signTypedData" in w && typeof w.signTypedData === "function";
@@ -252,7 +260,9 @@ client.register(TRON_NILE, new BatchSettlementTronScheme(signer, {
 client.registerPolicy((_version, offers) => offers.filter(offer =>
   offer.scheme === "batch-settlement" && offer.network === TRON_NILE &&
   offer.asset === "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf" &&
-  offer.payTo === payTo && offer.amount === "1000"
+  offer.payTo === payTo && offer.amount === "1000" &&
+  offer.extra?.receiverAuthorizer === receiverAuthorizer &&
+  offer.extra?.withdrawDelay === 900 && offer.extra?.assetTransferMethod === "permit2"
 ));
 
 function settlementHeader(headers: Headers): string | null {
@@ -261,8 +271,7 @@ function settlementHeader(headers: Headers): string | null {
   return headers.get("X-PAYMENT-RESPONSE") ?? current;
 }
 
-const paidFetch = wrapFetchWithPayment(async (input, init) => {
-  const request = new Request(input, init);
+async function sendWeatherRequest(request: Request, remember: (reference: string) => void) {
   const signature = request.headers.get("PAYMENT-SIGNATURE");
   if (!signature) {
     const result = await fetch(request);
@@ -279,59 +288,67 @@ const paidFetch = wrapFetchWithPayment(async (input, init) => {
     throw new Error("Expected a signed deposit or voucher for GET /weather");
   }
   const reference = `channel ${payload.voucher.channelId}, signed cap ${payload.voucher.maxClaimableAmount}`;
-  let result: Response;
-  try {
-    result = await fetch(request);
-  } catch (cause) {
-    throw new Error(`No payment response for ${reference}. Check the original request before retrying.`, { cause });
-  }
+  remember(reference);
+  const result = await fetch(request);
   const header = settlementHeader(result.headers);
   if (header === null) {
     if (result.status === 402 && result.headers.has("PAYMENT-REQUIRED")) return result;
-    throw new Error(`HTTP ${result.status} without a receipt for ${reference}. Check the original request before retrying.`);
+    throw new Error(`HTTP ${result.status} without a settlement receipt`);
   }
-  let receipt: ReturnType<typeof decodePaymentResponseHeader>;
-  try {
-    receipt = decodePaymentResponseHeader(header);
-  } catch (cause) {
-    throw new Error(`Unreadable receipt for ${reference}. Check the original request before retrying.`, { cause });
+  const receipt = decodePaymentResponseHeader(header);
+  if (receipt.success !== true) {
+    throw new Error(`HTTP ${result.status}, settlement receipt ${JSON.stringify(receipt)}`);
   }
-  if (receipt.success !== true) return result;
+  if (result.status === 402) {
+    remember(`${reference}, HTTP 402 with settlement receipt ${JSON.stringify(receipt)}`);
+  }
   const state = receipt.extra?.channelState;
   const charged = receipt.extra?.chargedAmount;
   if (receipt.network !== TRON_NILE || charged !== "1000" ||
       typeof state !== "object" || state === null || !("channelId" in state) ||
       typeof state.channelId !== "string" ||
       state.channelId.toLowerCase() !== payload.voucher.channelId.toLowerCase()) {
-    throw new Error(`Check the receipt for channel ${payload.voucher.channelId} before retrying`);
+    throw new Error("Receipt network, fee or channel ID differs from the signed payment");
   }
   if (isDeposit) {
     const tx = typeof receipt.transaction === "string" ? receipt.transaction.replace(/^0x/i, "") : "";
     if (!/^[0-9a-f]{64}$/i.test(tx) || /^0+$/.test(tx) || receipt.amount !== payload.deposit.amount) {
-      throw new Error(`Check the deposit amount and transaction for channel ${payload.voucher.channelId} before retrying`);
+      throw new Error("Invalid deposit amount or transaction ID in receipt");
     }
   } else if (receipt.transaction !== "") {
-    throw new Error(`Unexpected transaction on an off-chain voucher receipt for channel ${payload.voucher.channelId}`);
+    throw new Error("Unexpected transaction on an off-chain voucher receipt");
   }
   const expectedTotal = BigInt(payload.voucher.maxClaimableAmount) - BigInt(payment.accepted.amount) + BigInt(charged);
   const balance = "balance" in state ? state.balance : undefined;
   if (typeof balance !== "string" || !/^[0-9]{1,39}$/.test(balance) ||
       BigInt(balance) >= 2n ** 128n || BigInt(balance) < expectedTotal ||
       (isDeposit && BigInt(balance) < BigInt(payload.deposit.amount))) {
-    throw new Error(`Invalid balance for channel ${payload.voucher.channelId}. Check the channel before retrying.`);
+    throw new Error("Invalid channel balance in receipt");
   }
   if (!("chargedCumulativeAmount" in state) || state.chargedCumulativeAmount !== String(expectedTotal)) {
-    throw new Error(`Unexpected cumulative charge for channel ${payload.voucher.channelId}. Check the original request before retrying.`);
+    throw new Error("Unexpected cumulative charge in receipt");
   }
   return result;
-}, client);
-const response = await paidFetch("http://localhost:4041/weather", { redirect: "manual" });
-const header = settlementHeader(response.headers);
-if (!header) throw new Error(`GET /weather returned HTTP ${response.status} without a receipt. Check the request before retrying.`);
-const receipt = decodePaymentResponseHeader(header);
-if (receipt.success !== true) {
-  throw new Error(`Check the original payment before retrying: HTTP ${response.status}, ${JSON.stringify(receipt)}`);
 }
+
+async function fetchWeather() {
+  let signedReference: string | undefined;
+  const paidFetch = wrapFetchWithPayment((input, init) =>
+    sendWeatherRequest(new Request(input, init), reference => { signedReference = reference; }), client);
+  const response = await paidFetch("http://localhost:4041/weather", { redirect: "manual" }).catch((cause: unknown) => {
+    if (!signedReference) throw cause;
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`${message}. Check the original request for ${signedReference} before retrying.`, { cause });
+  });
+  const header = settlementHeader(response.headers);
+  if (!header) {
+    const reference = signedReference ?? "the unsigned request";
+    throw new Error(`GET /weather returned HTTP ${response.status} without a receipt for ${reference}. Check the request before retrying.`);
+  }
+  return { response, receipt: decodePaymentResponseHeader(header) };
+}
+
+const { response, receipt } = await fetchWeather();
 const charge = JSON.stringify(receipt.extra?.channelState);
 if (!response.ok) {
   throw new Error(`Already charged, but GET /weather returned HTTP ${response.status}. Ask the seller for the result using ${charge}. Do not pay again.`);

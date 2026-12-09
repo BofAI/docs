@@ -6,17 +6,21 @@
 
 ## 💰 AI 会不会把我的钱包掏空？
 
-可以给代理创建专用账户，只存放这次任务所需的资金。签名前先核对集成实际选用的账户。
+可以给代理创建专用账户，只存放这次任务所需的资金。在自己的终端中创建账户。
 
 ```bash
-# 为代理创建专用的 wallet-cli 账户，然后连结它
 wallet-cli create --label agent-small -o json
-agent-wallet add wallet_cli --wallet-id agent_small --account agent-small \
-  --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh"
-agent-wallet resolve-address agent_small
 ```
 
-此处使用[快速开始](./QuickStart.md)中的密码脚本。将解析出的地址与 `wallet-cli create` 返回的地址核对。两个 CLI 分别记录当前账户。`wallet-cli create` 会将 `agent-small` 设为 wallet-cli 的当前账户。如果 Agent Wallet 已有激活钱包，`agent-wallet add` 会保留该选择。之后可用 `wallet-cli use <原账户ID>` 切回原账户，`agent_small` 仍关联刚创建的账户。单次 CLI 签名可显式传入 `-w agent_small`。如要把它设为该 Agent Wallet 目录的默认钱包，运行 `agent-wallet use agent_small`，再让已缓存签名对象的集成重新加载。
+确认结果包含 `success: true`、`command: "create"` 和 `data.status: "created"` 后再继续。如果标签已被占用，换一个标签重新创建。如果 `command` 是 `"migration"`，完成升级后重新运行 `create`。将下面的整个占位符 `wlt_<seed-id>.0` 替换为本次创建成功后返回的 `data.accountId`。
+
+```bash
+agent-wallet add wallet_cli --wallet-id agent_small --account 'wlt_<seed-id>.0' \
+  --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh" &&
+  agent-wallet resolve-address agent_small
+```
+
+此处使用[快速开始](./QuickStart.md)中的密码脚本。将解析出的地址与 `wallet-cli create` 返回的地址核对。两个 CLI 分别记录当前账户。`wallet-cli create` 会将新建的账户设为 wallet-cli 的当前账户。如果 Agent Wallet 已有激活钱包，`agent-wallet add` 会保留该选择。之后可用 `wallet-cli use <原账户ID>` 切回原账户，`agent_small` 仍关联刚创建的账户。单次 CLI 签名可显式传入 `-w agent_small`。如要把它设为该 Agent Wallet 目录的默认钱包，运行 `agent-wallet use agent_small`，再让已缓存签名对象的集成重新加载。
 
 ---
 
@@ -51,7 +55,7 @@ Agent-wallet 3.0 移除了 `local_secure` 钱包类型、agent-wallet 主密码�
 如果已备份助记词或私钥，在本地终端将 `WALLET_CLI_HOME` 指向一个**新的空目录**。核对期间保留原密钥库。
 
 - **私钥。** 运行 `wallet-cli import private-key`，按提示设置新主密码。
-- **助记词。** 运行 `wallet-cli import mnemonic --label restored`，按提示设置新主密码。此时恢复的是地址索引 `0`。如果原账户的索引大于零，先派生回原来的索引，再关联账户。下面的 Bash 示例使用索引 `3`。请替换为记录中的索引，并在隐藏输入提示中填入**新**主密码。
+- **助记词。** 先查看原生备份中的 `passphraseSet`。如果为 `true`，需在支持 BIP-39 附加口令的钱包中，用原助记词和原附加口令恢复。对于没有设置附加口令的助记词，运行 `wallet-cli import mnemonic --label restored`，按提示设置新的 wallet-cli 主密码。此时恢复的是地址索引 `0`。如果原账户的索引大于零，先派生回原来的索引，再关联账户。下面的 Bash 示例使用索引 `3`。请替换为记录中的索引，并在隐藏输入提示中填入**新**主密码。
 
 ```bash
 (

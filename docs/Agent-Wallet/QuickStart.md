@@ -100,7 +100,7 @@ op read 'op://Private/wallet-cli-password/password'
 
 Replace the `op://…` reference with the entry that holds your wallet-cli master password. Create `~/bin` if needed, save the script as `~/bin/fetch-wallet-cli-password.sh`, and run `chmod 700 "$HOME/bin/fetch-wallet-cli-password.sh"`. The script must be able to read the password when the agent runs it.
 
-**2.4 Link the account to Agent-wallet.** Replace `<account-id>` below with `data.accountId` from step 2.2. When restoring a wallet, first compare the address in `data.addresses` for your chain with your original address. If the import returned `data.status: "existing"`, wallet-cli kept the original label. The requested label `main-1` may belong to another account.
+**2.4 Link the account to Agent-wallet.** For a newly created account, use `data.accountId` from step 2.2. A fresh mnemonic import restores index 0. If your original account used another index, [derive that index](./FAQ.md#what-if-i-forget-the-wallet-cli-password) and use the `data.accountId` returned by `derive`. Before linking the account, compare `data.addresses` for your chain with your original address. If the import returned `data.status: "existing"`, wallet-cli kept the original label. The requested label `main-1` may belong to another account.
 
 ```bash
 agent-wallet start wallet_cli \

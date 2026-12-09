@@ -264,7 +264,9 @@ After clicking **"Confirm"**, you will return to the Dashboard page, and the API
 | `eip155:56` (BSC) · `eip155:97` (BSC testnet) | mainnet · testnet |
 | `eip155:8453` (Base) · `eip155:84532` (Base Sepolia) | mainnet · testnet |
 
-Each of these networks registers `exact`, `upto`, and `batch-settlement`; TRON additionally registers `exact_gasfree` where the service holds GasFree relayer credentials (TRON Mainnet and Nile). Query `/supported` for the authoritative list of the deployment you are pointing at. TRON networks are reported with decimal CAIP-2 identifiers; the older hex forms (`tron:0x2b6653dc`, `tron:0xcd8690dc`) are still accepted as input aliases.
+Each of these networks registers `exact`, `upto`, and `batch-settlement`. TRON Mainnet and Nile also register `exact_gasfree` when the service has GasFree relayer credentials.
+
+For `POST /verify` and `POST /settle`, use the decimal TRON network ID from the deployment’s `GET /supported` response in both `paymentRequirements.network` and `paymentPayload.accepted.network`. For Nile, use `tron:3448148188`. The self-hosted YAML configuration accepts the legacy spelling `tron:0xcd8690dc`, but a payment request using that ID fails to match the registered Nile scheme.
 
 `/supported` lists two extensions:
 

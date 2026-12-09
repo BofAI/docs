@@ -162,7 +162,7 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 | `generate_account` | 离线生成密钥对，工具结果中含 `address.base58` 和新生成的 `privateKey`。服务不会保存密钥或激活链上账户。 | - | 读取 |
 | `validate_address` | 验证 TRON 地址并检测其格式 | `address` | 读取 |
 | `create_account` | 激活新地址。签名账户支付账户创建费，并承担该交易的带宽成本。[TRON 账户激活费用](https://developers.tron.network/docs/account#activating-an-account) | `address`, `network` | 写入 |
-| `update_account` | 更新账户名称（只能设置一次） | `accountName`, `network` | 写入 |
+| `update_account` | 设置签名账户的名称。目标网络的链参数 `getAllowUpdateAccountName` 为 `0` 时，名称必须唯一，且只能设置一次。值为 `1` 时，账户可以改名。[TRON 账户名称更新规则](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#accountupdatecontract) | `accountName`, `network` | 写入 |
 | `account_permission_update` | 更新账户权限（多签配置） | `ownerPermission`, `activePermissions`, `witnessPermission`, `network` | 写入 |
 
 **试试这样说：** "查看地址 TXyz... 的完整账户详情" · "这个地址有多少能量和带宽？" · "帮我生成一个新的 TRON 地址" · "验证一下这个地址是否合法"
@@ -205,7 +205,7 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 | :--- | :--- | :--- | :--- |
 | `get_contract_transactions` | 获取合约的交易历史 | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | 读取 |
 | `get_contract_internal_transactions` | 获取合约的内部交易历史 | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | 读取 |
-| `get_trc20_token_holders` | 获取 TRC20 代币的持有者列表 | `address`, `limit`, `fingerprint`, `orderBy`, `network` | 读取 |
+| `get_trc20_token_holders` | 分页查询持有者。要查余额最高的五个地址，传入 `orderBy: "balance,desc"` 和 `limit: 5`。`count` 表示本页记录数。翻页时传入返回的 `fingerprint`，保留相同的筛选条件和每页条数。[TronGrid 持有者查询](https://developers.tron.network/reference/get-trc20-token-holder-balances) | `address`, `limit`, `fingerprint`, `orderBy`, `network` | 读取 |
 
 **试试这样说：** "这个 TRC20 代币的前几大持有者是谁？" · "显示这个合约的最近交易"
 
@@ -256,7 +256,7 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
-| `list_witnesses` | 列出网络上所有超级代表 | `network` | 读取 |
+| `list_witnesses` | 列出所有已注册的候选人。筛选 `isJobs: true` 的记录即可得到当前负责出块的超级代表。[TRON 见证人列表](https://developers.tron.network/reference/listwitnesses) | `network` | 读取 |
 | `get_paginated_witnesses` | 按 `offset` 和 `limit` 从完整见证人列表中取一页，列表包含候选人。 | `offset`, `limit`, `network` | 读取 |
 | `get_next_maintenance_time` | 查询计划维护时间。返回字段的单位见表后说明。 | `network` | 读取 |
 | `get_reward` | 查询地址的未领取投票奖励 | `address`, `network` | 读取 |
@@ -269,7 +269,7 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 
 在使用 TronWeb 6.5.2 的源码 v1.1.11 中，`nextMaintenanceTime.secondsUntilNextMaintenance` 实际返回计划维护时刻的 Unix 时间戳，单位为**秒**。服务把该值当作剩余时长，加到当前时间来计算 `nextMaintenanceTimestamp` 和 `nextMaintenanceDate`，因此后两个字段的时间有误。若需要**毫秒**时间戳，请读取节点直接返回的 `num`。[TRON 维护时间接口](https://developers.tron.network/reference/getnextmaintenancetime)
 
-**试试这样说：** "列出 TRON 上前 27 个超级代表" · "我有多少未领取的投票奖励？" · "给超级代表 TXyz... 投 1000 票"
+**试试这样说：** "按 `isJobs` 字段列出 TRON 主网当前负责出块的超级代表" · "我有多少未领取的投票奖励？" · "给超级代表 TXyz... 投 1000 票"
 
 ---
 
@@ -282,8 +282,8 @@ TRON 的链上治理机制——超级代表可以创建和投票表决网络参
 | `list_proposals` | 列出所有治理提案 | `network` | 读取 |
 | `get_proposal` | 按 ID 获取提案详情 | `proposalId`, `network` | 读取 |
 | `create_proposal` | 创建治理提案（仅超级代表） | `parameters`, `network` | 写入 |
-| `approve_proposal` | 投票批准/反对提案 | `proposalId`, `approve`, `network` | 写入 |
-| `delete_proposal` | 删除治理提案（仅创建者） | `proposalId`, `network` | 写入 |
+| `approve_proposal` | 传入 `approve: true` 为签名代表投赞成票。传入 `false` 撤回该代表此前投的赞成票。[TRON 提案投票规则](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#proposalapprovecontract) | `proposalId`, `approve`, `network` | 写入 |
+| `delete_proposal` | 提案人可在提案到期前取消待表决的提案。取消后仍可用 `get_proposal` 查询，状态为 `CANCELED`。[TRON 提案取消规则](https://github.com/tronprotocol/java-tron/blob/develop/actuator/src/main/java/org/tron/core/actuator/ProposalDeleteActuator.java) | `proposalId`, `network` | 写入 |
 
 **试试这样说：** "显示所有 TRON 活跃治理提案" · "提案 #42 的详细内容是什么？"
 
@@ -353,7 +353,9 @@ TRON 的链上治理机制——超级代表可以创建和投票表决网络参
 | `get_bandwidth_prices` | 查询带宽单价历史数据 | `network` | 读取 |
 | `get_burn_trx` | 查询交易手续费累计销毁的 TRX 总量 | `network` | 读取 |
 | `get_approved_list` | 查询签名账户。`transaction` 参数须传已签名交易的 JSON 字符串。 | `transaction`, `network` | 读取 |
-| `get_block_balance` | 获取某区块中所有余额变动操作 | `hash`, `number`, `network` | 读取 |
+| `get_block_balance` | 读取节点记录的 TRX 余额变动，单位为 SUN。传入同一区块的哈希和高度。 | `hash`, `number`, `network` | 读取 |
+
+如果 `get_block_balance` 返回 `Error`，先用 `get_block_by_num` 核对高度和区块 ID。即使区块存在，节点也可能缺少该区块的余额变动记录。要查询这些变动，请使用处理该区块时已开启 `storage.balance.history.lookup` 的节点。[TRON 区块余额历史](https://developers.tron.network/reference/getblockbalance)
 
 分段扫描时，先核对返回的 `block` 数组及其中的区块高度，再推进到下一段。起止高度相同、顺序颠倒或跨度超过 100 时，MCP 可能正常返回 `{}`。节点错误也可能出现在响应正文的 `Error` 字段中。遇到缺失高度时，从首个缺失高度按有效区间重查。[java-tron 区间校验](https://github.com/tronprotocol/java-tron/blob/develop/framework/src/main/java/org/tron/core/services/http/GetBlockByLimitNextServlet.java) · [全节点响应格式](https://developers.tron.network/reference/getblockbylimitnext)
 

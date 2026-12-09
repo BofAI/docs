@@ -22,7 +22,7 @@
 
 如果这样也不管用，按顺序排查：
 
-1. 用户级安装运行 `npx skills@1.7.4 list -g`，项目级安装则省略 `-g`。如果列表里有该 Skill，在安装完成时为当前客户端列出的目录中打开 `SKILL.md`。
+1. 如果使用 `npx skills` 安装，用户级安装运行 `npx skills@1.7.4 list -g`，项目级安装则省略 `-g`。如果列表里有该 Skill，在安装完成时为当前客户端列出的目录中打开 `SKILL.md`。
 2. 检查当前 Skill 依赖的工具。上面的 SunSwap 查价示例需要 `sun --version` 显示 `1.2.2`。SunPump 使用同一版本。SunPerp、TronScan 和 USDD 需要分别在安装目录运行 `npm install`。[Skills 快速入门](./QuickStart.md)
 3. SunSwap 查价无需钱包凭据。若执行的是签名或需要 API Key 的操作，请核对对应 Skill 的配置。[凭据配置](#怎么配置密码和密钥)
 
@@ -44,7 +44,7 @@
 npx skills@1.7.4 list -g
 ```
 
-项目级安装应在项目目录运行 `list`，省略 `-g`。确认目标目录中存在 `SKILL.md`，再在对应客户端运行一个只读示例，例如让 SunSwap Skill 查询 TRX 报价。如果用 wallet-cli 专用脚本安装到自定义目录，以脚本输出的路径为准。
+项目级安装应在项目目录运行 `list`，省略 `-g`。确认目标目录中存在 `SKILL.md`，再在对应客户端运行一个只读示例，例如让 SunSwap Skill 查询 TRX 报价。如果用 wallet-cli 专用脚本安装到 Codex，请直接检查 `~/.codex/skills/wallet-cli/SKILL.md`。使用了 `--skills-dir` 时检查脚本打印的路径。即使文件存在，默认配置下 `skills@1.7.4 list -g` 也可能返回空列表。如果两份 Codex 副本都存在，`npx skills@1.7.4 remove wallet-cli -g` 会移除 `~/.agents/skills` 下的副本，专用脚本安装的副本仍在原处。
 
 ---
 

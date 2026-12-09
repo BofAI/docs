@@ -6,17 +6,21 @@ Let's answer the things you're probably most worried about, then cover the day-t
 
 ## 💰 Will AI drain my entire wallet?
 
-Use a dedicated account for the agent and fund it for the intended task. Check which account the integration will actually select before you let it sign.
+Use a dedicated account for the agent and fund it for the intended task. Create it in your terminal.
 
 ```bash
-# Create a dedicated wallet-cli account for your agent, then link it
 wallet-cli create --label agent-small -o json
-agent-wallet add wallet_cli --wallet-id agent_small --account agent-small \
-  --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh"
-agent-wallet resolve-address agent_small
 ```
 
-Use the password script from the [quick start](./QuickStart.md). Compare the resolved address with the address from `wallet-cli create`. The two CLIs track their active accounts separately. `wallet-cli create` makes `agent-small` the current wallet-cli account. If Agent Wallet already has an active wallet, `agent-wallet add` keeps it active. To switch wallet-cli back afterward, run `wallet-cli use <previous-account-id>`. The `agent_small` link still points to the account you created. For a single CLI signature, pass `-w agent_small`. To make this wallet the default for this Agent Wallet directory, run `agent-wallet use agent_small` and reload any running integration that caches its signer.
+Continue when the result shows `success: true`, `command: "create"`, and `data.status: "created"`. If the label is already taken, choose a new one. If `command` is `"migration"`, finish the upgrade and run `create` again. Replace the entire `wlt_<seed-id>.0` placeholder below with `data.accountId` from the successful creation.
+
+```bash
+agent-wallet add wallet_cli --wallet-id agent_small --account 'wlt_<seed-id>.0' \
+  --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh" &&
+  agent-wallet resolve-address agent_small
+```
+
+Use the password script from the [quick start](./QuickStart.md). Compare the resolved address with the address from `wallet-cli create`. The two CLIs track their active accounts separately. `wallet-cli create` makes the newly created account the current wallet-cli account. If Agent Wallet already has an active wallet, `agent-wallet add` keeps it active. To switch wallet-cli back afterward, run `wallet-cli use <previous-account-id>`. The `agent_small` link still points to the account you created. For a single CLI signature, pass `-w agent_small`. To make this wallet the default for this Agent Wallet directory, run `agent-wallet use agent_small` and reload any running integration that caches its signer.
 
 ---
 
@@ -51,7 +55,7 @@ First check the password source configured for the linked account, such as your 
 To restore from a backed-up mnemonic or private key, point `WALLET_CLI_HOME` at a **new, empty directory** in your local terminal. Keep the original keystore while you verify recovery.
 
 - **Private key.** Run `wallet-cli import private-key` and set the new password at the prompt.
-- **Mnemonic.** Run `wallet-cli import mnemonic --label restored` and set the new password. This restores address index `0`. If the original index was greater than zero, derive it before linking the account. This Bash example uses index `3`. Replace it with the index from your records and enter the **new** master password at the hidden prompt.
+- **Mnemonic.** Check the native backup’s `passphraseSet` flag. If it is `true`, restore the phrase with its original BIP-39 passphrase in a wallet that accepts both. For a phrase created without a BIP-39 passphrase, run `wallet-cli import mnemonic --label restored` and set the new wallet-cli password. This restores address index `0`. If the original index was greater than zero, derive it before linking the account. This Bash example uses index `3`. Replace it with the index from your records and enter the **new** master password at the hidden prompt.
 
 ```bash
 (

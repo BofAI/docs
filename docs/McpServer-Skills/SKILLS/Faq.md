@@ -22,7 +22,7 @@ If that works, the issue was just the AI's auto-matching. Add clearer keywords n
 
 If that doesn't work either, check these in order:
 
-1. Run `npx skills@1.7.4 list -g` for a user-level installation, or omit `-g` for a project installation. If the Skill is listed, open `SKILL.md` in the directory shown for your client when installation finished.
+1. If you installed with `npx skills`, run `npx skills@1.7.4 list -g` for a user-level installation, or omit `-g` for a project installation. If the Skill is listed, open `SKILL.md` in the directory shown for your client when installation finished.
 2. Check the dependency for the Skill you selected. For the SunSwap price example above, `sun --version` should report `1.2.2`. SunPump uses the same version. For SunPerp, TronScan, and USDD, run `npm install` in each installed Skill directory. [Skills quick start](./QuickStart.md)
 3. The SunSwap price query works without wallet credentials. For a command that signs or requires an API key, check the settings for that Skill. [Credential setup](#how-do-i-configure-credentials)
 
@@ -44,7 +44,7 @@ List the installed Skills.
 npx skills@1.7.4 list -g
 ```
 
-Use `list` without `-g` in the project for project-level installations. Check that the selected Skill’s directory contains `SKILL.md`, then run a read-only example in the intended client. For instance, ask the SunSwap Skill for a TRX quote. If you used the dedicated wallet-cli shell installer with a custom directory, check the destination printed by that script.
+Use `list` without `-g` in the project for project-level installations. Check that the selected Skill’s directory contains `SKILL.md`, then run a read-only example in the intended client. For instance, ask the SunSwap Skill for a TRX quote. For a Codex installation made by the dedicated wallet-cli shell script, check `~/.codex/skills/wallet-cli/SKILL.md` directly, or the path printed for `--skills-dir`. With its default settings, `skills@1.7.4 list -g` can return an empty list even when that file is present. If both Codex copies exist, `npx skills@1.7.4 remove wallet-cli -g` removes the copy under `~/.agents/skills` and leaves the shell-installed copy in place.
 
 ---
 

@@ -23,7 +23,7 @@ BANK OF AI SKILLS can operate on **real on-chain assets**. Blockchain transactio
 | **tronscan-skill**<br/>installs as `tronscan-data-lookup` | Look up accounts, transactions, tokens, blocks, network stats | Optional: `TRONSCAN_API_KEY` — without one, requests go through the keyless BofAI proxy and may be rate-limited |
 | **usdd-skill**<br/>installs as `usdd-just-protocol` | Mainnet PSM swaps between USDT and USDD, vault queries, and balance checks | PSM, vault, and explicit-address balance queries need no private key. Checking the signing wallet’s balance and running a PSM swap (including `--dry-run`) require `TRON_PRIVATE_KEY`. `TRONGRID_API_KEY` is optional. |
 
-Five Skills have different repository and installed directory names, as shown above. Run `npx skills@1.7.4 list -g` to list global Skills by name. For separate client copies, use the destination shown for your client when installation finished. For a custom destination set with the dedicated wallet-cli installer, use the path printed by that script.
+Five Skills have different repository and installed directory names, as shown above. For global installs managed by `npx skills`, run `npx skills@1.7.4 list -g` to see the installed names. For separate client copies, use the destination shown for your client when installation finished. For wallet-cli installed with the dedicated shell script, check the path printed by the script.
 
 ### Credentials
 

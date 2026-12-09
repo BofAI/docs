@@ -142,7 +142,7 @@ The minimal server needs only two values:
 
 | Configuration | Description | Example |
 |------|------|------|
-| `HTTPFacilitatorClient.url` | Payment verification and settlement service URL | `https://facilitator.example.com` |
+| `HTTPFacilitatorClient.url` | Payment verification and settlement service URL | `https://facilitator.bankofai.io` |
 | `payTo` | Your receiving address on the selected network | TRON: `T...`; BSC/Base: `0x...` |
 
 For the two `exact` routes below, the resource server needs only the seller’s public receiving address (`payTo`). The buyer signs the payment authorization and the facilitator submits the settlement.
@@ -178,12 +178,8 @@ if (
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
     timeoutMs: 120_000,
-    // Replace this before running — the server syncs with the facilitator on
-    // startup, so a placeholder URL makes the first protected request fail
-    // (500 for an unreachable host or an HTTP error status; 502 when the
-    // facilitator times out or returns a body the SDK cannot parse).
-    // Official: https://facilitator.bankofai.io  ·  local example: http://127.0.0.1:4022
-    url: "https://facilitator.example.com",
+    // For the local TRON facilitator in Step 4, use http://127.0.0.1:4022.
+    url: "https://facilitator.bankofai.io",
   })
 );
 
@@ -243,12 +239,8 @@ if (!payTo.startsWith("0x") || !isAddress(payTo) || payTo.toLowerCase() === Zero
 const server = new x402ResourceServer(
   new HTTPFacilitatorClient({
     timeoutMs: 120_000,
-    // Replace this before running — the server syncs with the facilitator on
-    // startup, so a placeholder URL makes the first protected request fail
-    // (500 for an unreachable host or an HTTP error status; 502 when the
-    // facilitator times out or returns a body the SDK cannot parse).
-    // Use the hosted facilitator or an EVM facilitator that advertises exact on eip155:8453.
-    url: "https://facilitator.example.com",
+    // A self-hosted facilitator must advertise exact on eip155:8453.
+    url: "https://facilitator.bankofai.io",
   })
 );
 
@@ -338,20 +330,9 @@ The officially hosted Facilitator service requires **no infrastructure to mainta
 
 #### 4.1 Configure the Service Endpoint
 
-Set the `url` in `HTTPFacilitatorClient` to the official endpoint:
+Both Step 3 examples already use `https://facilitator.bankofai.io`. You can proceed to Step 5 for an ordinary payment. The official service allows 10 anonymous requests per IP per minute on each of `/verify` and `/settle`. Follow steps 4.2 and 4.3 for higher limits or access to the seller payment feed.
 
-```typescript
-const server = new x402ResourceServer(
-  new HTTPFacilitatorClient({
-    timeoutMs: 120_000,
-    url: "https://facilitator.bankofai.io",
-  })
-);
-```
-
-This is the address your x402 server uses to verify and settle payments — **for API calls only**, no need to open it in a browser.
-
-Ordinary payments work with the URL alone. The official service allows 10 anonymous requests per IP per minute for each of `/verify` and `/settle`. For this quickstart, you can proceed to Step 5. Follow steps 4.2 and 4.3 for higher limits, the seller payment feed, or official Nile USDT approval resource sponsoring.
+For Nile USDT approval resource sponsoring, configure a recognized API key, declare the sponsoring extension on the seller’s route and register its client extension in the buyer. The Step 3 route uses the ordinary Permit2 approval flow. [Nile USDT sponsorship setup](/x402/sdk-features/#extensions).
 
 #### 4.2 Apply for an API Key
 
