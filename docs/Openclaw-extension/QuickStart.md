@@ -553,7 +553,7 @@ If you have this key, simply copy and run the following command in the terminal 
 <TabItem value="mac" label="Linux / macOS" default>
 
 ```bash
-mkdir -p ~/.mcporter && echo '{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.ainft.com"}' > ~/.mcporter/bankofai-config.json
+mkdir -p ~/.mcporter && echo '{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.bankofai.io"}' > ~/.mcporter/bankofai-config.json
 chmod 600 ~/.mcporter/bankofai-config.json   # the installer does this too; the file holds your API key
 ```
 
@@ -562,7 +562,7 @@ chmod 600 ~/.mcporter/bankofai-config.json   # the installer does this too; the 
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.mcporter" | Out-Null
-'{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.ainft.com"}' | Out-File -Encoding utf8 "$env:USERPROFILE\.mcporter\bankofai-config.json"
+'{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.bankofai.io"}' | Out-File -Encoding utf8 "$env:USERPROFILE\.mcporter\bankofai-config.json"
 ```
 
 </TabItem>

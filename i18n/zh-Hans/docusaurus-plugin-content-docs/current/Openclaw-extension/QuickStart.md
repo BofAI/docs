@@ -553,7 +553,7 @@ Skills: https://github.com/BofAI/skills
 <TabItem value="mac" label="Linux / macOS" default>
 
 ```bash
-mkdir -p ~/.mcporter && echo '{"api_key": "你的BANKOFAI_API_KEY填在这里", "base_url": "https://chat.ainft.com"}' > ~/.mcporter/bankofai-config.json
+mkdir -p ~/.mcporter && echo '{"api_key": "你的BANKOFAI_API_KEY填在这里", "base_url": "https://chat.bankofai.io"}' > ~/.mcporter/bankofai-config.json
 chmod 600 ~/.mcporter/bankofai-config.json   # 安装器也会这么做；这个文件里有你的 API Key
 ```
 
@@ -562,7 +562,7 @@ chmod 600 ~/.mcporter/bankofai-config.json   # 安装器也会这么做；这个
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.mcporter" | Out-Null
-'{"api_key": "你的BANKOFAI_API_KEY填在这里", "base_url": "https://chat.ainft.com"}' | Out-File -Encoding utf8 "$env:USERPROFILE\.mcporter\bankofai-config.json"
+'{"api_key": "你的BANKOFAI_API_KEY填在这里", "base_url": "https://chat.bankofai.io"}' | Out-File -Encoding utf8 "$env:USERPROFILE\.mcporter\bankofai-config.json"
 ```
 
 </TabItem>
