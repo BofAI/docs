@@ -61,11 +61,13 @@ On the `develop` branch, SunPerp and USDD use TronWeb 6.5.1 and pin its Axios de
 
 ## Configure and use
 
-If you installed the standalone SunSwap Skill, you can try a read-only Nile quote without a wallet. `sun swap:quote` takes the amount in the input token’s smallest unit, so `100000000` SUN is 100 TRX.
+With the standalone SunSwap Skill, use this read-only command to get a Mainnet quote for exchanging 100 TRX for USDT. It needs no wallet. The input amount is in SUN (1 TRX = 1,000,000 SUN).
 
 ```bash
-sun --json --network nile swap:quote TRX USDT 100000000
+sun --json --network mainnet swap:quote TRX USDT 100000000
 ```
+
+For a Nile testnet quote, use `--network nile`. If the Nile router returns HTTP 502, retry on Nile later.
 
 For the `wallet-cli` Skill, configure and select an account locally using the [Wallet CLI quick start](/wallet-cli/quickstart/). Never paste passwords, mnemonics, or private keys into chat.
 

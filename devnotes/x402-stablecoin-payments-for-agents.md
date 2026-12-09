@@ -59,7 +59,7 @@ The diagram follows a successful TRON `exact` payment using the default Express 
 
 1. The agent sends an ordinary HTTP request to a paid endpoint.
 2. The Resource Server returns `402 Payment Required`, publishing the acceptable payment options.
-3. Before signing, the client checks the offered network, asset, scheme, amount, recipient and validity window against the terms the agent approved.
+3. Before signing, the buyer’s quote policy checks the network, asset, scheme, amount and recipient. It also checks that the quoted `maxTimeoutSeconds` falls within the duration the buyer approved.
 4. The wallet signs a Payment Payload for the chosen requirement, and the agent retries the original request carrying `PAYMENT-SIGNATURE`.
 5. The Resource Server sends the requirements and payload to the Facilitator for verification. On success, the Express middleware runs the route handler and buffers its response, then requests settlement.
 6. After settlement succeeds, the middleware sends the buffered resource with the settlement receipt in `PAYMENT-RESPONSE`. The receipt for this on-chain payment includes the transaction hash.

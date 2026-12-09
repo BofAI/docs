@@ -562,7 +562,8 @@ chmod 600 ~/.mcporter/bankofai-config.json   # the installer does this too; the 
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.mcporter" | Out-Null
-'{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.bankofai.io"}' | Out-File -Encoding utf8 "$env:USERPROFILE\.mcporter\bankofai-config.json"
+$configJson = '{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.bankofai.io"}'
+[System.IO.File]::WriteAllText("$env:USERPROFILE\.mcporter\bankofai-config.json", $configJson)
 ```
 
 </TabItem>

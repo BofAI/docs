@@ -577,6 +577,7 @@ Base 示例已经使用主网。
 
 ```typescript
 const expectedNetwork = "tron:728126428";
+const maxAuthorizationSeconds = 300;
 const expectedAsset = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const expectedMethod = expectedNetwork.startsWith("tron:") ? "permit2" : "eip3009";
 const expectedPayTo = process.env.X402_EXPECTED_PAY_TO?.trim();
@@ -594,7 +595,9 @@ client.registerPolicy((_version, offers) => offers.filter(offer =>
   sameAddress(offer.asset, expectedAsset) &&
   sameAddress(offer.payTo, expectedPayTo) &&
   (offer.extra?.assetTransferMethod ?? expectedMethod) === expectedMethod &&
-  offer.amount === "1000"
+  offer.amount === "1000" &&
+  Number.isSafeInteger(offer.maxTimeoutSeconds) &&
+  offer.maxTimeoutSeconds > 0 && offer.maxTimeoutSeconds <= maxAuthorizationSeconds
 ));
 ```
 

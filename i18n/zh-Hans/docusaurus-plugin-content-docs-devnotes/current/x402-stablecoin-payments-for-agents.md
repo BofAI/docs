@@ -59,7 +59,7 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 1. Agent 向付费端点发送普通 HTTP 请求。
 2. Resource Server 返回 `402 Payment Required`，公布可接受的支付选项。
-3. 签名前，客户端按 Agent 已批准的条件核对报价中的网络、资产、支付方案、金额、收款方和有效期。
+3. 签名前，买家的报价策略核对网络、资产、支付方案、金额和收款方，并检查报价中的 `maxTimeoutSeconds` 是否在买家批准的时限内。
 4. 钱包为所选要求签署 Payment Payload，Agent 带着 `PAYMENT-SIGNATURE` 重试原请求。
 5. Resource Server 将付款要求与签名载荷交给 Facilitator 验证。验证通过后，Express 中间件执行路由处理函数并暂存响应，然后请求结算。
 6. 结算成功后，中间件发送暂存的资源，并通过 `PAYMENT-RESPONSE` 返回结算回执。这笔链上支付的回执包含交易哈希。

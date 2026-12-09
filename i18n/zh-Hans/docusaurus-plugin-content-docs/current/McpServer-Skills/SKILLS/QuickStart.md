@@ -61,11 +61,13 @@ npx --yes skills@1.7.4 add https://github.com/BofAI/skills/tree/main --skill "Tr
 
 ## 配置及调用
 
-如果安装了独立的 SunSwap Skill，可以先在 Nile 查一次报价，无需钱包。`sun swap:quote` 的金额使用输入代币的最小单位，下面的 `100000000` SUN 就是 100 TRX。
+安装独立的 SunSwap Skill 后，可用下面的只读命令查询主网上 100 TRX 兑换 USDT 的报价，无需钱包。输入金额以 SUN 为单位（1 TRX = 1,000,000 SUN）。
 
 ```bash
-sun --json --network nile swap:quote TRX USDT 100000000
+sun --json --network mainnet swap:quote TRX USDT 100000000
 ```
+
+要查询 Nile 测试网报价，请使用 `--network nile`。如果 Nile 报价服务返回 HTTP 502，可稍后在 Nile 重试。
 
 使用 `wallet-cli` Skill 时，请按 [Wallet CLI 快速入门](/zh-Hans/wallet-cli/quickstart/) 在本地配置和选择账户。不要把密码、助记词、私钥粘贴到聊天中。
 

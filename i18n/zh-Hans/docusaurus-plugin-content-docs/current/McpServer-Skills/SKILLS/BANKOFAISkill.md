@@ -20,7 +20,7 @@ BANK OF AI SKILLS 可以操作**真实的链上资产**。区块链交易一旦�
 | **sunswap**<br/>安装后目录名 `sunswap-dex-trading` | 查价、报价、换币，管理 V2/V3/V4 流动性池 | 查询不需要；交易需要 `TRON_PRIVATE_KEY`（或 `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`）；可选 `TRON_NETWORK`、`TRONGRID_API_KEY` |
 | **sunpump-agent-skill**<br/>安装后目录名 `sunpump-meme-token-toolkit` | SunPump meme 币：一句话发币（服务端创建，无需钱包），查行情/排行/持有人/钱包持仓，买卖 meme 币（根据代币是否已发射自动选择兑换路线，仅 TRON 主网） | 只读查询与发币免配置；链上买卖需 `TRON_PRIVATE_KEY`（或 `TRON_MNEMONIC` / `AGENT_WALLET_PASSWORD`）；可选 `TRONGRID_API_KEY`、`SUNPUMP_API_BASE_URL`，以及 `TRON_NETWORK`（如设置必须为 `mainnet`） |
 | **sunperp-skill**<br/>安装后目录名 `sunperp-perpetual-futures-trading` | 看行情、开仓、平仓、提现 | 公开行情无需密钥。查询个人账户、交易和提现需要 `SUNPERP_ACCESS_KEY` 和 `SUNPERP_SECRET_KEY`。完整提现命令 `withdraw` 还会用 `TRON_PRIVATE_KEY` 签署确认。 |
-| **tronscan-skill**<br/>安装后目录名 `tronscan-data-lookup` | 查账户、交易、代币、区块、全网数据 | 可选 `TRONSCAN_API_KEY`——不配时请求走无密钥的 BofAI 代理，可能被限流 |
+| **tronscan-skill**<br/>安装后目录名 `tronscan-data-lookup` | 查账户、交易、代币、区块、全网数据 | 设置 `TRONSCAN_API_KEY` 可直连 TronScan |
 | **usdd-skill**<br/>安装后目录名 `usdd-just-protocol` | 主网 PSM 兑换 USDT 和 USDD、查询金库和余额 | 查询 PSM、金库或指定地址的余额无需私钥。查询本钱包余额及运行 PSM 兑换（含 `--dry-run`）需要 `TRON_PRIVATE_KEY`。`TRONGRID_API_KEY` 可选。 |
 
 上表中有 5 个 Skill 的安装目录名与仓库目录名不同。通过 `npx skills` 全局安装的 Skill 可用 `npx skills@1.7.4 list -g` 按名称查看。如果为多个客户端分别安装了副本，请使用安装完成时为目标客户端列出的目录。通过 wallet-cli 专用脚本安装时，请到脚本输出的路径核对。
@@ -213,7 +213,7 @@ meme 币波动剧烈、容易被庄家控盘。AI 在给你看代币信息时会
 
 > 给我一份 TRON 全网概览：当前 TPS、超级代表数量、账户总数。
 
-查询转出的 USDT 时，将 `ADDRESS` 设为发送方的主网公开地址，在 `tronscan-data-lookup` 目录运行以下命令。脚本会把 `--direction` 原样传给 TronScan 的 `/api/transfer/trc20`。用 `1` 查转出，返回记录的 `from` 应为该地址。用 `2` 查转入，对应字段为 `to`。[TronScan 接口文档](https://docs.tronscan.org/en/api/wallet/transfer-trc20)
+查询转出的 USDT 前，请在运行脚本的终端设置你自己的 `TRONSCAN_API_KEY`。免 Key 代理目前对该接口返回 HTTP 404。将 `ADDRESS` 设为发送方的主网公开地址，在 `tronscan-data-lookup` 目录运行以下命令。脚本会把 `--direction` 原样传给 TronScan 的 `/api/transfer/trc20`。用 `1` 查转出，返回记录的 `from` 应为该地址。用 `2` 查转入，对应字段为 `to`。[TronScan 接口文档](https://docs.tronscan.org/en/api/wallet/transfer-trc20)
 
 ```bash
 node scripts/transfer.js --trc20 "$ADDRESS" --direction 1 \

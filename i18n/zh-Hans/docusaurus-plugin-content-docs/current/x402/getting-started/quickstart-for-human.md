@@ -113,7 +113,7 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 ## 第三步：编写并运行客户端代码
 
-将下面的 Node.js 客户端保存为 `src/index.ts`，按需创建 `src` 目录。客户端收到 HTTP `402` 后会按报价签署付款授权，重新请求 `/credit`。首次响应已带结算回执时，客户端会在签名前停止，即使状态码为 `402` 且同时附有新报价。它使用 `redirect: "manual"`，以便直接读取重定向响应中可能附带的结算回执。
+将下面的 Node.js 客户端保存为 `src/index.ts`，按需创建 `src` 目录。客户端收到 HTTP `402` 后先核对报价，再签署付款授权并重新请求 `/credit`。本例买家接受的授权最晚在签名后 300 秒到期，与示例服务端的默认设置一致。首次响应已带结算回执时，客户端会在签名前停止，即使状态码为 `402` 且同时附有新报价。它使用 `redirect: "manual"`，以便直接读取重定向响应中可能附带的结算回执。
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
@@ -152,6 +152,7 @@ async function main() {
   const network = TRON_NILE;
   const expectedAsset = "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf";
   const expectedAmount = "1000000";
+  const maxAuthorizationSeconds = 300;
   const expectedPayTo = process.env.X402_EXPECTED_PAY_TO?.trim();
   if (!expectedPayTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's payout address");
   const provider = new EnvWalletProvider({
@@ -180,7 +181,9 @@ async function main() {
   client.registerPolicy((_version, offers) => offers.filter(offer =>
     offer.scheme === "exact" && offer.network === network &&
     offer.asset === expectedAsset && offer.payTo === expectedPayTo &&
-    offer.amount === expectedAmount
+    offer.amount === expectedAmount &&
+    Number.isSafeInteger(offer.maxTimeoutSeconds) &&
+    offer.maxTimeoutSeconds > 0 && offer.maxTimeoutSeconds <= maxAuthorizationSeconds
   ));
   let authorizationReference: string | undefined;
   let signedResponseHeader: string | null = null;

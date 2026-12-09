@@ -562,7 +562,8 @@ chmod 600 ~/.mcporter/bankofai-config.json   # 安装器也会这么做；这个
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.mcporter" | Out-Null
-'{"api_key": "你的BANKOFAI_API_KEY填在这里", "base_url": "https://chat.bankofai.io"}' | Out-File -Encoding utf8 "$env:USERPROFILE\.mcporter\bankofai-config.json"
+$configJson = '{"api_key": "你的BANKOFAI_API_KEY填在这里", "base_url": "https://chat.bankofai.io"}'
+[System.IO.File]::WriteAllText("$env:USERPROFILE\.mcporter\bankofai-config.json", $configJson)
 ```
 
 </TabItem>
