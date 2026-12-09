@@ -573,10 +573,11 @@ The Step 3 routes charge **1 USDT on TRON or 1 USDC on Base**. After testing the
 
 The automatic payment client makes a fresh request to `/credit`. In the buyer process, set `X402_EXPECTED_PAY_TO` to the seller’s payout address configured in Step 3. If you use the TRON buyer quickstart, keep its existing policy. Set `network` to `TRON_MAINNET`, `expectedAsset` to the mainnet USDT address below and `expectedAmount` to `"1000"` for this test. In a client without a quote policy, add the following after creating `client` and before calling `fetchWithPay`.
 
-This example uses TRON Mainnet USDT. For Base Mainnet USDC, change `expectedNetwork` to `eip155:8453`, change `expectedAsset` to `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, and set `X402_EXPECTED_PAY_TO` to the Base route’s payout address. The policy accepts the SDK default when the transfer method is omitted. For these two assets the defaults are Permit2 for TRON USDT and EIP-3009 for Base USDC. An explicit transfer method must match the selected route.
+This example uses TRON Mainnet USDT. For Base Mainnet USDC, change `expectedNetwork` to `eip155:8453`, change `expectedAsset` to `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, and set `X402_EXPECTED_PAY_TO` to the Base route’s payout address. The policy accepts the SDK default when the transfer method is omitted. For these two assets the defaults are Permit2 for TRON USDT and EIP-3009 for Base USDC. An explicit transfer method must match the selected route. The buyer accepts authorization windows of 30 to 300 seconds to allow time for signing and delivery while limiting how long the authorization can be used.
 
 ```typescript
 const expectedNetwork = "tron:728126428";
+const minAuthorizationSeconds = 30;
 const maxAuthorizationSeconds = 300;
 const expectedAsset = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const expectedMethod = expectedNetwork.startsWith("tron:") ? "permit2" : "eip3009";
@@ -597,7 +598,8 @@ client.registerPolicy((_version, offers) => offers.filter(offer =>
   (offer.extra?.assetTransferMethod ?? expectedMethod) === expectedMethod &&
   offer.amount === "1000" &&
   Number.isSafeInteger(offer.maxTimeoutSeconds) &&
-  offer.maxTimeoutSeconds > 0 && offer.maxTimeoutSeconds <= maxAuthorizationSeconds
+  offer.maxTimeoutSeconds >= minAuthorizationSeconds &&
+  offer.maxTimeoutSeconds <= maxAuthorizationSeconds
 ));
 ```
 

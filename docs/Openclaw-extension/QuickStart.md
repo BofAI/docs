@@ -502,7 +502,7 @@ Totally get it! You were just browsing during installation and pressed Enter to 
 | Key Name | What's It For? | Where to Get It for Free? |
 | :--- | :--- | :--- |
 | `TRONGRID_API_KEY` | Express lane for the TRON toolbox — without it you'll be throttled | Register for free at [trongrid.io](https://www.trongrid.io/) |
-| `TRONSCAN_API_KEY` | Optional for the TronScan Data Lookup skill — without it the skill goes through the BofAI proxy `ts.bankofai.io`; your own key gives higher rate limits | Apply for free at [tronscan.org](https://tronscan.org/#/myaccount/apiKeys) |
+| `TRONSCAN_API_KEY` | Set this key to query TRC20 transfer history directly through TronScan. Without a key, the TronScan Data Lookup skill uses the BofAI proxy `ts.bankofai.io`, which currently returns HTTP 404 for this endpoint. | Apply for free at [tronscan.org](https://tronscan.org/#/myaccount/apiKeys) |
 | `BANKOFAI_API_KEY` | Used for topping up or checking balance on BANK OF AI | Get it after logging in at [chat.bankofai.io/key](https://chat.bankofai.io/key) |
 
 

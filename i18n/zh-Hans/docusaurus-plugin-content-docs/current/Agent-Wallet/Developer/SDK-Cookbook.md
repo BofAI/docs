@@ -304,7 +304,9 @@ transferBNB("0xYOUR_SENDER_ADDRESS", "0xYOUR_RECIPIENT_ADDRESS", "0.001") // 替
   }}
 />
 
-将选中的报价和调用方已确认的付款地址、收款地址、金额传给函数。确认金额用 `bigint` 表示，单位是 USDC 最小单位（1 USDC 为 `1_000_000n`）。函数核对报价后生成随机 nonce，并根据 `maxTimeoutSeconds` 计算到期时间。`@x402/evm` 2.32.0 的 facilitator 验证授权时要求至少还剩 6 秒。
+将选中的报价和调用方已确认的付款地址、收款地址、金额传给函数。确认金额用 `bigint` 表示，单位是 USDC 最小单位（1 USDC 为 `1_000_000n`）。函数生成随机 nonce，并根据 `maxTimeoutSeconds` 计算到期时间。
+
+本例仅接受有效时长为 30 至 300 秒的报价。300 秒是买方在本地设置的授权上限。30 秒的下限为签名和发送请求预留时间，因为 `@x402/evm` 2.32.0 的 facilitator 验证授权时要求至少还剩 6 秒。
 
 ```bash
 npm install @bankofai/agent-wallet @x402/core ethers@6
@@ -318,6 +320,8 @@ import { getAddress, MaxUint256 } from "ethers";
 import { randomBytes } from "node:crypto";
 
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const MIN_AUTHORIZATION_SECONDS = 30;
+const MAX_AUTHORIZATION_SECONDS = 300;
 const MIN_REMAINING_SECONDS = 6n;
 
 async function signTransferWithAuthorization(
@@ -335,8 +339,9 @@ async function signTransferWithAuthorization(
       BigInt(amount) !== approved.value || approved.value > MaxUint256) {
     throw new Error("报价中的收款地址或金额与已确认的付款条件不符");
   }
-  if (!Number.isSafeInteger(maxTimeoutSeconds) || BigInt(maxTimeoutSeconds) < MIN_REMAINING_SECONDS) {
-    throw new Error("报价的有效时长不足或格式错误");
+  if (!Number.isSafeInteger(maxTimeoutSeconds) ||
+      maxTimeoutSeconds < MIN_AUTHORIZATION_SECONDS || maxTimeoutSeconds > MAX_AUTHORIZATION_SECONDS) {
+    throw new Error("报价的有效时长不在买方接受的范围内");
   }
   const expectedPayer = getAddress(approved.from);
   // 初始化 Agent-wallet（EVM 钱包，network 必须与 x402 支付网络匹配）

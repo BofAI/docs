@@ -573,10 +573,11 @@ Base 示例已经使用主网。
 
 自动付款客户端会重新请求 `/credit`。在买家进程里将 `X402_EXPECTED_PAY_TO` 设为第三步配置的卖家收款地址。使用 TRON 买家快速入门时，沿用已有的策略，将 `network` 改为 `TRON_MAINNET`、`expectedAsset` 改为下方的主网 USDT 地址，并将本次测试的 `expectedAmount` 设为 `"1000"`。如果客户端还没有报价策略，在创建 `client` 后、调用 `fetchWithPay` 前加入以下代码。
 
-示例使用 TRON 主网 USDT。测试 Base 主网 USDC 时，将 `expectedNetwork` 改为 `eip155:8453`，`expectedAsset` 改为 `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`，并将 `X402_EXPECTED_PAY_TO` 设为 Base 路由的收款地址。这两种资产在 SDK 中的默认转账方式分别是 TRON USDT 的 Permit2 和 Base USDC 的 EIP-3009。报价可省略转账方式，显式指定时必须与所选路由一致。
+示例使用 TRON 主网 USDT。测试 Base 主网 USDC 时，将 `expectedNetwork` 改为 `eip155:8453`，`expectedAsset` 改为 `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`，并将 `X402_EXPECTED_PAY_TO` 设为 Base 路由的收款地址。这两种资产在 SDK 中的默认转账方式分别是 TRON USDT 的 Permit2 和 Base USDC 的 EIP-3009。报价可省略转账方式，显式指定时必须与所选路由一致。买家接受的授权时长为 30 至 300 秒，既为签名和网络传输预留时间，也限制授权的有效期。
 
 ```typescript
 const expectedNetwork = "tron:728126428";
+const minAuthorizationSeconds = 30;
 const maxAuthorizationSeconds = 300;
 const expectedAsset = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const expectedMethod = expectedNetwork.startsWith("tron:") ? "permit2" : "eip3009";
@@ -597,7 +598,8 @@ client.registerPolicy((_version, offers) => offers.filter(offer =>
   (offer.extra?.assetTransferMethod ?? expectedMethod) === expectedMethod &&
   offer.amount === "1000" &&
   Number.isSafeInteger(offer.maxTimeoutSeconds) &&
-  offer.maxTimeoutSeconds > 0 && offer.maxTimeoutSeconds <= maxAuthorizationSeconds
+  offer.maxTimeoutSeconds >= minAuthorizationSeconds &&
+  offer.maxTimeoutSeconds <= maxAuthorizationSeconds
 ));
 ```
 

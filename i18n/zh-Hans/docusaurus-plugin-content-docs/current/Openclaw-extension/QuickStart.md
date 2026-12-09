@@ -502,7 +502,7 @@ Skills: https://github.com/BofAI/skills
 | Key 名称 | 它是干嘛的？ | 去哪免费领？ |
 | :--- | :--- | :--- |
 | `TRONGRID_API_KEY` | 波场工具箱的高速通道，不填会被限速 | [trongrid.io](https://www.trongrid.io/) 免费注册获取 |
-| `TRONSCAN_API_KEY` | TronScan Data Lookup 技能可选——不填时技能会走 BofAI 代理 `ts.bankofai.io`；填自己的 Key 可获得更高的频率限制 | [tronscan.org](https://tronscan.org/#/myaccount/apiKeys) 免费申请 |
+| `TRONSCAN_API_KEY` | 查询 TRC20 转账记录时，请设置此密钥以直连 TronScan。未设置时，TronScan Data Lookup 技能使用 BofAI 代理 `ts.bankofai.io`，该代理目前对这个接口返回 HTTP 404。 | [tronscan.org](https://tronscan.org/#/myaccount/apiKeys) 免费申请 |
 | `BANKOFAI_API_KEY` | 给 BANK OF AI 充值或查余额用 | [chat.bankofai.io/key](https://chat.bankofai.io/key) 登录后获取 |
 
 

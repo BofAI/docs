@@ -113,7 +113,7 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 ## Step Three: Write and Run the Client Code
 
-Save the following Node.js client as `src/index.ts`, creating `src` if needed. After an HTTP `402`, it checks the quote before signing and retrying `/credit`. The buyer accepts an authorization that expires within 300 seconds of signing, matching the example server’s default. If the initial response already carries a settlement receipt, the client stops before signing, even when the status is `402` and a new offer is present. It uses `redirect: "manual"` so it can read a settlement receipt on the redirect response itself.
+Save the following Node.js client as `src/index.ts`, creating `src` if needed. After an HTTP `402`, it checks the quote before signing and retrying `/credit`. The buyer accepts authorization windows of 30 to 300 seconds. The 30-second minimum allows time for signing and delivery because Permit2 verification requires at least 6 seconds remaining. The example server defaults to 300 seconds. If the initial response already carries a settlement receipt, the client stops before signing, even when the status is `402` and a new offer is present. It uses `redirect: "manual"` so it can read a settlement receipt on the redirect response itself.
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
@@ -152,6 +152,7 @@ async function main() {
   const network = TRON_NILE;
   const expectedAsset = "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf";
   const expectedAmount = "1000000";
+  const minAuthorizationSeconds = 30;
   const maxAuthorizationSeconds = 300;
   const expectedPayTo = process.env.X402_EXPECTED_PAY_TO?.trim();
   if (!expectedPayTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's payout address");
@@ -183,7 +184,8 @@ async function main() {
     offer.asset === expectedAsset && offer.payTo === expectedPayTo &&
     offer.amount === expectedAmount &&
     Number.isSafeInteger(offer.maxTimeoutSeconds) &&
-    offer.maxTimeoutSeconds > 0 && offer.maxTimeoutSeconds <= maxAuthorizationSeconds
+    offer.maxTimeoutSeconds >= minAuthorizationSeconds &&
+    offer.maxTimeoutSeconds <= maxAuthorizationSeconds
   ));
   let authorizationReference: string | undefined;
   let signedResponseHeader: string | null = null;

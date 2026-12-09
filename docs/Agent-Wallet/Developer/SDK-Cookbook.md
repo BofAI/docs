@@ -305,7 +305,9 @@ For this Base USDC example, select an `exact` offer with `extra.assetTransferMet
   }}
 />
 
-Pass the selected offer and the payer, recipient and amount approved by the caller. Supply the approved amount in atomic units as a `bigint` (`1_000_000n` for 1 USDC). The helper checks the offer, generates a fresh nonce, and derives the deadline from `maxTimeoutSeconds`. The `@x402/evm` 2.32.0 facilitator requires at least six seconds to remain when it verifies the authorization.
+Pass the selected offer and the payer, recipient and amount approved by the caller. Supply the approved amount in atomic units as a `bigint` (`1_000_000n` for 1 USDC). The helper generates a fresh nonce and derives the deadline from `maxTimeoutSeconds`.
+
+This example accepts offer timeouts from 30 to 300 seconds. The buyer sets the 300-second authorization limit locally. The 30-second minimum leaves time for signing and sending the request, since the `@x402/evm` 2.32.0 facilitator requires at least six seconds to remain at verification.
 
 ```bash
 npm install @bankofai/agent-wallet @x402/core ethers@6
@@ -319,6 +321,8 @@ import { getAddress, MaxUint256 } from "ethers";
 import { randomBytes } from "node:crypto";
 
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const MIN_AUTHORIZATION_SECONDS = 30;
+const MAX_AUTHORIZATION_SECONDS = 300;
 const MIN_REMAINING_SECONDS = 6n;
 
 async function signTransferWithAuthorization(
@@ -336,8 +340,9 @@ async function signTransferWithAuthorization(
       BigInt(amount) !== approved.value || approved.value > MaxUint256) {
     throw new Error("Offer does not match the approved recipient or amount");
   }
-  if (!Number.isSafeInteger(maxTimeoutSeconds) || BigInt(maxTimeoutSeconds) < MIN_REMAINING_SECONDS) {
-    throw new Error("Offer timeout is too short or invalid");
+  if (!Number.isSafeInteger(maxTimeoutSeconds) ||
+      maxTimeoutSeconds < MIN_AUTHORIZATION_SECONDS || maxTimeoutSeconds > MAX_AUTHORIZATION_SECONDS) {
+    throw new Error("Offer timeout is outside the buyer's accepted range");
   }
   const expectedPayer = getAddress(approved.from);
   // Initialize Agent-wallet (EVM wallet, network must match the x402 payment network)
