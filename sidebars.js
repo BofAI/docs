@@ -260,6 +260,7 @@ const sidebars = {
               label: 'Z.AI (GLM)',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/models/glm-5-4', label: 'GLM-5.4' },
                 { type: 'doc', id: 'llmservice/models/glm-5-3-flashx', label: 'GLM-5.3-FlashX' },
                 { type: 'doc', id: 'llmservice/models/glm-5-3-flash', label: 'GLM-5.3-Flash' },
                 { type: 'doc', id: 'llmservice/models/glm-5-3', label: 'GLM-5.3' },
@@ -298,6 +299,7 @@ const sidebars = {
               label: 'MiniMax',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/models/minimax-m4', label: 'MiniMax-M4' },
                 { type: 'doc', id: 'llmservice/models/minimax-m3.1-flash', label: 'MiniMax-M3.1-Flash' },
                 { type: 'doc', id: 'llmservice/models/minimax-m3', label: 'MiniMax M3' },
                 { type: 'doc', id: 'llmservice/models/minimax-m2.7', label: 'MiniMax M2.7' },
