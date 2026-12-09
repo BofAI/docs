@@ -19,7 +19,7 @@ description: 'x402 TypeScript SDK 的功能支持矩阵：基于官方 @x402/* C
 
 两个 TRON 包均已发布 2.1.6 正式版。机制包要求精确版本的官方 Core，资源赞助扩展也锁定同版本的机制包。[2.1.6 发行说明](https://github.com/BofAI/x402/blob/v2.1.6/RELEASE_NOTES.md)。
 
-| 获取方式 | `@bankofai/x402-tron` 与 `@bankofai/x402-tron-extensions` | `@x402/core` |
+| TRON 发行版本 | `@bankofai/x402-tron` 与 `@bankofai/x402-tron-extensions` | 要求的 `@x402/core` 版本 |
 | --- | --- | --- |
 | npm 稳定版（`latest`） | `2.1.6` | `2.32.0` |
 | npm 预发布版（`beta`） | `2.1.6-beta.0` | `2.32.0` |

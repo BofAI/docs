@@ -113,7 +113,9 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 ## Step Three: Write and Run the Client Code
 
-Save the following Node.js client as `src/index.ts`, creating `src` if needed. After an HTTP `402`, it checks the quote before signing and retrying `/credit`. The buyer accepts authorization windows of 30 to 300 seconds. The 30-second minimum allows time for signing and delivery because Permit2 verification requires at least 6 seconds remaining. The example server defaults to 300 seconds. If the initial response already carries a settlement receipt, the client stops before signing, even when the status is `402` and a new offer is present. It uses `redirect: "manual"` so it can read a settlement receipt on the redirect response itself.
+Save the following Node.js client as `src/index.ts`, creating `src` if needed. After an HTTP `402`, it checks the quote before signing and retrying `/credit`. If the initial response already carries a settlement receipt, the client stops before signing, even when the status is `402` and a new offer is present. It uses `redirect: "manual"` so it can read a settlement receipt on the redirect response itself.
+
+The buyer accepts quotes with a `maxTimeoutSeconds` of 30 to 300 seconds. The example server defaults to 300 seconds. The TRON SDK sets the deadline when it builds the Permit2 authorization. Waiting for the first USDT approval, signing the payment, and sending it all use part of that window. At least 6 seconds must remain when the Facilitator verifies the payment.
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
@@ -335,7 +337,7 @@ main().catch((error: unknown) => {
 
 The client prefers a nonempty `PAYMENT-RESPONSE` and also recognizes the legacy `X-PAYMENT-RESPONSE` header. If the receipt identifies the Permit2 approval signed by this wallet during the run, the client reports the original payment nonce so the provider can trace settlement.
 
-When settlement is unconfirmed, the error includes a Facilitator lookup path built from the signed Nile USDT payment’s network, asset, payer and nonce. Give that path to the seller. If the error also includes a transaction ID, check its receipt on Nile. A missing payment record leaves the outcome unknown. [Facilitator payment queries](/x402/core-concepts/facilitator/#payment-record-queries)
+When settlement is unconfirmed, give the seller the original authorization details from the error. With the standalone or hosted BANK OF AI Facilitator, the seller can use the printed `/payments` path to look up the signed Nile USDT payment by network, asset, payer and nonce. With the SDK’s local `facilitator/basic` example, the seller can check the settlement log from the seller quickstart for the transaction ID. Check any known transaction ID on Nile before paying again. A missing record leaves the outcome unknown. [Facilitator payment queries](/x402/core-concepts/facilitator/#payment-record-queries)
 
 ### Run the client
 

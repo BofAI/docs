@@ -533,6 +533,8 @@ Nile 路由可以直接使用[买家快速入门](./quickstart-for-human.md)中�
 
 若 Facilitator 的结算结果为 `settlement_pending` 且带有非空 `transaction`，Core 2.32.0 会用同一份已签载荷再调用一次 `/settle`。两次调用各有自己的 120 秒超时。排查时可用原 nonce 关联两次调用；买家无需为这次重试重新签名。
 
+买家收到的是第二次调用的结果。如果独立部署的 Facilitator 在重试时发现 Permit2 nonce 已被使用，最终回执可能返回 `permit2_nonce_consumed`，且 `transaction` 为空。请用原付款的网络和 nonce 在 `/payments` 中查找第一次结算记录，或从 Facilitator 的结算日志中查找原交易。先核对原交易的链上结果，再决定是否请买家重新付款。
+
 ---
 
 ## 在主网运行

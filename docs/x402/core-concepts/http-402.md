@@ -147,7 +147,7 @@ The buyer must allowlist this BSC Testnet USDT contract in `spendControls.allowe
 | `amount` | Integer string in the token’s smallest unit. For 0.0001 USDT, use `"100"` on Nile (6 decimals) or `"100000000000000"` on BSC Testnet (18 decimals). |
 | `asset` | Payment token contract on this network (TRC-20 on TRON, ERC-20 on EVM, including BEP-20 on BSC). |
 | `payTo`             | Seller's wallet address                                                     |
-| `maxTimeoutSeconds` | Number of seconds the `exact` clients in these examples add to the signing time. TRON SDK 2.1.6 sets the GasFree permit deadline separately.|
+| `maxTimeoutSeconds` | Authorization lifetime in seconds, measured from when the client constructs the Permit2 authorization in these `exact` examples. TRON SDK 2.1.6 sets the GasFree permit deadline separately. |
 | `extra` | Scheme-specific fields include `assetTransferMethod` (`eip3009` or `permit2`), token `name` and `version` when required for signing, and `paymentFlow`. TRON schemes use `authorization`. EVM `exact` defaults to `authorization` and also supports `upfront`. EVM `auth-capture` defaults to `escrow`, also supports `authorization`, and can include scheme-specific fee terms. |
 | `extensions`        | Additional context for the payment scheme (e.g., EVM gas-sponsoring, TRON `trc20ApprovalResourceSponsoring`, payment-identifier) |
 
@@ -155,7 +155,7 @@ The buyer must allowlist this BSC Testnet USDT contract in `spendControls.allowe
 
 The client sends its signed payload in `PAYMENT-SIGNATURE`. The excerpts below show the selected offer and the mechanism payload for two `exact` payments. For each new Permit2 authorization, the SDK generates a random nonce. TRON SDK 2.1.6 encodes it as a 32-byte hexadecimal string prefixed with `0x`. EVM SDK 2.32.0 encodes it as an unsigned decimal integer string. Let the SDK generate each nonce to avoid reusing an example value.
 
-Both clients set `witness.validAfter` to `"0"` and compute `deadline` by adding the quoted `maxTimeoutSeconds` to the signing time in Unix seconds. These examples use a signing time of `1782864000` and a 3600-second timeout.
+Both clients set `witness.validAfter` to `"0"`. If the client constructs the authorization at Unix time `1782864000` and the quote specifies 3600 seconds, the resulting `deadline` is `"1782867600"`. On TRON, the client sets this deadline before asking the wallet to sign. If a token approval is needed first, waiting for it uses part of the same window. The facilitator requires at least 6 seconds to remain when it verifies the Permit2 authorization.
 
 <Tabs>
 <TabItem value="TRON" label="TRON">

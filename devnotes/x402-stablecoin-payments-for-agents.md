@@ -89,6 +89,8 @@ This is not universally "free" payment. The scheme requires the wallet, token, G
 
 `upto` lets the client authorize a maximum amount rather than fixing the final one in advance. After completing the work, the Resource Server submits an actual settlement amount — no greater than the cap — based on auditable metering. An agent might authorize "up to 0.10 USDT," and the model service charges 0.063 USDT based on actual input/output tokens, inference duration, or bandwidth used.
 
+For Nile USDT, 0.063 USDT is 63,000 atomic units. To charge that amount, import `setSettlementOverrides` from `@x402/express` and call `setSettlementOverrides(res, { amount: "63000" })` before sending the response. If the handler omits the override, the middleware submits the full quoted amount of 0.10 USDT for settlement.
+
 The cap protects the payer; it is not a suggested value for the server. Final settlement must be less than or equal to the authorized cap. Providers should also publish their metering units, prices, rounding rules, and charging policy on failure — otherwise "usage-based" becomes an unexplainable bill.
 
 ### 4.4 Batch Settlement: a channel scheme for high-frequency micropayments
@@ -110,7 +112,7 @@ It is not a drop-in replacement for single payments. Channel funds are locked up
 
 ### 5.1 Why it exists
 
-`exact` and `upto` both fit "one request, one settlement": once payment terms are clear, the server verifies and submits the corresponding on-chain settlement. That premise becomes a bottleneck in high-frequency micropayments — per-transaction network cost can exceed the price of the service itself, on-chain confirmation stretches out the HTTP response, and continuous retrieval, market-data subscriptions, or multi-turn agent orchestration generate far too many transactions.
+`exact` and `upto` settle each request individually. On TRON, when the actual `upto` charge is zero and the authorization passes verification, the Facilitator skips the on-chain transfer and returns `success: true`, `amount: "0"` and `transaction: ""`. For paid requests, per-transaction network cost can exceed the price of the service itself, on-chain confirmation stretches out the HTTP response, and continuous retrieval, market-data subscriptions, or multi-turn agent orchestration can generate too many transactions.
 
 The core idea of `batch-settlement` is to decouple *access authorization* from *final value transfer*. The agent submits a verifiable payment commitment with each request; the server verifies it and delivers immediately, while the actual collection of funds happens later, in batches. The settlement result the client receives can be channel state or a credential identifier rather than a transaction hash per call.
 
@@ -232,6 +234,8 @@ In the buyer process, set `X402_EXPECTED_PAY_TO` to the seller’s Nile payout a
 
 The buyer’s first deposit covers five quotes, or 0.005 USDT. For the 5 USDT initial deposit in Section 6.3, the client must also size that deposit explicitly and raise Core’s default per-payment limit from $1 to at least $5. Track the total task budget across deposits and top-ups.
 
+The buyer accepts quotes with an integer `maxTimeoutSeconds` from 30 to 300. For the first deposit or a top-up, the SDK uses this duration to set the Permit2 deposit authorization deadline. When the channel balance already covers the payment, the buyer signs only a voucher.
+
 ```ts
 import { resolveWallet, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
 import { x402Client } from "@x402/core/client";
@@ -257,10 +261,15 @@ const client = new x402Client();
 client.register(TRON_NILE, new BatchSettlementTronScheme(signer, {
   depositPolicy: { depositMultiplier: 5 },
 }));
+const minAuthorizationSeconds = 30;
+const maxAuthorizationSeconds = 300;
 client.registerPolicy((_version, offers) => offers.filter(offer =>
   offer.scheme === "batch-settlement" && offer.network === TRON_NILE &&
   offer.asset === "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf" &&
   offer.payTo === payTo && offer.amount === "1000" &&
+  Number.isSafeInteger(offer.maxTimeoutSeconds) &&
+  offer.maxTimeoutSeconds >= minAuthorizationSeconds &&
+  offer.maxTimeoutSeconds <= maxAuthorizationSeconds &&
   offer.extra?.receiverAuthorizer === receiverAuthorizer &&
   offer.extra?.withdrawDelay === 900 && offer.extra?.assetTransferMethod === "permit2"
 ));

@@ -89,6 +89,8 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 `upto` 让客户端授权一个最大金额，而不是预先确定最终金额。Resource Server 在完成工作后，依据可审计的计量结果提交一个不超过上限的实际结算金额。例如，Agent 可以授权「最多 0.10 USDT」，模型服务按实际输入/输出 Token、推理时长或带宽使用量收取 0.063 USDT。
 
+以 Nile USDT 为例，0.063 USDT 等于 63,000 个最小单位。要收取这笔费用，从 `@x402/express` 导入 `setSettlementOverrides`，在发送响应前调用 `setSettlementOverrides(res, { amount: "63000" })`。省略这一步时，中间件会按报价上限 0.10 USDT 提交结算。
+
 上限是对付款人的保护，不是服务端的建议值：最终结算必须小于或等于授权上限。服务方也应公开计量单位、价格、舍入规则和失败时的收费政策，否则「按量」会变成不可解释的账单。
 
 ### 4.4 Batch Settlement：高频微支付的通道方案
@@ -110,7 +112,7 @@ BANK OF AI x402 完全兼容 Coinbase x402 的核心 HTTP 支付协议与交互�
 
 ### 5.1 为什么需要 Batch Settlement
 
-`exact` 和 `upto` 都适合「一次请求，一次结算」：付款条件明确后，服务端验证并提交对应的链上结算。但这一前提在高频微支付中会成为瓶颈——单笔网络成本可能超过服务本身的价格，链上确认会拉长 HTTP 响应，持续检索、行情订阅或多轮 Agent 编排也会产生过多交易。
+`exact` 和 `upto` 都按请求逐笔结算。在 TRON 上，如果 `upto` 实际收费为零且授权通过校验，Facilitator 会跳过链上转账，返回 `success: true`、`amount: "0"` 和 `transaction: ""`。对于付费请求，单笔网络成本可能超过服务本身的价格，链上确认会拉长 HTTP 响应，持续检索、行情订阅或多轮 Agent 编排也可能产生过多交易。
 
 `batch-settlement` 的核心是将「访问授权」与「最终价值转移」解耦。Agent 在每次请求时提交一份可验证的支付承诺，服务端验证通过后立即交付；真正的资金领取则在稍后按批次进行。客户端得到的结算结果可以是通道状态或凭证标识，而不必是每次调用的一笔交易哈希。
 
@@ -232,6 +234,8 @@ const resourceServer = new x402ResourceServer(facilitator);
 
 示例买家首次存入相当于 5 次报价的 0.005 USDT；要实现第 6.3 节中 5 USDT 的首次存款，还须显式设置存款金额，并将 Core 默认的 1 美元单笔限额提高到至少 5 美元。任务总预算需要跨存款和追加存款累计控制。
 
+本例买家只接受 30 至 300 秒的整数授权时长（`maxTimeoutSeconds`）。首次存款或补充存款时，SDK 用这个时长计算 Permit2 存款授权的截止时间。通道余额足以付款时，买家只签发凭证。
+
 ```ts
 import { resolveWallet, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
 import { x402Client } from "@x402/core/client";
@@ -257,10 +261,15 @@ const client = new x402Client();
 client.register(TRON_NILE, new BatchSettlementTronScheme(signer, {
   depositPolicy: { depositMultiplier: 5 },
 }));
+const minAuthorizationSeconds = 30;
+const maxAuthorizationSeconds = 300;
 client.registerPolicy((_version, offers) => offers.filter(offer =>
   offer.scheme === "batch-settlement" && offer.network === TRON_NILE &&
   offer.asset === "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf" &&
   offer.payTo === payTo && offer.amount === "1000" &&
+  Number.isSafeInteger(offer.maxTimeoutSeconds) &&
+  offer.maxTimeoutSeconds >= minAuthorizationSeconds &&
+  offer.maxTimeoutSeconds <= maxAuthorizationSeconds &&
   offer.extra?.receiverAuthorizer === receiverAuthorizer &&
   offer.extra?.withdrawDelay === 900 && offer.extra?.assetTransferMethod === "permit2"
 ));

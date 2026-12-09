@@ -168,6 +168,8 @@ Use a TRC-20 token contract address and a positive decimal integer string in ato
 
 Usage-based billing. The client signs a Permit2 authorization for up to a **maximum** amount; the server decides the **real usage** per request and settles only that (≤ max). One signature shape, a different charge each request — ideal for **metered billing** (LLM token usage, compute time, bandwidth). Available on EVM and TRON (both Permit2).
 
+With Express, import `setSettlementOverrides` from `@x402/express` and call it with the metered amount before sending the response. Omitting the override settles the quoted maximum.
+
 ### `batch-settlement` Scheme
 
 On EVM and TRON, a payer funds a channel on-chain and signs cumulative vouchers off-chain for subsequent requests. A `claim` transaction can record amounts owed across multiple vouchers. A separate `settle` transaction pays the outstanding claimed balance for one receiver and token in a single transfer. The unused channel balance can be refunded.

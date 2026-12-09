@@ -533,6 +533,8 @@ With the default Express route, the buyer can receive HTTP `402` even when the F
 
 When the Facilitator reports `settlement_pending` with a nonempty `transaction`, Core 2.32.0 calls `/settle` once more with the same signed payload. Each call has its own 120-second timeout in this example. Use the original nonce to correlate the calls. The buyer supplies one signature for both.
 
+The buyer receives the second result. If the standalone Facilitator sees that the Permit2 nonce has already been consumed on retry, the final receipt can report `permit2_nonce_consumed` with an empty `transaction`. Look up the first attempt by the original network and nonce in `/payments` or check the Facilitator’s settlement logs. Confirm the original transaction on-chain before asking the buyer to pay again.
+
 ---
 
 ## Running on Mainnet

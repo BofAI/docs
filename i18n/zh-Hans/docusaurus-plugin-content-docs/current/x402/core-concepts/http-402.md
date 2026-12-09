@@ -146,7 +146,7 @@ Core 2.32.0 读取结算回执时优先使用非空的 `PAYMENT-RESPONSE`，也�
 | `amount` | 代币最小单位的整数字符串。同为 0.0001 USDT，Nile（6 位小数）填 `"100"`，BSC 测试网（18 位小数）填 `"100000000000000"`。 |
 | `asset` | 当前网络上的支付代币合约地址（TRON 为 TRC-20，EVM 为 ERC-20，包括 BSC 上的 BEP-20）。 |
 | `payTo`             | 卖家的钱包地址                              |
-| `maxTimeoutSeconds` | 本页的两种 `exact` 客户端会将此秒数加到签名时间上。TRON SDK 2.1.6 单独计算 GasFree 许可的截止时间。|
+| `maxTimeoutSeconds` | 本页的两种 `exact` 示例均从客户端构建 Permit2 授权时起算有效期，单位为秒。TRON SDK 2.1.6 单独计算 GasFree 许可的截止时间。 |
 | `extra` | 方案专用字段包括 `assetTransferMethod`（`eip3009` 或 `permit2`）、签名所需的代币 `name` 和 `version`，以及 `paymentFlow`。TRON 方案使用 `authorization`。EVM 的 `exact` 默认使用 `authorization`，也支持 `upfront`。EVM 的 `auth-capture` 默认使用 `escrow`，也支持 `authorization`，还可带上该方案的费用条款。 |
 | `extensions`        | 支付方案的附加上下文（如 EVM gas 赞助、TRON 的 `trc20ApprovalResourceSponsoring`、payment-identifier） |
 
@@ -154,7 +154,7 @@ Core 2.32.0 读取结算回执时优先使用非空的 `PAYMENT-RESPONSE`，也�
 
 客户端通过 `PAYMENT-SIGNATURE` 发送签名载荷。下面摘录两笔 `exact` 付款解码后的选中报价与签名载荷。每次生成新的 Permit2 授权时，SDK 都会生成随机 nonce。TRON SDK 2.1.6 将它编码为带 `0x` 前缀的 32 字节十六进制字符串，EVM SDK 2.32.0 将它编码为无符号整数的十进制字符串。请让 SDK 为新授权生成 nonce，避免复用示例值。
 
-两个客户端都会将 `witness.validAfter` 设为 `"0"`，将 `deadline` 设为签名时的 Unix 秒数加上报价的 `maxTimeoutSeconds`。示例中的签名时间为 `1782864000`，有效期为 3600 秒。
+两个客户端都会将 `witness.validAfter` 设为 `"0"`。如果客户端构建授权时的 Unix 时间戳为 `1782864000`，报价指定的授权时长为 3600 秒，算出的 `deadline` 就是 `"1782867600"`。在 TRON 上，客户端会在请求钱包签名前确定截止时间。如果需要先批准代币额度，等待批准也会消耗这段有效期。Facilitator 验证 Permit2 授权时，剩余有效期至少要有 6 秒。
 
 <Tabs>
 <TabItem value="TRON" label="TRON">

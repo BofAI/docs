@@ -19,7 +19,7 @@ This page tracks the feature support of the x402 SDK.
 
 Both TRON packages are published at 2.1.6. The mechanism requires an exact official Core version, and the resource sponsorship extension pins the matching mechanism. [2.1.6 release notes](https://github.com/BofAI/x402/blob/v2.1.6/RELEASE_NOTES.md).
 
-| Availability | `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions` | `@x402/core` |
+| TRON release | `@bankofai/x402-tron` and `@bankofai/x402-tron-extensions` | Required `@x402/core` version |
 | --- | --- | --- |
 | npm stable (`latest`) | `2.1.6` | `2.32.0` |
 | npm prerelease (`beta`) | `2.1.6-beta.0` | `2.32.0` |

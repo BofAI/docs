@@ -113,7 +113,9 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 ## 第三步：编写并运行客户端代码
 
-将下面的 Node.js 客户端保存为 `src/index.ts`，按需创建 `src` 目录。客户端收到 HTTP `402` 后先核对报价，再签署付款授权并重新请求 `/credit`。本例买家接受的授权时长为 30 至 300 秒。Permit2 验证时要求授权至少还剩 6 秒，因此买家将下限设为 30 秒，为签名和网络传输预留时间。示例服务端默认使用 300 秒。首次响应已带结算回执时，客户端会在签名前停止，即使状态码为 `402` 且同时附有新报价。它使用 `redirect: "manual"`，以便直接读取重定向响应中可能附带的结算回执。
+将下面的 Node.js 客户端保存为 `src/index.ts`，按需创建 `src` 目录。客户端收到 HTTP `402` 后先核对报价，再签署付款授权并重新请求 `/credit`。首次响应已带结算回执时，客户端会在签名前停止，即使状态码为 `402` 且同时附有新报价。它使用 `redirect: "manual"`，以便直接读取重定向响应中可能附带的结算回执。
+
+本例买家接受 `maxTimeoutSeconds` 为 30 至 300 秒的报价，示例服务端默认为 300 秒。TRON SDK 在构建 Permit2 授权时就确定了截止时间。如果首次付款需要先在链上授权 USDT，等待确认的时间也计入有效期。后续签名和发送付款请求同样需要时间，Facilitator 核验付款时必须至少还剩 6 秒。
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
@@ -335,7 +337,7 @@ main().catch((error: unknown) => {
 
 示例优先读取非空的 `PAYMENT-RESPONSE`，也识别兼容标头 `X-PAYMENT-RESPONSE`。若回执中的交易 ID 是本次钱包签署的 Permit2 授权交易，示例会保留原付款的 nonce，供服务方核对实际结算。
 
-结算结果待确认时，错误信息会给出 Facilitator 查询路径，其中包含这笔 Nile USDT 签名付款的网络、资产、付款人和 nonce。请把路径交给卖家核对。如果错误信息还带有交易 ID，请在 Nile 上查询该交易的回执。查不到付款记录时，结算结果仍待核实。[Facilitator 支付记录查询](/zh-Hans/x402/core-concepts/facilitator/#支付记录查询)
+结算结果待确认时，请把错误信息中的原付款授权信息交给卖家。使用 BANK OF AI 托管或独立部署的 Facilitator 时，卖家可通过报错中的 `/payments` 路径，按网络、资产、付款人和 nonce 查询这笔 Nile USDT 付款。使用 SDK 的本地 `facilitator/basic` 示例时，卖家可从卖家指南配置的结算日志中查找交易 ID。拿到交易 ID 后，请先在 Nile 上核对回执，再决定是否重新付款。查不到付款记录时，结果仍待核实。[Facilitator 支付记录查询](/zh-Hans/x402/core-concepts/facilitator/#支付记录查询)
 
 ### 运行 client
 
