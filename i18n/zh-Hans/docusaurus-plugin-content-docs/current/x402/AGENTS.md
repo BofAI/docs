@@ -10,13 +10,13 @@ import TabItem from '@theme/TabItem';
 
 ## 2. 目录结构说明
 
-- `docs/core-concepts/` — 协议详解（含 HTTP 402、客户端-服务器模型、Facilitator、钱包管理及网络支持）。
-- `docs/getting-started/` — 面向买家与卖家的上手指南（使用 Tabs 展示多语言代码）。
-- `docs/index.md` — 欢迎页 / 落地页 (Landing Page)。
-- `docs/faq.md` — 常见问题解答。
+- `docs/x402/core-concepts/` — 协议详解（含 HTTP 402、客户端-服务器模型、Facilitator、钱包管理及网络支持）。
+- `docs/x402/getting-started/` — 面向买家与卖家的上手指南（使用 Tabs 展示多语言代码）。
+- `docs/x402/index.md` — 欢迎页 / 落地页 (Landing Page)。
+- `docs/x402/faq.md` — 常见问题解答。
 - `sidebars.js` — Docusaurus 侧边栏配置文件。
 - `docusaurus.config.js` — Docusaurus 主配置文件。
-- `docs/sdk-features.md` — 仅 TypeScript 的 x402 SDK（基于官方 `@x402/*` 包的 `@bankofai/x402-tron` 与 `@bankofai/x402-tron-extensions`）功能矩阵。
+- `docs/x402/sdk-features.md` — 仅 TypeScript 的 x402 SDK（基于官方 `@x402/*` 包的 `@bankofai/x402-tron` 与 `@bankofai/x402-tron-extensions`）功能矩阵。
 
 ## 3. 代码与文档的同步机制
 
@@ -78,7 +78,7 @@ import TabItem from '@theme/TabItem';
 
 - **Network Identifier**: Base Mainnet must use canonical CAIP-2 ID `eip155:8453`.
 - **Settlement Asset**: Use official Base USDC at `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`.
-- **Payment Scheme**: Use `exact` with EIP-3009 authorization; do not describe Base USDC as Permit2.
+- Base USDC 的 `exact` 示例使用 EIP-3009，`upto` 使用 Permit2。
 - **Address Format**: Payout and token addresses use EVM hexadecimal (`0x`) format.
 - **Network Scope**: Production examples use Base Mainnet. Base Sepolia (`eip155:84532`) may appear only in explicit CLI/SDK testing documentation.
 
@@ -88,13 +88,13 @@ import TabItem from '@theme/TabItem';
 
 ## 7. 关键文件与触点 
 
-- `docs/index.md` — **着陆页 (Landing Page)**
-- `docs/faq.md` — **常见问题 (FAQ)**
+- `docs/x402/index.md` — **着陆页 (Landing Page)**
+- `docs/x402/faq.md` — **常见问题 (FAQ)**
 - `sidebars.js` — **导航配置**（新增页面时**必须**更新此文件）
 - `docusaurus.config.js` — **站点主配置**
-- `docs/core-concepts/*.md` — **概念性文档**
-- `docs/getting-started/*.md` — **快速上手指南**（使用 Tabs 的 MDX 文件）
-- `docs/sdk-features.md` — **功能矩阵**（SDK 能力发生变更时需同步更新）
+- `docs/x402/core-concepts/*.md` — **概念性文档**
+- `docs/x402/getting-started/*.md` — **快速上手指南**（使用 Tabs 的 MDX 文件）
+- `docs/x402/sdk-features.md` — **功能矩阵**（SDK 能力发生变更时需同步更新）
 
 
 ## 8. 文件扩展名
@@ -120,7 +120,7 @@ import TabItem from '@theme/TabItem';
 
 ## 11.SDK 功能同步 
 
-当 SDK 代码发生以下变更时，**必须**同步更新 `docs/sdk-features.md` 以反映最新状态：
+当 SDK 代码发生以下变更时，**必须**同步更新 `docs/x402/sdk-features.md` 以反映最新状态：
 
 - `*/mechanisms/` 目录中新增了机制。
 - `*/signers/` 目录中新增了签名器。

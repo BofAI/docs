@@ -115,12 +115,12 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 将下面的 Node.js 客户端保存为 `src/index.ts`，按需创建 `src` 目录。客户端收到 HTTP `402` 后先核对报价，再签署付款授权并重新请求 `/credit`。首次响应已带结算回执时，客户端会在签名前停止，即使状态码为 `402` 且同时附有新报价。它使用 `redirect: "manual"`，以便直接读取重定向响应中可能附带的结算回执。
 
-本例买家接受 `maxTimeoutSeconds` 为 30 至 300 秒的报价，示例服务端默认为 300 秒。TRON SDK 在构建 Permit2 授权时就确定了截止时间。如果首次付款需要先在链上授权 USDT，等待确认的时间也计入有效期。后续签名和发送付款请求同样需要时间，Facilitator 核验付款时必须至少还剩 6 秒。
+本例买家只选择显式指定 Permit2 或省略转账方式的 Nile USDT 报价。省略时，SDK 按代币注册表使用 Permit2。买家接受的 `maxTimeoutSeconds` 为 30 至 300 秒，示例服务端默认为 300 秒。TRON SDK 在构建 Permit2 授权时就确定了截止时间。如果首次付款需要先在链上授权 USDT，等待确认的时间也计入有效期。客户端在发送已签名的付款请求前检查有效期是否还剩至少 6 秒。Facilitator 收到请求后也会核对这个截止时间。
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
 import { x402Client } from "@x402/core/client";
-import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import { decodePaymentRequiredHeader, decodePaymentResponseHeader, decodePaymentSignatureHeader } from "@x402/core/http";
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { createClientTronSigner, normalizeAddressForSigning, tronNetworksEqual, TRON_NILE } from "@bankofai/x402-tron";
 import { ExactTronScheme } from "@bankofai/x402-tron/exact/client";
@@ -183,6 +183,8 @@ async function main() {
   client.register(network, new ExactTronScheme(signer));
   client.registerPolicy((_version, offers) => offers.filter(offer =>
     offer.scheme === "exact" && offer.network === network &&
+    (offer.extra?.paymentFlow === undefined || offer.extra.paymentFlow === "authorization") &&
+    (offer.extra?.assetTransferMethod === undefined || offer.extra.assetTransferMethod === "permit2") &&
     offer.asset === expectedAsset && offer.payTo === expectedPayTo &&
     offer.amount === expectedAmount &&
     Number.isSafeInteger(offer.maxTimeoutSeconds) &&
@@ -191,22 +193,16 @@ async function main() {
   ));
   let authorizationReference: string | undefined;
   let signedResponseHeader: string | null = null;
-  client.onAfterPaymentCreation(async ({ paymentPayload: { accepted, payload } }) => {
-    const auth = payload.permit2Authorization ?? payload.authorization;
-    const query = new URLSearchParams({ network: accepted.network, asset: accepted.asset });
-    if (typeof auth === "object" && auth !== null && "nonce" in auth && typeof auth.nonce === "string") {
-      query.set("nonce", auth.nonce);
-      if ("from" in auth && typeof auth.from === "string") query.set("payer", auth.from);
-      authorizationReference = `/payments?${query}`;
-    } else {
-      authorizationReference = `network=${accepted.network}`;
-    }
-  });
 
   function unconfirmed(message: string) {
-    return new Error(authorizationReference
-      ? `${message}. A payment authorization was created (${authorizationReference}). Check the original request with the provider before paying again.`
-      : message);
+    const details = [message];
+    if (approvalTxId) {
+      details.push(`The wallet signed Permit2 approval ${approvalTxId} on ${network}. Check its receipt and the token allowance.`);
+    }
+    if (authorizationReference) {
+      details.push(`The client attempted the paid request (${authorizationReference}). Check the original request with the provider before paying again.`);
+    }
+    return new Error(details.join("\n"));
   }
 
   function readReceipt(header: string) {
@@ -231,12 +227,31 @@ async function main() {
   }
 
   const fetchWithPay = wrapFetchWithPayment(async (input, init) => {
-    const response = await fetch(input, init);
+    const request = new Request(input, init);
+    const signature = request.headers.get("PAYMENT-SIGNATURE");
+    if (signature) {
+      const { accepted, payload } = decodePaymentSignatureHeader(signature);
+      const auth = payload.permit2Authorization;
+      if (!auth || typeof auth !== "object" ||
+          !("from" in auth) || typeof auth.from !== "string" ||
+          !("nonce" in auth) || typeof auth.nonce !== "string" ||
+          !("deadline" in auth) || typeof auth.deadline !== "string" || !/^[0-9]+$/.test(auth.deadline)) {
+        throw new Error("Missing Permit2 authorization details. No paid request was sent.");
+      }
+      if (BigInt(auth.deadline) < BigInt(Math.floor(Date.now() / 1000) + 6)) {
+        throw new Error("Permit2 authorization has fewer than 6 seconds left. No paid request was sent.");
+      }
+      const query = new URLSearchParams({
+        network: accepted.network, asset: accepted.asset, payer: auth.from, nonce: auth.nonce,
+      });
+      authorizationReference = `/payments?${query}`;
+    }
+    const response = await fetch(request);
     const header = settlementHeader(response.headers);
-    if (!authorizationReference && header !== null) {
+    if (!signature && header !== null) {
       throw new Error(`${describeReceipt(header)} without a payment authorization from this run. GET /credit returned HTTP ${response.status}. Check the original request with the provider.`);
     }
-    if (authorizationReference) signedResponseHeader = header;
+    if (signature) signedResponseHeader = header;
     return response;
   }, client);
 
@@ -245,10 +260,7 @@ async function main() {
     response = await fetchWithPay("http://localhost:4021/credit", { redirect: "manual" });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (!authorizationReference) {
-      if (!approvalTxId) throw error;
-      throw new Error(`${message}. The wallet signed Permit2 approval ${approvalTxId} on ${network}. Check its receipt and the token allowance before retrying /credit.`);
-    }
+    if (!authorizationReference && !approvalTxId) throw error;
     const detail = signedResponseHeader ? `. ${describeReceipt(signedResponseHeader)}` : "";
     throw unconfirmed(message + detail);
   }
@@ -337,7 +349,7 @@ main().catch((error: unknown) => {
 
 示例优先读取非空的 `PAYMENT-RESPONSE`，也识别兼容标头 `X-PAYMENT-RESPONSE`。若回执中的交易 ID 是本次钱包签署的 Permit2 授权交易，示例会保留原付款的 nonce，供服务方核对实际结算。
 
-结算结果待确认时，请把错误信息中的原付款授权信息交给卖家。使用 BANK OF AI 托管或独立部署的 Facilitator 时，卖家可通过报错中的 `/payments` 路径，按网络、资产、付款人和 nonce 查询这笔 Nile USDT 付款。使用 SDK 的本地 `facilitator/basic` 示例时，卖家可从卖家指南配置的结算日志中查找交易 ID。拿到交易 ID 后，请先在 Nile 上核对回执，再决定是否重新付款。查不到付款记录时，结果仍待核实。[Facilitator 支付记录查询](/zh-Hans/x402/core-concepts/facilitator/#支付记录查询)
+结算结果待确认时，请把错误信息中的原付款授权信息交给卖家。使用 BANK OF AI 托管或独立部署的 Facilitator 时，卖家可通过报错中的 `/payments` 路径，按网络、资产、付款人和 nonce 查询这笔 Nile USDT 付款。使用 SDK 的本地 `facilitator/basic` 示例时，卖家可在指南配置的 `[settle] result` 日志中，按相同的网络、资产、付款人和 nonce 找到该次授权，查看对应的交易 ID（如有）。拿到交易 ID 后，请先在 Nile 上核对回执，再决定是否重新付款。查不到付款记录时，结果仍待核实。[Facilitator 支付记录查询](/zh-Hans/x402/core-concepts/facilitator/#支付记录查询)
 
 ### 运行 client
 
@@ -389,14 +401,15 @@ client.setSpendControls({ maxAmountPerPayment: "$5" });
 | `Settlement receipt reports success` | 端点返回了成功结算回执，但资源请求失败、正文无法解析为 JSON，或返回的 `credit` 字段与约定不符。 | 保留原交易 ID，联系服务方补交付。 |
 | `HTTP 402 (api_key_auth_unavailable)` | 卖家的 Express 路由收到 Facilitator 的 API Key 缓存错误。 | 卖家应保留 API Key 并检查 Facilitator。若客户端已签名，请把错误信息里的查询路径交给卖家。Facilitator 遇到此缓存错误时，会在写入结算记录前返回。 |
 | `HTTP 402 (settlement_pending)` | 结算交易已广播，正在等待确认。 | 用报错中的交易 ID 在所示网络查询原交易。确认原交易结果后，再决定是否需要重新付款。 |
-| `Insufficient balance` / 余额错误 | Nile 钱包中报价所需的测试 USDT 不足 | 核对当前地址的 Nile USDT 余额和报价金额。 |
+| `insufficient_funds` | Nile 钱包中报价所需的测试 USDT 不足 | 核对当前地址的 Nile USDT 余额和报价金额。 |
 | `No network/scheme registered for x402 version: 2 …` | 服务端的报价与客户端已注册的方案和网络不匹配。 | 确认 `accepts` 包含配置的 `network` 上的 `exact` 方案，并核对客户端是否注册了相同的网络和方案。 |
 | `HTTP 412 (permit2_allowance_required)` | Facilitator 核验时，代币授予 Permit2 的额度不足以支付本次报价。 | 在报价指定的网络上，核对付款钱包对该代币授予 Permit2 的链上额度。本指南的 Nile 自付资源示例还需核对授权交易回执及可用的能量、带宽或测试 TRX。 |
-| `The wallet signed Permit2 approval` | 钱包已签署额度授权交易，此时客户端尚未向 `/credit` 发送付款授权。广播响应丢失或 `status=pending` 都表示授权结果待核实。 | 用提示中的授权交易 ID 在对应网络查询回执，并核对钱包当前授予 Permit2 的额度后再重试。若为 `status=reverted`，先查看链上失败原因。 |
+| `fewer than 6 seconds left` | 等待额度授权或钱包签名后，Permit2 付款有效期已不足 6 秒。客户端在发送付款前停止。 | 若报错中有额度授权交易 ID，请先在 Nile 核对回执和 USDT 额度，再重新获取报价。 |
+| `The wallet signed Permit2 approval` | 钱包已签署额度授权交易。若报错还包含 `/payments` 查询路径，说明客户端也尝试发送了已签名的 `/credit` 请求。 | 用授权交易 ID 查询回执并核对当前额度。若报错中还有付款查询路径，重试前应请卖家用该路径核实原付款结果。 |
 | `trc20_approval_client_extension_not_registered` | 路由声明了 TRON 授权代付，但示例客户端只注册了支付方案。 | 安装 `@bankofai/x402-tron-extensions@2.1.6`，请求前用 `client.registerExtension` 注册 `createTrc20ApprovalResourceSponsoringClientExtension(signer)`。[扩展配置](/zh-Hans/x402/sdk-features/#extensions) |
 | `approval_reset_required`（TRON） | 该代币的 Permit2 授权额度非零但不足，默认的 `zero-first` 策略不会直接覆写 | 先把该代币的 Permit2 授权额度重置为 `0` 再重试——SDK 不会自动插入 `approve(0)` |
 | `approval_asset_unsupported`（TRON） | 该代币不属于已知 Permit2 资产，也没有为它配置授权策略 | 用 `createTrc20ApprovalPolicy` 为其配置策略，或改用受支持的代币付款 |
-| `ResponseBodyTooLargeError` | `402` 响应体超过 1 MiB。 | 若已发出签名请求，且回执带有交易 ID，请在回执指明的网络核对原交易。没有 ID 时，请先与服务方核对原请求再决定是否付款。 |
+| `http response body too large: limit 1048576 bytes` | `402` 响应体超过 1 MiB，客户端打印了 SDK 的错误消息。 | 若已发出签名请求，且回执带有交易 ID，请在回执指明的网络核对原交易。没有 ID 时，请先与服务方核对原请求再决定是否付款。 |
 | 连接中断或超时 | 首次请求和携带付款授权的请求都可能断开。 | 如果客户端提示已创建付款授权，先向服务方核对原请求的结算状态，再决定是否付款。 |
 
 ---

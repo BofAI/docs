@@ -163,7 +163,7 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_1.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator 登录页的钱包选项 TronLink"
     width="100%"
     height="30%"
   />
@@ -173,42 +173,42 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 
 页面会提示你选择钱包，点击 **TronLink**。根据你的钱包状态，后续流程略有不同：
 
-- **钱包未登录**：TronLink 会先弹出密码输入框，输入密码解锁后，页面再次出现钱包选择弹窗，继续点击 **TronLink**，随后弹出授权确认窗口。
+- **钱包未登录**：TronLink 会先弹出密码输入框，输入密码解锁后，页面再次出现钱包选择弹窗，继续点击 **TronLink**，随后弹出消息签名窗口。
 
     <div style={{ textAlign: 'left' }}>
     <img
         src={require('./images/facilitator_2.jpg').default}
-        alt="RangeOrder1"
+        alt="TronLink 解锁钱包的密码输入框"
         width="40%"
         height="30%"
     />
     </div>
 
-- **钱包已登录**：点击 TronLink 后直接弹出授权确认窗口。
+- **钱包已登录**：点击 TronLink 后直接弹出消息签名窗口。
 
-**第三步：确认授权**
+**第三步：签署登录消息**
 
-在弹出的授权窗口中，确认将钱包授权给 Facilitator 服务。
+在 TronLink 中核对 Facilitator 登录消息，点击**签名**以验证钱包地址。
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_3.jpg').default}
-    alt="RangeOrder1"
+    alt="TronLink 请求签署 Facilitator 登录消息"
     width="40%"
     height="30%"
   />
 </div>
 
-> **注意**：此授权仅用于身份验证，不会从你的钱包扣款或转移任何资产。
+> 钱包在链下签署这条登录消息。签名无需支付 TRX，也不会转移资产。
 
 **第四步：进入 Dashboard**
 
-授权成功后，你将自动跳转到 Dashboard 界面。在这里你可以看到账户概览和 API Key 管理入口。
+登录成功后，你将自动跳转到 Dashboard 界面。在这里你可以看到账户概览和 API Key 管理入口。
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_4.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator 控制台中的创建 API Key 按钮"
     width="100%"
     height="30%"
   />
@@ -221,7 +221,7 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_5.jpg').default}
-    alt="RangeOrder1"
+    alt="API Key 创建成功弹窗中的复制和确认按钮"
     width="100%"
     height="30%"
   />
@@ -239,7 +239,7 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_6.jpg').default}
-    alt="RangeOrder1"
+    alt="控制台中隐藏的 API Key 及查看、复制和删除按钮"
     width="100%"
     height="30%"
   />
@@ -256,13 +256,13 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 | GET | `/health` | 服务健康检查 |
 | GET | `/supported` | 查询支持的支付能力和配置 |
 | POST | `/verify` | 验证支付载荷有效性（**受限速保护**） |
-| POST | `/settle` | 执行链上结算（**受限速保护**） |
+| POST | `/settle` | 结算已授权的付款（**受限速保护**）。TRON `upto` 付款通过验证且实际用量为零时，结算成功，无需提交链上交易。 |
 | GET | `/payments/tx/{tx_hash}` | 按结算交易哈希查询支付记录 |
-| GET | `/payments?network=&nonce=[&asset=&payer=]` | 按链上授权身份查询支付记录 |
+| GET | `/payments?network={network}&nonce={nonce}` | 按链上授权身份查询支付记录 |
 | GET | `/payments` | 已认证卖家的结算记录流（`?limit=&offset=`；`limit` 默认 `50`、上限 `200`——超过 `200` 会被静默压到 `200`，不会报错；`offset` 默认 `0`） |
-| GET | `/sponsoring/ready` | TRON 授权资源赞助的就绪状态（`?network=` 只查单个网络）；就绪返回 HTTP `200`，否则（启动中、恢复中、降级或未启用赞助）返回 `503` |
+| GET | `/sponsoring/ready` | 查询 TRON 授权资源赞助的就绪状态。查 Nile 用 `?network=tron:3448148188`，省略参数则检查全部已配置的赞助网络。至少查到一个网络且全部就绪时返回 `200`，否则返回 `503`。显式传空值或指定未配置的网络时，`mode` 为 `"DISABLED"`。 |
 
-> **不存在** `/fee/quote` 端点，各方案也不收取 facilitator 费用。限速作用于 `/verify` 与 `/settle`（分别计数），其他接口不限速。超出限额的请求返回 HTTP `429`、响应体 `{"error":"rate_limit_exceeded"}`，并带 `Retry-After` 头。
+> **不存在** `/fee/quote` 端点，各方案也不收取 facilitator 费用。Facilitator 对 `/verify` 与 `/settle` 分别计数。GasFree 代理也可能转发上游中继的限流响应。超出 Facilitator 自身限额的请求返回 HTTP `429`、响应体 `{"error":"rate_limit_exceeded"}`，并带 `Retry-After` 头。
 
 ### 官方服务结算的网络与方案
 
@@ -278,27 +278,31 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 
 `/supported` 列出两个扩展：
 
-- `erc20ApprovalGasSponsoring`——为官方服务的每一条 EVM 网络（BSC 与 Base）注册。
+- BSC 和 Base 均注册了 `erc20ApprovalGasSponsoring`。在 v2.3.6 实现中，Facilitator 先广播买家已签名的授权交易，再用自己的钱包提交结算。买家支付授权交易的 gas，Facilitator 支付结算交易的 gas。
 - `trc20ApprovalResourceSponsoring`——TRON 授权资源赞助**仅在 Nile 上启用**，仅针对配置的资产（Nile USDT），并且**需要 API Key**。匿名请求若携带该扩展，会被以 `sponsor_auth_required` 拒绝；已认证请求若针对 TRON 主网，会被以 `sponsor_network_disabled` 拒绝。`GET /sponsoring/ready` 可查询赞助运行时是否就绪。
 
 要向 SDK 客户端提供授权赞助，卖家需在路由上声明相应扩展。客户端从 `PAYMENT-REQUIRED` 发现赞助选项，Facilitator 按自身配置校验提交的赞助请求。
 
 ### 支付记录查询
 
-账本可以记录成功、失败和待确认的结算尝试。部分请求会在写入前返回。例如，Permit2 预检发现 nonce 已被消耗时，接口返回 HTTP `200`、`permit2_nonce_consumed` 和空交易 ID，这次请求不会新增记录。若写入失败，`/settle` 仍返回原结算结果，按交易哈希查询可能得到 `404`，卖家列表也可能缺少该笔记录。请用原回执的交易 ID 在对应网络核对结果，再决定是否重试付款。
+只有 `/settle` 会写入付款记录。`status` 的取值为 `"success"` 或 `"failed"`。若 SDK 返回 `settlement_pending`，该次记录的 `status` 为 `"failed"`，`errorReason` 为 `"settlement_pending"`。
+
+部分请求会在写入前返回。例如，Permit2 预检发现 nonce 已被消耗时，接口返回 HTTP `200`、`permit2_nonce_consumed` 和空交易 ID，这次请求不会新增记录。若写入失败，`/settle` 仍返回原结算结果，按交易哈希查询可能得到 `404`，卖家列表也可能缺少该笔记录。若原回执带有交易 ID，请先在对应网络核对交易结果，再决定是否重试付款。
 
 `GET /payments/tx/{tx_hash}` 按交易哈希查询。`GET /payments` 的 `network` 和 `nonce` 都有值时按授权查询，`asset` 和 `payer` 是可选筛选条件。若四项均为空，带有效 Key 的请求将得到卖家记录列表。查询值须与记录原文一致，包括 TRON 网络标识的写法和地址的大小写。这两种查询在没有匹配记录时返回 HTTP `404`。查到记录时返回 JSON 数组，按插入顺序从新到旧排列，每条记录包含以下字段。
 
 - `network` — CAIP-2 网络标识符
 - `scheme` — 支付方案（例如 `exact`）
 - `asset` — 代币合约地址，可为 `null`
-- `payer` — 付款方地址，可为 `null`
+- `payer` — 付款方地址。无法识别付款方时可能为 `null` 或空字符串 `""`
 - `nonce` — 授权 nonce，可为 `null`
-- `amount` — 以字符串表示的最小单位金额。TRON 批量 `claim` 成功时只登记应付金额，此字段为 `""`。结算机制省略金额时取请求金额，失败记录也可能保留该金额。无法保存的值为 `null`。
-- `txHash` — 交易哈希，缺失时为 `null`
+- `amount` — 以字符串表示的最小单位金额。TRON 批量 `claim` 成功时只登记应付金额，此字段为 `""`。结算机制省略金额时取请求金额，失败记录也可能保留该金额。无法保存的值为 `null`。使用 `exact_gasfree` 时，记录保存报价金额。标准客户端签署同一金额，自定义客户端可以签署更大的 `payload.gasfree.value`，中继按签名金额转账。`maxFee` 是单独签署的中继费上限。核对实际总支出时，请查已确认的转账金额和实际中继费。
+- `txHash` — 交易哈希，缺失时为 `null`。TRON 的 `upto` 付款通过验证后，若实际用量为零，记录为 `status: "success"`、`amount: "0"`、`txHash: null`，可用付款网络和授权 nonce 查询。
 - `status` — 本次调用的结果，`"success"` 或 `"failed"`
 - `errorReason` — 失败原因（如有）
 - `createdAt` — 时间戳
+
+使用 TRON `batch-settlement` 时，成功的入金记录在 `amount` 中保存整笔入金。例如，买家存入 `5000` 个代币最小单位，首次调用收取 `1000`，资源服务器回执会返回 `extra.chargedAmount: "1000"`。后续链下凭证扣费只出现在资源服务器的记录和回执中。汇总调用费用时，应逐次累计回执中的实收金额。
 
 `exact_gasfree` 的 nonce 按账户分配。查询某位买家的付款时，除 `accepted.network` 和 `payload.gasfree.nonce` 外，还应传入签名付款中的 `payload.gasfree.user` 作为 `payer`，并用 `accepted.asset` 作为 `asset`。只传网络和 nonce 可能匹配到同一卖家的另一位买家。同一份授权经过重试也可能留下多条记录。
 

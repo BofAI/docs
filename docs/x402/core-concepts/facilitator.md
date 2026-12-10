@@ -36,7 +36,7 @@ Integrating a Facilitator provides significant advantages:
 - **Reduced Operational Overhead**: Servers do not need to directly manage blockchain nodes or RPC infrastructure.
 - **Protocol Standardization**: Ensures consistent payment verification and settlement processes across services.
 - **Fast Integration**: Servers can begin accepting payments with minimal blockchain development effort.
-- **Resource Fee Management**: The Facilitator covers TRON Energy and Bandwidth or EVM gas for settlement transactions it submits. Since SDK 1.2.0 a TRON Facilitator may additionally opt into the `trc20ApprovalResourceSponsoring` extension, temporarily delegating its own Stake 2.0 Energy — and, when needed, Bandwidth — to the payer so the payer's first `approve(Permit2)` costs them no TRX. This is opt-in: the Facilitator must register the sponsoring runtime together with a bounded sponsorship policy and a durable operation coordinator. The resource server declares the extension on the route so an SDK client can attach a sponsored approval when needed. The Facilitator validates the incoming request against its configured policy. EVM networks have an equivalent capability — sponsoring the payer's ERC-20 `approve` gas — but the SDK does not wire it up for you: a self-hosted Facilitator must register the extension itself. The official Facilitator registers it for the EVM networks it serves, and enables TRON approval resource sponsoring on Nile for API Key holders; see [Official Facilitator](./OfficialFacilitator.md).
+- **Resource Fee Management**: The Facilitator covers TRON Energy and Bandwidth or EVM gas for settlement transactions it submits. Since SDK 1.2.0 a TRON Facilitator may additionally opt into the `trc20ApprovalResourceSponsoring` extension, temporarily delegating its own Stake 2.0 Energy — and, when needed, Bandwidth — to the payer so the payer's first `approve(Permit2)` costs them no TRX. This is opt-in: the Facilitator must register the sponsoring runtime together with a bounded sponsorship policy and a durable operation coordinator. The resource server declares the extension on the route so an SDK client can attach a sponsored approval when needed. The Facilitator validates the incoming request against its configured policy. The standalone `BofAI/x402-facilitator` automatically registers `erc20ApprovalGasSponsoring` for its configured EVM networks, including when self-hosted. A custom SDK-based Facilitator must register that extension to sponsor Permit2 approvals. The official service also offers TRON approval resource sponsoring for Nile USDT with an API key. [Official Facilitator](./OfficialFacilitator.md)
 
 Although developers may implement verification and settlement logic locally, using a Facilitator significantly accelerates development and ensures protocol-compliant implementation.
 
@@ -52,7 +52,7 @@ To use x402, you need access to a Facilitator service. There are currently two o
 | **Requires server maintenance** | No | Yes |
 | **Requires a settlement wallet** | No | Yes — a funded wallet resolved through `@bankofai/agent-wallet` (pays network fees) |
 | **Setup difficulty** | Low (configure the service URL) | Medium (requires deployment and configuration) |
-| **Network & scheme control** | Fixed set | Fully customizable |
+| **Network & scheme control** | Fixed set | Select supported networks and schemes in the deployment YAML |
 | **Recommended for** | Testing, quick launch, small to medium-scale apps | Large-scale production, private or compliance-bound deployments |
 
 ---
@@ -61,14 +61,14 @@ To use x402, you need access to a Facilitator service. There are currently two o
 
 The officially hosted Facilitator service is available and ready to use — no infrastructure to maintain on your side.
 
-Point `FACILITATOR_URL` at the official service endpoint. Ordinary verification and settlement work anonymously within the per-IP limits. Send a recognized API key in `X-API-KEY` for higher limits, the seller payment feed, or official Nile USDT approval resource sponsoring.
+In the seller application, pass `new HTTPFacilitatorClient({ url: "https://facilitator.bankofai.io" })`. If you store the endpoint in `FACILITATOR_URL`, read it in your application and pass it as `url`. An omitted or empty `url` selects the SDK default, `https://x402.org/facilitator`. Ordinary verification and settlement work anonymously within the per-IP limits. Send a recognized API key in `X-API-KEY` for higher limits, the seller payment feed, or official Nile USDT approval resource sponsoring.
 
 **The official service involves two distinct URLs — please note the difference:**
 
 | Address | Purpose |
 |---------|---------|
 | [https://admin-facilitator.bankofai.io](https://admin-facilitator.bankofai.io) | **Admin Portal** — Register, create, and manage your Facilitator API Key (open in browser) |
-| `https://facilitator.bankofai.io` | **Service Endpoint** — Set as `FACILITATOR_URL` in your code; handles payment verification and settlement (API calls only, not for browser access) |
+| `https://facilitator.bankofai.io` | **Service endpoint** for payment verification and settlement |
 
 Quick usage examples can be found in [OfficialFacilitator](./OfficialFacilitator.md)
 
@@ -99,6 +99,8 @@ To persist the file on the host, mount a writable directory at the parent of the
 
 In a custom YAML, each network’s `schemes` list accepts `exact`, `upto` and `batch-settlement`. Omitting the list enables all three. To advertise `exact_gasfree`, enable `exact` on Nile or TRON Mainnet and provide both the GasFree relayer key and secret for that network. Adding `exact_gasfree` directly to `schemes` fails startup validation. After startup, check `kinds` in `GET /supported` for the network and scheme your route needs.
 
+For `exact_gasfree`, the service calls its own proxy on `127.0.0.1` at the configured API port. The listener must accept IPv4 loopback connections even when the resource server connects over a private network. With the image’s default port, request `GET http://127.0.0.1:8001/nile/api/v1/config/provider/all` from inside the container to check connectivity to the Nile relayer. On mainnet, use `/mainnet/api/v1/config/provider/all`.
+
 ### Changes in v2.3.6 {#facilitator-236}
 
 **Identify the running build.** Send `GET /health` to the API port and read `X-Facilitator-Version`. When `FACILITATOR_BUILD_REVISION` is a 40-character lowercase hexadecimal Git commit ID, the service also returns `X-Facilitator-Revision`. The `Facilitator initialized` startup log includes the same build information. CI publishes the stable image as `bankofai/x402-tron-facilitator:v2.3.6`. TN candidates get both their matching `dev-v…` tag and the rolling `dev` tag.
@@ -120,7 +122,7 @@ Tag `v2.3.4` points to commit `46c07d9`. It pins the TRON mechanism and resource
 - **EVM `exact` authorizations.** Both `/verify` and `/settle` accept `0x`-prefixed hexadecimal uint256 strings for EIP-3009 `value`, `validAfter`, and `validBefore`, and for Permit2 `nonce`, `deadline`, `permitted.amount`, and `witness.validAfter`. Lookup by nonce supports submitted strings of up to 80 characters. [Payment record queries](#payment-record-queries)
 - **Verification and settlement errors.** When the SDK returns `invalid_exact_evm_payload`, the service returns `invalid_payload` in `invalidReason` on `/verify` or `errorReason` on `/settle`. A recorded settlement failure uses the same `invalid_payload` reason.
 - **Permit2 settlement preflight.** When the authorization is busy, storage is unavailable, or the nonce check is unavailable, `/settle` returns HTTP `503` with `Retry-After: 15`. An invalid authorization returns `400`. A consumed nonce returns `200` with `success: false`. These preflight failures create no settlement record when there is no transaction hash.
-- **Settlement records.** If optional metadata such as `asset` or `payer` exceeds its database column limit, that field is stored as SQL `NULL` and the rest of the settlement can still be recorded. Batch settlements have a `NULL` nonce. The payer comes from the SDK result or available channel data. If neither identifies a payer, `payer` is also `NULL`.
+- **Settlement records.** If optional metadata such as `asset` or `payer` exceeds its database column limit, that field is stored as SQL `NULL` and the rest of the settlement can still be recorded. Batch settlements have a `NULL` nonce. The service stores the SDK’s `payer` value, including an empty string (`""`). If the SDK omits it, the service tries to extract the payer from the payment payload and stores SQL `NULL` if none is available.
 
 The Debian 13 Distroless runtime runs as a non-root user and uses Node.js’s built-in OpenSSL for TLS.
 
@@ -183,17 +185,27 @@ The complete `x402-facilitator` service provides the following API endpoints, wh
 | POST | `/verify` | Verify payment payload validity (**rate-limited**, see below) |
 | POST | `/settle` | Submit a payment for settlement (**rate-limited**). Requests rejected during preflight can return before a payment record is written. |
 | GET | `/payments/tx/{tx_hash}` | Query payment records by settlement transaction hash (seller-scoped when authenticated) |
-| GET | `/payments?network=&nonce=[&asset=&payer=]` | Query payment records by the on-chain authorization identity (seller-scoped when authenticated) |
+| GET | `/payments?network={network}&nonce={nonce}` | Query payment records by the on-chain authorization identity (seller-scoped when authenticated) |
 | GET | `/payments` | Authenticated seller's settlement feed (`?limit=&offset=`; `limit` defaults to `50` and is capped at `200` — a larger value is silently reduced to `200`, not rejected; `offset` defaults to `0`) |
-| GET | `/sponsoring/ready` | TRON approval resource sponsoring readiness (`?network=` checks one network); HTTP `200` when ready, `503` otherwise (booting, recovering, degraded, or sponsoring disabled) |
+| GET | `/sponsoring/ready` | TRON approval sponsoring readiness. For Nile, use `?network=tron:3448148188`. Omit the parameter to check all configured sponsoring networks. Returns `200` if at least one network is checked and all are ready, or `503` otherwise. An empty or unconfigured network returns `mode: "DISABLED"`. |
 | GET | `/metrics` | Prometheus metrics (operational; exposed on the main port only when monitoring shares it) |
 | GET | `/{profile}/api/v1/config/provider/all` · `/{profile}/api/v1/config/token/all` | GasFree provider and token lists |
 | GET | `/{profile}/api/v1/address/{address}` · `/{profile}/api/v1/gasfree/{traceId}` | Look up a GasFree account or the status of a submitted request |
 | POST | `/{profile}/api/v1/gasfree/submit` | Submit a signed GasFree request |
 
+For TRON batch settlement, the channel manager sends `claim` and receiver payout (`settle`) directly to `POST /settle`. For either operation it sets `amount: "0"` and `maxTimeoutSeconds: 0` in both `paymentPayload.accepted` and `paymentRequirements`. A separate `POST /verify` for these operations returns HTTP `200` with `isValid: false` and `invalidReason: "invalid_batch_settlement_tron_payload_type"`.
+
 An authorization lookup requires nonempty `network` and `nonce` values. No match returns `404 not_found`. If any identity filter has a value but the required pair is incomplete, the service returns `400 invalid_identity_query`. Empty strings count as omitted. For example, `/payments?network=&nonce=` requests the seller feed with a recognized key and returns `400 missing_identity_or_auth` without one.
 
-`/verify` and `/settle` keep the x402 response shape (`invalidReason` / `errorReason`). Besides the SDK's own reasons, the service returns: `400 invalid_json` or `missing_parameters` for a malformed body; `413` `{"code":"body_too_large","message":…}` (default limit 1 MiB); `429` `{"error":"rate_limit_exceeded"}`; `403 sponsor_auth_required`, `sponsor_network_disabled` or `sponsor_pay_to_invalid` when a request carries `trc20ApprovalResourceSponsoring` that the deployment will not sponsor; and `503` with `Retry-After` for transient conditions (`sponsor_owner_busy`, `sponsor_recovery_in_progress`, `sponsor_storage_unavailable`, and on `/settle` only `permit2_authorization_busy`, `permit2_storage_unavailable`, `permit2_nonce_check_unavailable`). On `/settle`, a Permit2 authorization whose nonce is already consumed fails with `permit2_nonce_consumed` (HTTP 200) without broadcasting a new transaction; a malformed one fails `/settle` with `400 permit2_invalid_authorization`. Sponsored approvals can also fail at the protocol level (HTTP 200, in `invalidReason` / `errorReason`): `approval_transaction_reused` (the signed approve was already used for a different payment request), `sponsor_approval_lifetime_exceeded` (the signed approve is valid for longer than 630 seconds) and, on `/settle` only, `sponsor_existing_delegation`. An unexpected failure returns `500 internal_error`.
+For payment errors, read `invalidReason` on `/verify` and `errorReason` on `/settle`. Two HTTP errors use different fields. A body over the size limit (1 MiB by default) returns HTTP `413` with `{"code":"body_too_large","message":"Request body too large"}`. Rate limiting returns HTTP `429` with `{"error":"rate_limit_exceeded"}` and a `Retry-After` header.
+
+| HTTP status | Reason returned by the Facilitator |
+| --- | --- |
+| `200` | A consumed Permit2 nonce returns `permit2_nonce_consumed` on `/settle` before broadcast. Sponsored approvals can return `approval_transaction_reused` if the signed approval was already used for another payment, `sponsor_approval_lifetime_exceeded` if its lifetime exceeds 630 seconds, or `sponsor_existing_delegation` on `/settle`. |
+| `400` | `invalid_json` for unreadable JSON, `missing_parameters` for a body that fails schema validation, or `permit2_invalid_authorization` for a malformed Permit2 authorization on `/settle`. |
+| `403` | A request carrying `trc20ApprovalResourceSponsoring` can return `sponsor_auth_required`, `sponsor_network_disabled`, or `sponsor_pay_to_invalid`. |
+| `503` | `sponsor_owner_busy`, `sponsor_recovery_in_progress`, and `sponsor_storage_unavailable` carry `Retry-After: 15`. On `/settle`, so do `permit2_authorization_busy`, `permit2_storage_unavailable`, and `permit2_nonce_check_unavailable`. A stale API key cache returns `api_key_auth_unavailable` for keyed requests without a retry header. |
+| `500` | An unexpected verification or settlement error returns `internal_error`. |
 
 For a sponsorship refusal at the access check, `/settle` includes `Retry-After: 15` even on HTTP `403`. Read `errorReason` and correct the key, network or recipient before retrying. The corresponding `403` from `/verify` omits this header.
 
@@ -272,7 +284,9 @@ Self-hosted services count anonymous requests by the TCP peer’s IP address. Re
 
 Look up a transaction with `GET /payments/tx/{tx_hash}`. To look up an authorization, supply both `network` and `nonce` to `GET /payments`. Optionally add `asset` and `payer` to narrow the results. `GET /payments` without identifiers returns the authenticated seller’s feed. The database enforces uniqueness across successful records on `network`, `asset`, `payer`, and `nonce` when all four have values. The `scheme` field describes the payment mechanism and is outside that index.
 
-The ledger can contain successful, failed and pending attempts. Some requests return before a record is written. For example, a Permit2 preflight rejection with `permit2_nonce_consumed` and an empty transaction returns HTTP `200` without adding a row. If saving a settlement result fails, `/settle` still returns that result. The hash lookup can return `404` and the seller feed can omit a successful payment. Check the original transaction ID on the receipt’s network before retrying the payment.
+Only `/settle` writes payment records. A recorded attempt has `status: "success"` or `status: "failed"`. If the SDK returns `settlement_pending`, the row has `status: "failed"` and `errorReason: "settlement_pending"`.
+
+Some requests return before a record is written. For example, a Permit2 preflight rejection with `permit2_nonce_consumed` and an empty transaction returns HTTP `200` without adding a row. If saving a settlement result fails, `/settle` still returns that result. The hash lookup can return `404` and the seller feed can omit a successful payment. If the receipt includes a transaction ID, check it on the payment network before retrying.
 
 For `GET /payments/tx/{tx_hash}`, copy the receipt’s `transaction` exactly, including its case and any `0x` prefix. A differently formatted hash can return `404` for a recorded transaction.
 
@@ -284,7 +298,7 @@ For the Nile USDT Permit2 example, use `accepted.network` and copy `payload.perm
 
 For `exact_gasfree`, the SDK reads the nonce from the signing account. Two buyers paying the same seller can both have nonce `"0"` on the same network. Use the signed payment’s `accepted.network` and `accepted.asset` for the network and asset filters. Copy `payload.gasfree.user` into `payer` and `payload.gasfree.nonce` into `nonce`. The derived wallet in `payload.gasfreeAddress` is a separate address. Even with all four filters, retries can produce several rows. Compare their transaction hashes and outcomes before attributing a payment to an order.
 
-With `exact_gasfree`, the relayer can accept the payment and status polling can time out before a transaction hash is available. In this case `/settle` returns HTTP `200` with `success: false`, `errorReason: "settlement_pending"`, `transaction: ""`, and `extra.gasfreeTraceId`. Save the trace ID from this response. The ledger can show a `failed` attempt with `txHash: null`. If the GasFree proxy is configured for the relayer that accepted the request, query `GET /{profile}/api/v1/gasfree/{traceId}` on the payment’s network. When the result includes `data.txnHash`, use it to check the original on-chain receipt. If the status remains unresolved, give the trace ID to the provider before authorizing another payment. [GasFree settlement implementation](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/gasfree/facilitator/scheme.ts).
+With `exact_gasfree`, the relayer can accept the payment and status polling can time out before a transaction hash is available. In this case `/settle` returns HTTP `200` with `success: false`, `errorReason: "settlement_pending"`, `transaction: ""`, and `extra.gasfreeTraceId`. Save the trace ID from this response. The ledger can show a `failed` attempt with `txHash: null`. If the GasFree proxy is configured for the relayer that accepted the request, query `GET /{profile}/api/v1/gasfree/{traceId}` on the payment’s network. When the result includes `data.txnHash`, use it to check the original on-chain receipt. If the status remains unresolved, give the trace ID to the provider before authorizing another payment. If the relayer’s submit response was lost, the Facilitator may have no trace ID. Give the relayer the original network, payer and signed nonce before calling `/settle` again, since another attempt can resubmit that authorization. [GasFree settlement implementation](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/gasfree/facilitator/scheme.ts).
 
 For an EVM Permit2 nonce of up to 80 characters, query with the payment network and the exact nonce string you submitted, including the `0x` prefix and any leading zeros if present. A hexadecimal nonce padded beyond 80 characters can still represent a valid uint256. The ledger then stores SQL `NULL` in the nonce field, so a nonce query cannot find that record. If settlement returned a transaction hash, look up the record with `GET /payments/tx/{tx_hash}`.
 
@@ -313,7 +327,7 @@ The schemes registered by standalone Facilitator 2.3.3 through 2.3.6 charge no s
 
 The costs that do exist:
 
-- **Settlement network costs** are covered by the broadcaster. The Facilitator uses its settlement wallet’s TRON resources (or TRX), BNB on BSC, or ETH on Base for transactions it submits. A buyer who broadcasts a separate Permit2 approval needs their own network resources or native currency.
+- **Network costs.** The Facilitator pays for the settlement transaction it signs, using TRON resources (or TRX), BNB on BSC, or ETH on Base. For an EVM Permit2 approval signed by the buyer, gas comes from the buyer’s BNB or ETH balance even when the Facilitator broadcasts it. On TRON, a self-funded approval uses the buyer’s resources or TRX.
 - **The GasFree relayer fee** on TRON `exact_gasfree` — the relayer's service charge for fronting the network energy (a per-payment transfer fee, plus a one-time activation fee for a new GasFree account) — is set by the relayer and deducted from the payment token on top of the payment amount. Clients should cap it explicitly.
 
 ---

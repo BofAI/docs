@@ -115,12 +115,12 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 Save the following Node.js client as `src/index.ts`, creating `src` if needed. After an HTTP `402`, it checks the quote before signing and retrying `/credit`. If the initial response already carries a settlement receipt, the client stops before signing, even when the status is `402` and a new offer is present. It uses `redirect: "manual"` so it can read a settlement receipt on the redirect response itself.
 
-The buyer accepts quotes with a `maxTimeoutSeconds` of 30 to 300 seconds. The example server defaults to 300 seconds. The TRON SDK sets the deadline when it builds the Permit2 authorization. Waiting for the first USDT approval, signing the payment, and sending it all use part of that window. At least 6 seconds must remain when the Facilitator verifies the payment.
+The buyer selects a Nile USDT offer that specifies Permit2 or leaves the transfer method to the token registry. It accepts a `maxTimeoutSeconds` of 30 to 300 seconds. The example server defaults to 300 seconds. The TRON SDK sets the deadline when it builds the Permit2 authorization. Waiting for the first USDT approval, signing the payment, and sending it all use part of that window. Before sending the signed request, the client checks that at least 6 seconds remain. The Facilitator checks the same deadline when the request arrives.
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
 import { x402Client } from "@x402/core/client";
-import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import { decodePaymentRequiredHeader, decodePaymentResponseHeader, decodePaymentSignatureHeader } from "@x402/core/http";
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { createClientTronSigner, normalizeAddressForSigning, tronNetworksEqual, TRON_NILE } from "@bankofai/x402-tron";
 import { ExactTronScheme } from "@bankofai/x402-tron/exact/client";
@@ -183,6 +183,8 @@ async function main() {
   client.register(network, new ExactTronScheme(signer));
   client.registerPolicy((_version, offers) => offers.filter(offer =>
     offer.scheme === "exact" && offer.network === network &&
+    (offer.extra?.paymentFlow === undefined || offer.extra.paymentFlow === "authorization") &&
+    (offer.extra?.assetTransferMethod === undefined || offer.extra.assetTransferMethod === "permit2") &&
     offer.asset === expectedAsset && offer.payTo === expectedPayTo &&
     offer.amount === expectedAmount &&
     Number.isSafeInteger(offer.maxTimeoutSeconds) &&
@@ -191,22 +193,16 @@ async function main() {
   ));
   let authorizationReference: string | undefined;
   let signedResponseHeader: string | null = null;
-  client.onAfterPaymentCreation(async ({ paymentPayload: { accepted, payload } }) => {
-    const auth = payload.permit2Authorization ?? payload.authorization;
-    const query = new URLSearchParams({ network: accepted.network, asset: accepted.asset });
-    if (typeof auth === "object" && auth !== null && "nonce" in auth && typeof auth.nonce === "string") {
-      query.set("nonce", auth.nonce);
-      if ("from" in auth && typeof auth.from === "string") query.set("payer", auth.from);
-      authorizationReference = `/payments?${query}`;
-    } else {
-      authorizationReference = `network=${accepted.network}`;
-    }
-  });
 
   function unconfirmed(message: string) {
-    return new Error(authorizationReference
-      ? `${message}. A payment authorization was created (${authorizationReference}). Check the original request with the provider before paying again.`
-      : message);
+    const details = [message];
+    if (approvalTxId) {
+      details.push(`The wallet signed Permit2 approval ${approvalTxId} on ${network}. Check its receipt and the token allowance.`);
+    }
+    if (authorizationReference) {
+      details.push(`The client attempted the paid request (${authorizationReference}). Check the original request with the provider before paying again.`);
+    }
+    return new Error(details.join("\n"));
   }
 
   function readReceipt(header: string) {
@@ -231,12 +227,31 @@ async function main() {
   }
 
   const fetchWithPay = wrapFetchWithPayment(async (input, init) => {
-    const response = await fetch(input, init);
+    const request = new Request(input, init);
+    const signature = request.headers.get("PAYMENT-SIGNATURE");
+    if (signature) {
+      const { accepted, payload } = decodePaymentSignatureHeader(signature);
+      const auth = payload.permit2Authorization;
+      if (!auth || typeof auth !== "object" ||
+          !("from" in auth) || typeof auth.from !== "string" ||
+          !("nonce" in auth) || typeof auth.nonce !== "string" ||
+          !("deadline" in auth) || typeof auth.deadline !== "string" || !/^[0-9]+$/.test(auth.deadline)) {
+        throw new Error("Missing Permit2 authorization details. No paid request was sent.");
+      }
+      if (BigInt(auth.deadline) < BigInt(Math.floor(Date.now() / 1000) + 6)) {
+        throw new Error("Permit2 authorization has fewer than 6 seconds left. No paid request was sent.");
+      }
+      const query = new URLSearchParams({
+        network: accepted.network, asset: accepted.asset, payer: auth.from, nonce: auth.nonce,
+      });
+      authorizationReference = `/payments?${query}`;
+    }
+    const response = await fetch(request);
     const header = settlementHeader(response.headers);
-    if (!authorizationReference && header !== null) {
+    if (!signature && header !== null) {
       throw new Error(`${describeReceipt(header)} without a payment authorization from this run. GET /credit returned HTTP ${response.status}. Check the original request with the provider.`);
     }
-    if (authorizationReference) signedResponseHeader = header;
+    if (signature) signedResponseHeader = header;
     return response;
   }, client);
 
@@ -245,10 +260,7 @@ async function main() {
     response = await fetchWithPay("http://localhost:4021/credit", { redirect: "manual" });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (!authorizationReference) {
-      if (!approvalTxId) throw error;
-      throw new Error(`${message}. The wallet signed Permit2 approval ${approvalTxId} on ${network}. Check its receipt and the token allowance before retrying /credit.`);
-    }
+    if (!authorizationReference && !approvalTxId) throw error;
     const detail = signedResponseHeader ? `. ${describeReceipt(signedResponseHeader)}` : "";
     throw unconfirmed(message + detail);
   }
@@ -337,7 +349,7 @@ main().catch((error: unknown) => {
 
 The client prefers a nonempty `PAYMENT-RESPONSE` and also recognizes the legacy `X-PAYMENT-RESPONSE` header. If the receipt identifies the Permit2 approval signed by this wallet during the run, the client reports the original payment nonce so the provider can trace settlement.
 
-When settlement is unconfirmed, give the seller the original authorization details from the error. With the standalone or hosted BANK OF AI Facilitator, the seller can use the printed `/payments` path to look up the signed Nile USDT payment by network, asset, payer and nonce. With the SDK’s local `facilitator/basic` example, the seller can check the settlement log from the seller quickstart for the transaction ID. Check any known transaction ID on Nile before paying again. A missing record leaves the outcome unknown. [Facilitator payment queries](/x402/core-concepts/facilitator/#payment-record-queries)
+When settlement is unconfirmed, give the seller the original authorization details from the error. With the standalone or hosted BANK OF AI Facilitator, the seller can use the printed `/payments` path to look up the signed Nile USDT payment by network, asset, payer and nonce. With the SDK’s local `facilitator/basic` example, match the network, asset, payer and nonce in the seller’s `[settle] result` logs to find any transaction ID for that authorization. Check any known transaction ID on Nile before paying again. A missing record leaves the outcome unknown. [Facilitator payment queries](/x402/core-concepts/facilitator/#payment-record-queries)
 
 ### Run the client
 
@@ -389,14 +401,15 @@ To pay a non-default token such as Nile USDD, add its network and contract addre
 | `Settlement receipt reports success` | The endpoint returned a successful receipt, but the resource request failed, the body was invalid JSON, or the expected credit field was missing or incorrect. | Keep the original transaction ID and ask the provider for the resource. |
 | `HTTP 402 (api_key_auth_unavailable)` | The seller’s Express route received a Facilitator authentication-cache error. | The seller should keep the API key and check the Facilitator. If the client already signed, give the seller the lookup path printed in the error. The Facilitator rejects a request with this cache error before writing a settlement record. |
 | `HTTP 402 (settlement_pending)` | The settlement transaction was broadcast and confirmation is pending. | Look up the transaction ID from the error on the indicated network. Wait for the original transaction’s outcome before making another payment. |
-| `Insufficient balance` / balance error | The Nile wallet has too little test USDT for the quote | Check the active address, its Nile USDT balance, and the quoted amount. |
+| `insufficient_funds` | The Nile wallet has too little test USDT for the quote | Check the active address, its Nile USDT balance, and the quoted amount. |
 | `No network/scheme registered for x402 version: 2 …` | The client has no registered scheme matching an offer from the server. | Check that `accepts` includes `exact` on the configured `network` and that the client registers that pair. |
 | `HTTP 412 (permit2_allowance_required)` | The facilitator found that the token allowance to Permit2 does not cover the quote. | Check the paying wallet’s allowance for the quoted token on the quoted network. On the self-funded Nile route in this guide, check the approval receipt and available Energy, Bandwidth or test TRX. |
-| `The wallet signed Permit2 approval` | The wallet signed the allowance transaction before the client could send a payment authorization for `/credit`. A lost broadcast response or `status=pending` leaves the approval outcome unknown. | Look up the approval ID on the indicated network and read the wallet’s allowance before retrying. For `status=reverted`, check the on-chain failure reason. |
+| `fewer than 6 seconds left` | Waiting for an approval or a wallet signature used up the Permit2 payment window. The client stopped before sending the paid request. | If the error includes an approval transaction ID, check its receipt and the USDT allowance on Nile. Then request a fresh quote. |
+| `The wallet signed Permit2 approval` | The wallet signed an allowance transaction. A `/payments` lookup in the error means the client also attempted the signed request to `/credit`. | Check the approval receipt and current allowance. If the error includes a payment lookup, use it to check the original payment with the seller before retrying. |
 | `trc20_approval_client_extension_not_registered` | The route advertises TRON approval sponsoring, but the example client has only registered the payment scheme. | Install `@bankofai/x402-tron-extensions@2.1.6` and register `createTrc20ApprovalResourceSponsoringClientExtension(signer)` with `client.registerExtension` before making the request. [Extension setup](/x402/sdk-features/#extensions) |
 | `approval_reset_required` (TRON) | The token already has a non-zero but insufficient Permit2 allowance, and the default `zero-first` strategy will not overwrite it | Set the token's Permit2 allowance back to `0`, then retry — the SDK never inserts an implicit `approve(0)` |
 | `approval_asset_unsupported` (TRON) | The token is not a known Permit2 asset and no approval strategy was configured for it | Configure it with `createTrc20ApprovalPolicy`, or pay with a supported token |
-| `ResponseBodyTooLargeError` | A `402` body exceeded 1 MiB. | After a signed request, inspect the reported transaction on its network if the receipt supplied an ID. Otherwise ask the provider to trace the request before paying again. |
+| `http response body too large: limit 1048576 bytes` | A `402` body exceeded 1 MiB. The client prints the SDK error message. | After a signed request, inspect the reported transaction on its network if the receipt supplied an ID. Otherwise ask the provider to trace the request before paying again. |
 | Connection lost or timed out | Either the initial request or the authorized request can lose its connection. | If the client advises checking the original request, reconcile it with the provider before paying again. |
 
 ---

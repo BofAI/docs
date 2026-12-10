@@ -34,10 +34,12 @@ npm install --save-exact @bankofai/x402-tron@2.1.6 @x402/core@2.32.0
 npm install --save-exact @bankofai/x402-tron-extensions@2.1.6
 ```
 
-- **核对回执。** 使用 Core 客户端钩子时，SDK 自动取得原支付载荷。手动处理时，调用 `scheme.processSettleResponse(settle, paymentPayload)`，或用 `processPaymentResponse(storage, getHeader, paymentPayload)` 处理响应头。省略原载荷时，本地通道状态不会更新。
+- **核对回执。** 使用 Core 客户端钩子时，SDK 会自动传入原支付载荷。手动处理时，TRON 的 `processPaymentResponse(storage, getHeader, paymentPayload)` 仅读取 `PAYMENT-RESPONSE`。若要兼容旧服务，用 `headers.get("PAYMENT-RESPONSE") || headers.get("X-PAYMENT-RESPONSE")` 取得回执。若两者均为空，先核对原请求；取得回执后，用 `@x402/core/http` 的 `decodePaymentResponseHeader` 解码，再调用 `await scheme.processSettleResponse(settle, paymentPayload)`。更新本地通道状态需要原请求的支付载荷。
 - **恢复通道。** 客户端按原支付的网络及通道核对成功回执。对于充值和凭证付款，累计扣款须处于此前已记账金额与本次凭证及本地授权上限之间。旧缓存缺少可信上限时，客户端会在再次签名前从链上恢复状态。多个进程共用同一存储时，应在存储后端实现原子的 `updateChannel`。默认锁只协调同一进程内共用该存储实例的操作。
-- **协作退款。** 资源服务端须取得通道收款方授权者的退款签名。退款同时包含领取操作时，还须附上领取签名。买家调用 `await scheme.refund(url, options)` 时，HTTP `200` 也可能带回失败回执。记录退款前请核对回执的 `success` 和网络。若 `success` 为 `false`，请查看 `errorReason`。[退款签名与升级说明](/zh-Hans/x402/core-concepts/facilitator/#facilitator-235)。
-- **选择退款通道。** `scheme.refund(url, options)` 会重新发起一次未付款的 GET 请求，并选择新报价中的第一个 TRON `batch-settlement` 选项。退款时请使用仅提供原 TRON 通道的路由，确保网络、代币、收款地址、收款方授权者和 `withdrawDelay` 与原通道一致，并沿用建通道时的买家钱包、付款方授权者和 salt。[SDK 退款实现](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/batch-settlement/client/refund.ts)。
+- **协作退款。** 资源服务端须取得通道收款方授权者的退款签名。退款同时包含领取操作时，还须附上领取签名。买家调用 `await scheme.refund(url, options)` 时，HTTP `200` 也可能带回失败回执。若 `success` 为 `false`，请查看 `errorReason`。退款成功后，将网络和 `extra.channelState.channelId` 与原入金通道核对，再按回执顶层的 `amount` 记入实际退款，单位为代币最小单位。例如，买家申请退还 2 Nile USDT，扣除已领取金额后只剩 1.84 USDT 可退，回执会返回 `amount: "1840000"`。[退款签名与升级说明](/zh-Hans/x402/core-concepts/facilitator/#facilitator-235)。
+- **追踪待确认的退款。** 若 HTTP `402` 携带失败的 `PAYMENT-RESPONSE`，该方法会抛出异常，报错文本可能没有交易 ID。需要追踪待确认退款时，可通过 `fetch` 选项保存已签名请求的回执标头，重试前先在原网络核对这笔交易。Node.js 客户端可传入 `fetch: (input, init) => fetch(input, { ...init, redirect: "manual" })` 读取第一跳响应。已签名请求若收到带退款回执的重定向，而跳转目标没有回执标头，自动跟随会丢失原回执。若未签名的探测请求就发生跳转，请使用服务方提供的最终受保护地址申请退款。
+- **选择退款通道。** `scheme.refund(url, options)` 会重新发起一次未付款的 GET 请求，并选择新报价中的第一个 TRON `batch-settlement` 选项。若服务端随后因累计金额不一致而返回校正用的 `402`，SDK 2.1.6 会取该响应中的第一个 `batch-settlement` 选项，即使它属于其他网络。校正响应须将原通道排在所有批量结算选项的首位。两次报价的网络、代币、收款地址、收款方授权者和 `withdrawDelay` 均须与原通道一致。买家须沿用建通道时的钱包、付款方授权者和 salt。[SDK 退款实现](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/batch-settlement/client/refund.ts)。
+- **赞助入金后的退款。** 退款路由应复用原服务端 scheme 和通道存储，并从报价中省略 `trc20ApprovalResourceSponsoring`。SDK 2.1.6 会把报价里的这个字段复制到已签名的退款请求，即使其中没有授权交易。官方 Facilitator 可能先对匿名请求返回 `sponsor_auth_required`。即使通过赞助访问检查，TRON 批量结算模块仍会返回 `approval_extension_invalid`。
 
 ### 2.1.5 引入的支付校验 {#tron-sdk-2-1-5}
 
@@ -116,8 +118,8 @@ SDK **2.1.6** 仓库的锁文件将两个 TRON 包及 TypeScript 示例解析到
 
 | 方案 | EVM | TRON | 说明 |
 |--------|-----|------|-------------|
-| `exact` | ✅ | ✅ | 支付精确金额。ERC-3009 `transferWithAuthorization`（无 gas）或 Permit2（一次性 `approve(Permit2)`）用于普通 ERC-20。 |
-| `upto` | ✅ | ✅ | 按量计费——client 签署最高至最大金额的 Permit2 授权；server 仅结算实际用量（≤ max）。 |
+| `exact` | ✅ | ✅ | 支付精确金额。ERC-3009 `transferWithAuthorization`（无 gas）或使用 Permit2 转移普通 ERC-20，所需授权额度须覆盖报价。 |
+| `upto` | ✅ | ✅ | 买家通过 Permit2 签署扣款上限。Express 处理函数通过 `setSettlementOverrides` 指定实际费用，省略时按报价上限结算。 |
 | `batch-settlement` | ✅ | ✅ | 付款人存入通道资金，按请求签署链下累计凭证。`claim` 将凭证金额记入应付余额，随后单独的 `settle` 交易向收款方转账。支持退款。 |
 | `exact_gasfree` | ❌ | ✅ | 仅 TRON。用 USDT/USDD 付款**无需持有 TRX 支付 gas**——由 relayer 通过 GasFree API 支付链上 energy。 |
 | `auth-capture` | ✅ | ❌ | Base Commerce Payments。官方 EVM 包提供客户端、资源服务端和 Facilitator，支持扣款、撤销授权和退款。 |
@@ -187,9 +189,11 @@ const routes: RoutesConfig = {
 };
 ```
 
+使用高层工厂 `createTrc20ResourceSponsoringRuntime` 自建服务时，默认要求发起赞助时付款授权至少剩余 285 秒。300 秒报价只留下约 15 秒用于签名、转发和业务处理。快速入门的 120 秒 HTTP 超时也可能早于链上确认。部署时分别配置付款授权窗口、HTTP 客户端和网关超时。[自建赞助服务说明](/zh-Hans/devnotes/trc20-approval-resource-sponsoring/)
+
 :::caution 前提与限制
 - 付款方必须是**已激活的单签名 TRON 外部账户（EOA）**，且使用默认的 owner 权限；不支持多签与自定义权限账户。
-- 在默认的 `zero-first` 授权策略下，**非零但不足**的授权额度会直接报 `approval_reset_required`——SDK 不会自动插入一笔 `approve(0)`。不属于已知 Permit2 资产的代币会报 `approval_asset_unsupported`，除非你用 `createTrc20ApprovalPolicy` 为它配置策略。
+- 在默认的 `zero-first` 授权策略下，**非零但不足**的授权额度会直接报 `approval_reset_required`——SDK 不会自动插入一笔 `approve(0)`。现有额度足以支付本次付款或通道入金时，SDK 直接复用。若未注册的代币需要新增额度，可在 `createTrc20ApprovalPolicy` 中配置该代币，或将其注册为 Permit2 代币，否则客户端会报 `approval_asset_unsupported`。
 - 生产环境的 facilitator 必须为 runtime 配备持久化的操作协调器，并在启动时及定时运行对账；导出的 `InMemoryTrc20SponsoringCoordinator` 仅用于测试和单进程开发。
 - [官方 facilitator](./core-concepts/OfficialFacilitator.md) 已在 `/supported` 中声明该扩展，但其生产配置**只赞助 TRON Nile 上的 USDT**，且需要 API Key。要在 TRON 主网或为其他代币赞助，需要自建 facilitator，并准备一个有 Stake 2.0 资源量的资源持有钱包。
 :::
@@ -235,6 +239,8 @@ TRON 的 `createCheapestTokenSelector()` 按已注册精度换算代币金额，
 
 :::caution 消费管控默认开启
 自 1.1.0 起，客户端默认只接受默认资产，每笔上限为 `$1`（`DEFAULT_MAX_AMOUNT_PER_PAYMENT`）。`spendControls.maxAmountPerPayment` 用于调整默认资产的美元限额，设为 `false` 可取消该限额。
+
+若代币匹配设置了 `maxAmountPerPayment` 的 `allowedAssets` 条目，Core 优先使用该条目的最小单位限额，默认代币也适用。例如，给 Nile USDT 设置 `"2000000"` 的条目后，即使全局沿用默认的 `$1`，单笔也可付到 2 USDT。每次调用 `setSpendControls` 都会替换原配置，需要保留的全局限额和代币条目应在同一次调用中传入。
 
 非默认代币加入允许列表后，只有在其 `allowedAssets` 条目中按代币最小单位设置 `maxAmountPerPayment`，才有单笔上限。沿用买家快速入门中的 `client` 和 `TRON_NILE`，以下配置将 Nile 上用于 Permit2 的 USDD 合约（18 位小数）的单笔上限设为 **1 USDD**，Nile USDT 仍使用默认的 `$1` 上限。
 
@@ -282,7 +288,7 @@ client.setSpendControls({
 | 扩展钩子（`onBeforeSettle` / `onAfterSettle` / `onSettleFailure`） | ✅ |
 | EVM 智能账户——已部署账户、ERC-7702 委托、ERC-6492 反事实钱包 | ✅ —— 签名验证在 facilitator 侧；ERC-6492 需显式配置 `eip6492AllowedFactories` 白名单 |
 | 待确认结算（`settlement_pending`） | ✅，2.0.0 新增。若 `transaction` 中有哈希，请到对应网络查询回执。使用 TRON `exact_gasfree` 时，中继可能已受理请求，但尚无链上哈希。若 `transaction` 为空且结算响应含 `extra.gasfreeTraceId`，请保存该追踪编号，凭它与服务方核对原请求。TRON 签名器等待链上回执的默认时间为 90 秒（`createFacilitatorTronSigner` 的 `confirmationTimeoutMs`）。 |
-| 待确认结算恢复（TRON） | ✅ —— 2.1.0 新增。TRON facilitator 各 scheme 在等待回执前先保存原交易 ID（或 GasFree 中继 trace），同一笔付款重试时会续接该交易，而不会再次广播。默认的 `InMemoryTronPendingSettlementStore` 只覆盖单个进程；需要重启恢复或多副本部署时，通过构造参数 `pendingSettlementStore` 注入持久化、可共享的 `TronPendingSettlementStore`。广播后保存失败返回 `settlement_store_unavailable`（保留已知交易 ID）；结算回调未处理的异常返回 `settlement_execution_failed` |
+| 待确认结算恢复（TRON） | ✅ —— 2.1.0 新增。TRON 方案取得交易 ID 或 GasFree 中继追踪 ID 后，会在等待回执前记录它。重试同一笔付款时，SDK 可以恢复仍在记录中的交易。如果 GasFree 提交响应丢失，SDK 可能拿不到追踪 ID；再次结算可能重新向中继提交请求。请先与中继服务方核对原请求。默认的 `InMemoryTronPendingSettlementStore` 只覆盖单个进程；需要重启恢复或多副本部署时，通过构造参数 `pendingSettlementStore` 注入持久化、可共享的 `TronPendingSettlementStore`。广播后保存失败返回 `settlement_store_unavailable`（保留已知交易 ID）；结算回调未处理的异常返回 `settlement_execution_failed` |
 | `upto` 预检读取（TRON） | ✅ —— 2.1.0 新增。授权额度/余额读取失败或返回格式异常时，在广播任何结算交易之前返回 `chain_read_failed` |
 
 > 自托管示例 facilitator（`facilitator/basic`）暴露 `/verify`、`/settle`、`/supported`。官方托管 facilitator 额外提供结算记录查询 `GET /payments/tx/{tx_hash}` 与 `GET /payments`，以及 `/health`——详见[官方 Facilitator](./core-concepts/OfficialFacilitator.md)。独立服务的内置配置默认用 `8001` 提供 API、用 `9001` 提供 Prometheus 指标。API 与监控端口配置相同时，两者共用同一监听端口。上述服务均未提供 `/fee/quote` 端点。

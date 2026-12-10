@@ -34,7 +34,7 @@ By reusing the standard 402 status code, x402 maintains strong compatibility wit
 x402 defines a set of standardized HTTP headers for payment communication:
 
 - **`PAYMENT-REQUIRED`** carries the server’s payment requirements as Base64-encoded JSON. An initial unpaid request receives HTTP `402` with this header.
-  On the default Express route, an `Accept` header containing `text/html` together with a `User-Agent` containing `Mozilla` selects an HTML paywall. With just one of those conditions the route returns its default JSON body. Both responses carry the v2 offer in this header.
+  On the default Express route, an `Accept` header containing `text/html` together with a `User-Agent` containing `Mozilla` selects an HTML response. With only one condition, the default body is JSON. Both carry the same v2 offer in the header. With only the packages from the seller quickstart installed, browsers see a static notice. With `@x402/paywall` installed, Core 2.32.0 can render a wallet UI when its built-in handler supports the first offer in `accepts` and that offer uses `exact`. TRON has no built-in browser handler.
 - **`PAYMENT-SIGNATURE`** carries the client’s payment payload as Base64-encoded JSON. After selecting and authorizing one of the offered payment options, the client sends this header with its next request.
 - **`PAYMENT-RESPONSE`** carries the resource server’s settlement result as Base64-encoded JSON. Check this header even on a redirect or an error response. For example, Express can return a settled `302` redirect, a `402` with a failed settlement receipt, or a handler’s `500` with the receipt for an earlier `upfront` payment. If TRON `exact` returns `settlement_pending` with a `transaction` hash, check the receipt of that broadcast transaction before paying again.
 
@@ -81,7 +81,7 @@ These examples show the decoded `PAYMENT-REQUIRED` header from the initial unpai
 </TabItem>
 <TabItem value="BSC" label="BSC">
 
-The server can declare this extension with `declareErc20ApprovalGasSponsoringExtension()` from `@x402/extensions`. Its `schema` describes the fields the buyer sends with the pre-signed Permit2 approval transaction.
+Declare the extension on the route with `declareErc20ApprovalGasSponsoringExtension()` from `@x402/extensions`. The `schema` describes a pre-signed token approval that the buyer can attach when the existing allowance is too low. Standalone Facilitator v2.3.6 broadcasts that transaction from the buyer’s account. On BSC Testnet the buyer needs test BNB for its gas. The Facilitator pays for the separate settlement transaction.
 
 The buyer must allowlist this BSC Testnet USDT contract in `spendControls.allowedAssets` to select the offer. For a cap of 0.0001 USDT, set the entry’s `maxAmountPerPayment` to `"100000000000000"` (18 decimals).
 
@@ -142,14 +142,14 @@ The buyer must allowlist this BSC Testnet USDT contract in `spendControls.allowe
 | `error`             | Human-readable error message                                                |
 | `resource`          | Information about the requested resource                                    |
 | `accepts`           | Array of accepted payment options                                           |
-| `scheme` | Available SDK schemes are `exact`, `upto`, `batch-settlement`, `exact_gasfree` (TRON only), and `auth-capture` (EVM only). |
-| `network` | The concrete CAIP-2 network ID for this offer, such as `tron:3448148188` for Nile or `eip155:8453` for Base. The resource server must register a matching scheme, and the facilitator must support the network and scheme. |
-| `amount` | Integer string in the token’s smallest unit. For 0.0001 USDT, use `"100"` on Nile (6 decimals) or `"100000000000000"` on BSC Testnet (18 decimals). |
-| `asset` | Payment token contract on this network (TRC-20 on TRON, ERC-20 on EVM, including BEP-20 on BSC). |
-| `payTo`             | Seller's wallet address                                                     |
-| `maxTimeoutSeconds` | Authorization lifetime in seconds, measured from when the client constructs the Permit2 authorization in these `exact` examples. TRON SDK 2.1.6 sets the GasFree permit deadline separately. |
-| `extra` | Scheme-specific fields include `assetTransferMethod` (`eip3009` or `permit2`), token `name` and `version` when required for signing, and `paymentFlow`. TRON schemes use `authorization`. EVM `exact` defaults to `authorization` and also supports `upfront`. EVM `auth-capture` defaults to `escrow`, also supports `authorization`, and can include scheme-specific fee terms. |
-| `extensions`        | Additional context for the payment scheme (e.g., EVM gas-sponsoring, TRON `trc20ApprovalResourceSponsoring`, payment-identifier) |
+| `extensions` | Optional extensions declared for the whole quote, such as first-time approval sponsoring. |
+| `accepts[].scheme` | Available SDK schemes are `exact`, `upto`, `batch-settlement`, `exact_gasfree` (TRON only), and `auth-capture` (EVM only). |
+| `accepts[].network` | The concrete CAIP-2 network ID for this offer, such as `tron:3448148188` for Nile or `eip155:8453` for Base. The resource server must register a matching scheme, and the facilitator must support the network and scheme. |
+| `accepts[].amount` | Integer string in the token’s smallest unit. For 0.0001 USDT, use `"100"` on Nile (6 decimals) or `"100000000000000"` on BSC Testnet (18 decimals). |
+| `accepts[].asset` | Payment token contract on this network (TRC-20 on TRON, ERC-20 on EVM, including BEP-20 on BSC). |
+| `accepts[].payTo`             | Seller's wallet address                                                     |
+| `accepts[].maxTimeoutSeconds` | Authorization lifetime in seconds, measured from when the client constructs the Permit2 authorization in these `exact` examples. TRON SDK 2.1.6 sets the GasFree permit deadline separately. |
+| `accepts[].extra` | Scheme-specific fields include `assetTransferMethod` (`eip3009` or `permit2`), token `name` and `version` when required for signing, and `paymentFlow`. TRON schemes use `authorization`. EVM `exact` defaults to `authorization` and also supports `upfront`. EVM `auth-capture` defaults to `escrow`, also supports `authorization`, and can include scheme-specific fee terms. |
 
 ## Payment Signature Structure
 

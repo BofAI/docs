@@ -47,7 +47,7 @@ Base 在 x402 链路中使用标准 EIP-155 标识符：
 | **Base Mainnet** | `eip155:8453` | 生产网络 |
 | **Base Sepolia** | `eip155:84532` | CLI/SDK 测试网络 |
 
-本指南的 Base 主网示例使用官方 USDC，通过 `exact` 方案和 EIP-3009 授权完成支付。付款方在链下签署 `transferWithAuthorization`，无需 Permit2 approve。2026 年 11 月 30 日，官方 Facilitator 在该网络上列出的方案包括 `exact`、`upto` 和 `batch-settlement`。[查看当前支持的方案](https://facilitator.bankofai.io/supported)
+本指南的 Base 主网示例使用官方 USDC，通过 `exact` 方案和 EIP-3009 授权完成支付。付款方在链下签署 EIP-712 消息 `TransferWithAuthorization`，Facilitator 调用代币合约的 `transferWithAuthorization` 方法完成转账。这条路径无需 Permit2 授权。2026 年 11 月 30 日，官方 Facilitator 在该网络上列出的方案包括 `exact`、`upto` 和 `batch-settlement`。[查看当前支持的方案](https://facilitator.bankofai.io/supported)
 
 
 ## 概览
@@ -95,7 +95,7 @@ x402 支持 **TRC-20、BEP-20 和 ERC-20** 代币。TRON/BSC 路由使用各自�
 
 在 `exact` 方案下，Base 官方 USDC 使用 EIP-3009。表中的 BSC USDC/USDT 和 TRON USDT/USDD 路由使用 Permit2，可沿用足以支付本次报价的链上额度。[TRON 转账方式选择](#tron-exact-transfer-method) · [钱包授权路径](/zh-Hans/x402/core-concepts/wallet/#代币授权)
 
-当 EVM 报价的 `extra.assetTransferMethod` 为 `"permit2"` 时，SDK 按以下顺序处理路由声明的扩展。
+对于指定 `extra.assetTransferMethod: "permit2"` 的 `exact` 报价，以及所有 `upto` 报价，EVM 客户端按以下顺序处理路由声明的授权扩展。
 
 1. **EIP-2612 permit。** 若代币实现 EIP-2612，服务端在 `extra` 中提供签名域的 `name` 和 `version`，并声明 `eip2612GasSponsoring`。客户端通过签名器或配置的 RPC 读取链上额度。额度足够时跳过 permit。额度不足或额度读取失败时，继续读取 nonce，并按本次报价金额签署 permit。读取 nonce 或签名失败时，本次支付载荷创建失败。
 2. **ERC-20 授权。** 若第一条路径没有附上 permit，客户端会检查 `erc20ApprovalGasSponsoring`。这条路径需要读取链上数据、签署原始交易，并获取付款地址的交易计数。额度不足或读取额度失败时，客户端签署 `approve(Permit2, MaxUint256)` 交易，交给 Facilitator 广播。
@@ -110,7 +110,7 @@ EVM 默认资产注册表中，MegaETH 的 MegaUSD（主网）、Mezo 的 mUSD �
 ### 核心优势
 
 - **链下授权。** 钱包在链下签署支付授权。使用 Agent Wallet 时，`wallet_cli` 和 `raw_secret` 在本机签名，`privy` 将签名请求交给 Privy API。`batch-settlement` 的凭证使用已存入通道的资金。EVM `auth-capture` 的默认托管流程会在资源服务器执行业务前锁定链上资金。
-- **最小化信任 (Trust-minimized)**：签名包含严格的限制条件，Facilitator 无法在客户端明确授权的范围（金额、接收方、有效期）之外转移任何资金。
+- **最小化信任 (Trust-minimized)**：TRON Permit2 付款授权绑定金额、接收方和截止时间。TRON 批量结算凭证签署通道 ID 和累计可领取上限，签名字段中没有到期时间。
 - **链上可验证 (On-chain Verifiability)**：所有的签名最终都可在智能合约层面进行加密学验证，确保交易的不可篡改性。
 
 ## 代币配置参数
@@ -165,14 +165,16 @@ Base Commerce Payments 支持先授权，再扣款、撤销或退款。`@x402/ev
 
 在 TRON 上，付款人签署 TIP-712 授权，从自己的 GasFree 账户支付 USDT 或 USDD。该账户的权限由付款人的外部账户（EOA）控制。服务商提交已获授权的转账并支付网络费用，因此付款人无需持有 TRX 或授权 Permit2。详见 [GasFree 账户与服务商的职责](https://docs.gasfree.io/)。
 
-SDK 在 `tron:728126428`、`tron:3448148188`、`tron:2494104990` 上注册了 GasFree，但官方 facilitator 只为 TRON 主网与 Nile 代理中继——内置的 Shasta 中继地址背后没有对应上游，因此 Shasta 上的 GasFree 需要自备中继。
+TRON SDK 内置主网、Nile 和 Shasta 的 GasFree 合约地址。独立版 Facilitator v2.3.6 在主网和 Nile 上启用 `exact` 并配置对应网络的中继凭据后，才会注册 `exact_gasfree`。该版本没有 `/shasta` 代理路由，自建部署也是如此。
+
+要在 Shasta 使用 GasFree，需要可用的 Shasta 中继或代为认证的代理，以及用 SDK 注册 `exact_gasfree` 的自定义 Facilitator。买家和 Facilitator 均应注册 `TRON_SHASTA`。在买家的 `schemeOptions.apiBaseUrls` 和 Facilitator 的 `apiBaseUrls` 中，分别把 `[TRON_SHASTA]` 指向提供 Shasta 中继 API 的基础地址。SDK 会追加 `/api/v1/…`，请求中不携带中继凭据。若上游要求签名认证，请填写能代为认证的代理地址。卖家的 `HTTPFacilitatorClient.url` 指向 x402 Facilitator，买家使用的中继地址需要单独配置。
 
 中继方会在付款金额**之外**，从支付代币中收取自己的中继费，因此 GasFree 账户余额需同时覆盖两者。
 
 :::info 什么是中继费
 中继方承担链上能量和带宽费用，并从 GasFree 账户按支付代币收取服务费。TRON SDK 2.1.6 用中继返回的 `transferFee` 计算签名许可的费用上限 `maxFee`。对于中继账户已列出的代币，若 `transferFee` 为零或缺失，基础上限为 `10 ** decimals` 个最小单位。SDK 从本地代币注册表读取精度，未注册的合约按 6 位计算。例如，Nile GasFree USDD 实际有 18 位小数，使用 SDK 默认注册表时，此处得到 1,000,000 个最小单位，即 0.000000000001 USDD。账户未激活且中继允许其提交时，还要加上正数 `activateFee`。例如，USDT 转账费为零、激活费为 0.2 USDT 时，首次许可的 `maxFee` 为 1.2 USDT。实际扣费可以低于该上限。
 
-对于 `exact_gasfree`，SDK 2.1.6 单独计算许可截止时间。主网默认为从计算时起 595 秒，Nile 默认为 3,595 秒，报价中的 `maxTimeoutSeconds` 不参与计算。如果扩展提供了 `paymentPermitContext.meta.validBefore`，剩余时间不足 55 秒会报错，超过该网络上限则取上限。
+对于 `exact_gasfree`，SDK 2.1.6 单独计算许可截止时间。主网默认为从计算时起 595 秒，Nile 默认为 3,595 秒，报价中的 `maxTimeoutSeconds` 不参与计算。扩展字段 `paymentPermitContext.meta.validBefore` 使用 Unix 时间戳（秒）。例如，若希望许可两分钟后到期，应传入 `Math.floor(Date.now() / 1000) + 120`。有效时间戳距现在不足 55 秒会报错，超过网络上限则取上限。字段缺失、为非正数或无法转为有效数值时，客户端使用该网络的默认最长时限。
 
 默认余额检查要求代币出现在中继返回的账户资产列表中，且链上余额能覆盖付款金额与 `maxFee` 之和。代币记录缺失会在签名前报错。
 :::
@@ -262,7 +264,7 @@ client.setSpendControls({
 });
 ```
 
-`"1000"` 以代币最小单位计。链上额度为零且钱包能签署交易时，SDK 的标准钱包适配器可向 Permit2 发起一次授权，授权额度为 `uint256` 最大值。如果已有额度大于零但不足，默认策略会返回 `approval_reset_required`，需要先将额度清零再重试。详见[客户端消费限制](/zh-Hans/x402/sdk-features/#client-功能)。
+`"1000"` 是 MYT 的单笔上限。Core 的消费限制仍允许 Nile USDT 等默认资产。使用买家快速入门的客户端测试这条路由时，将 `expectedAsset` 改为 `address`，`expectedAmount` 改为 `"1000"`，让报价筛选条件匹配 MYT。链上额度为零且钱包能签署交易时，SDK 的标准钱包适配器可向 Permit2 发起一次授权，授权额度为 `uint256` 最大值。如果已有额度大于零但不足，默认策略会返回 `approval_reset_required`，需要先将额度清零再重试。详见[客户端消费限制](/zh-Hans/x402/sdk-features/#client-功能)。
 
 **EVM 资源服务器。** 对于自定义 BEP-20 或 ERC-20 代币，将路由的 `price` 设为 `{ asset, amount, extra }`。填写代币合约地址、以最小单位计量的金额，以及代币和 Facilitator 均支持的转账方式。
 

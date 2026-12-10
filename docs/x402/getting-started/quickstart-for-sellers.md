@@ -52,7 +52,7 @@ You need a blockchain wallet address to receive tokens from users. Follow the st
 
 **Create a TronLink Wallet (approx. 3 minutes):**
 
-1. Install the [TronLink extension](https://www.tronlink.org/) in your browser (Chrome/Firefox supported), or download the TronLink app on your phone
+1. Install the [TronLink extension](https://www.tronlink.org/) in your browser (Google Chrome or Microsoft Edge), or download the TronLink app on your phone
 2. Open the extension and click "Create Wallet"
 3. Set a login password (used to unlock the wallet, stored locally only)
 4. **Important:** The system will display a seed phrase (12 English words) — **write it down on paper** and keep it safe. You can use it to restore your wallet
@@ -142,7 +142,7 @@ The minimal server needs only two values:
 
 | Configuration | Description | Example |
 |------|------|------|
-| `HTTPFacilitatorClient.url` | Payment verification and settlement service URL | `https://facilitator.bankofai.io` |
+| `url` option for `HTTPFacilitatorClient` | Payment verification and settlement service URL | `https://facilitator.bankofai.io` |
 | `payTo` | Your receiving address on the selected network | TRON: `T...`; BSC/Base: `0x...` |
 
 For the two `exact` routes below, the resource server needs only the seller’s public receiving address (`payTo`). The buyer signs the payment authorization and the facilitator submits the settlement.
@@ -187,8 +187,12 @@ server.register(TRON_NILE, new ExactTronScheme());
 
 express()
   .disable("etag")
-  .get("/credit", (req, res, next) => {
+  .all("/credit", (req, res, next) => {
     res.set("Cache-Control", "no-store");
+    if (req.method !== "GET") {
+      res.set("Allow", "GET, OPTIONS").status(req.method === "OPTIONS" ? 204 : 405).end();
+      return;
+    }
     if (req.get("If-None-Match") !== undefined || req.get("If-Modified-Since") !== undefined) {
       res.status(400).json({ error: "Send an unconditional GET /credit" });
       return;
@@ -248,8 +252,12 @@ server.register("eip155:8453", new ExactEvmScheme());
 
 express()
   .disable("etag")
-  .get("/credit", (req, res, next) => {
+  .all("/credit", (req, res, next) => {
     res.set("Cache-Control", "no-store");
+    if (req.method !== "GET") {
+      res.set("Allow", "GET, OPTIONS").status(req.method === "OPTIONS" ? 204 : 405).end();
+      return;
+    }
     if (req.get("If-None-Match") !== undefined || req.get("If-Modified-Since") !== undefined) {
       res.status(400).json({ error: "Send an unconditional GET /credit" });
       return;
@@ -298,9 +306,9 @@ The TRON example uses Permit2 for `"1 USDT"`. The Base example’s USDC quote om
 
 Both route tokens have six decimals. Use at most six fractional digits when setting their prices. With the `exact` schemes used here, the TRON price parser rejects `"0.0010009 USDT"` and the Base parser truncates `"0.0010009 USDC"` to `"1000"` atomic units (0.001 USDC). Check the resulting `accepts[].amount` in `PAYMENT-REQUIRED`.
 
-Each paid `GET /credit` returns a fresh result. The route sends `Cache-Control: no-store` and rejects requests carrying `If-None-Match` or `If-Modified-Since` with HTTP `400` before requesting payment. Without this check, Express can return `304 Not Modified` with an empty body while the payment middleware still requests settlement.
+Each paid `GET /credit` returns a fresh result. The route sends `Cache-Control: no-store` and rejects requests carrying `If-None-Match` or `If-Modified-Since` with HTTP `400` before requesting payment. Without this check, Express can return `304 Not Modified` with an empty body while the payment middleware still requests settlement. Use an unpaid GET to inspect the price. The example rejects HEAD with HTTP `405` before payment. By default, Core matches HEAD to a GET payment route, and a signed HEAD can settle even though Express sends no response body.
 
-On the first unconditional request to `/credit`, the middleware returns HTTP `402` with the offer. The buyer signs the authorization and resends the request. In these `exact` routes, Express runs the handler after verification and buffers its response. For a status below `400`, including a `302` redirect, it requests settlement before sending the response. If the handler returns `4xx` or `5xx`, Express sends the handler’s error and skips settlement.
+On the first unpaid, unconditional GET to `/credit`, the middleware returns HTTP `402` with the offer. The buyer signs the authorization and resends the request. In these `exact` routes, Express runs the handler after verification and buffers its response. For a status below `400`, including a `302` redirect, it requests settlement before sending the response. If the handler returns `4xx` or `5xx`, Express sends the handler’s error and skips settlement.
 
 The sample handler returns a fixed `credit` value. If a handler writes to an account balance before settlement, that write survives a later settlement failure. For real credits, record the pending order and credit each order only once, after settlement is confirmed.
 
@@ -312,7 +320,7 @@ The sample handler returns a fixed `credit` value. If a handler writes to an acc
 
 A Facilitator is an **automated settlement service**: when someone pays your API, the Facilitator verifies the payment is genuine and settles it on-chain, ensuring funds reach your payout wallet. The server you built in Step 3 only points at a Facilitator through `HTTPFacilitatorClient` — it does not settle on its own.
 
-The API server can start listening while its request to the Facilitator’s `/supported` endpoint is failing. Protected requests need that initialization to succeed. After a protected request reports the startup failure, the next protected request retries initialization.
+Express can start listening even if `/supported` times out or returns an empty `kinds` array. The first protected GET reports the initialization failure, and the next one retries. If `kinds` is nonempty but omits the route’s network and scheme, startup validation exits the process with code 1. Check that the Facilitator supports the configured route before restarting.
 
 ### Two Options — Which Should You Choose?
 
@@ -379,7 +387,7 @@ const server = new x402ResourceServer(
 </TabItem>
 <TabItem value="selfhost" label="Self-Hosted Facilitator">
 
-Self-hosting lets you choose the settlement wallet, RPC endpoints, networks, and schemes. The TRON `exact` payment in this example carries no Facilitator service fee. It runs the example facilitator (`examples/typescript/facilitator/basic`), which exposes `/verify`, `/settle`, `/supported` over HTTP and dispatches by the payment's `network` field.
+The TRON `exact` payment in this example carries no Facilitator service fee. It runs the example facilitator (`examples/typescript/facilitator/basic`), which exposes `/verify`, `/settle`, `/supported` over HTTP and dispatches by the payment's `network` field.
 
 The bundled `facilitator/basic` example registers TRON networks only. For BSC or Base, you can use the official service or deploy the standalone `x402-facilitator`. Its production configuration enables `exact` on BSC Mainnet, BSC Testnet, Base Mainnet and Base Sepolia. Verify the scheme and network on your own deployment with `GET /supported`. [Standalone Facilitator setup](/x402/core-concepts/facilitator/)
 
@@ -393,19 +401,29 @@ The bundled `facilitator/basic` example registers TRON networks only. For BSC or
 In the v2.1.6 checkout, open `examples/typescript/facilitator/basic/src/index.ts` and replace the existing `const facilitator = …` declaration with the block below. The original failure hook logs its entire context, including the signed payment payload.
 
 ```typescript
+function settlementReference({ accepted, payload }: PaymentPayload) {
+  const auth = payload.permit2Authorization;
+  if (typeof auth !== "object" || auth === null ||
+      !("nonce" in auth) || typeof auth.nonce !== "string" || !/^0x[0-9a-f]{64}$/i.test(auth.nonce) ||
+      !("from" in auth) || typeof auth.from !== "string" || !/^0x[0-9a-f]{40}$/i.test(auth.from)) {
+    return { network: accepted.network };
+  }
+  return { network: accepted.network, asset: accepted.asset, payer: auth.from, nonce: auth.nonce };
+}
+
 const facilitator = new x402Facilitator()
-  .onBeforeSettle(async ({ requirements }) => {
-    console.info("[settle] before", requirements.network);
+  .onBeforeSettle(async ({ paymentPayload }) => {
+    console.info("[settle] before", settlementReference(paymentPayload));
   })
-  .onAfterSettle(async ({ requirements, result }) => {
+  .onAfterSettle(async ({ paymentPayload, result }) => {
     console.info("[settle] result", {
-      network: requirements.network,
+      ...settlementReference(paymentPayload),
       success: result.success,
       transaction: result.transaction,
     });
   })
-  .onSettleFailure(async ({ requirements }) => {
-    console.error("[settle] exception", { network: requirements.network });
+  .onSettleFailure(async ({ paymentPayload }) => {
+    console.error("[settle] exception", settlementReference(paymentPayload));
   });
 ```
 
@@ -431,7 +449,7 @@ pnpm --filter @bankofai/x402-tron --filter @bankofai/x402-tron-extensions build
 test -e .env-exact || cp .env-exact.example .env-exact
 ```
 
-Set `HTTPFacilitatorClient.url` in Step 3 to `http://127.0.0.1:4022` for this local test.
+For this local test, pass `url: "http://127.0.0.1:4022"` to the `HTTPFacilitatorClient` constructor in the Step 3 TRON example.
 
 Start the example from `examples/typescript` with a dedicated Nile settlement wallet. Agent Wallet gives configured wallets priority over environment credentials.
 
@@ -529,7 +547,7 @@ For the Nile route, run the client from [Quickstart for Human Users](./quickstar
 | Balance or allowance error | The buyer lacks the quoted token, or the Nile USDT Permit2 allowance is insufficient. | Check the buyer’s balance on the quoted network. On Nile, the client can submit the first approval using resources or test TRX. The Base USDC example uses EIP-3009 and needs no Permit2 approval. |
 | Facilitator request timed out (HTTP `502`) | Express did not receive the complete Facilitator response within the configured 120 seconds. The TRON SDK allows up to 90 seconds by default for receipt confirmation alone. | Check which operation timed out. For `/settle`, reconcile the original transaction ID or authorization before retrying the payment. |
 
-With the default Express route, the buyer can receive HTTP `402` even when the Facilitator returned `429` or `503`. A verification error is reported in `PAYMENT-REQUIRED.error`. A settlement error is reported in `PAYMENT-RESPONSE.errorReason`. For example, a `503 api_key_auth_unavailable` from `/settle` produces a failed receipt that can omit both `network` and `transaction`. Use the original authorization to trace the attempt. The authentication and rate-limit checks run before the service writes a settlement record.
+With the default Express route, the buyer can receive HTTP `402` even when the Facilitator returned `429` or `503`. A verification error is reported in `PAYMENT-REQUIRED.error`. A settlement error is reported in `PAYMENT-RESPONSE.errorReason`. If `/verify` is rate-limited, the decoded `error` reads `Facilitator verify failed (429): {"error":"rate_limit_exceeded"}`. The buyer’s response omits the Facilitator’s `Retry-After` header. A `503 api_key_auth_unavailable` from `/settle` produces a failed receipt that can omit both `network` and `transaction`. Use the original authorization to trace the attempt. The authentication and rate-limit checks run before the service writes a settlement record.
 
 When the Facilitator reports `settlement_pending` with a nonempty `transaction`, Core 2.32.0 calls `/settle` once more with the same signed payload. Each call has its own 120-second timeout in this example. Use the original nonce to correlate the calls. The buyer supplies one signature for both.
 
@@ -550,13 +568,13 @@ The Base example already uses mainnet.
 
 ### 2. Set a Reliable EVM RPC
 
-The standalone Facilitator uses the RPC endpoints in its network registry. On BSC Mainnet it uses `bsc-dataseed.bnbchain.org` as the primary node and `bsc-dataseed-public.bnbchain.org` as a fallback for receipt reads. On Base Mainnet it uses `mainnet.base.org`. If you build your own signer, configure the RPC transport on that signer. [Facilitator v2.3.6 network registry](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/network.ts)
+The standalone Facilitator reads its RPC endpoints from `src/network.ts`. To use a private RPC endpoint, change the network registry and rebuild the service. The deployment YAML selects the networks and schemes. On BSC Mainnet it uses `bsc-dataseed.bnbchain.org` as the primary node and `bsc-dataseed-public.bnbchain.org` as a fallback for receipt reads. On Base Mainnet it uses `mainnet.base.org`. If you build your own signer, configure the RPC transport on that signer. [Facilitator v2.3.6 network registry](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/network.ts)
 
 ### 3. (Self-Hosted) Switch the Facilitator to Mainnet
 
 For mainnet, deploy the standalone Facilitator with a dedicated settlement wallet. Restrict the API port to your resource server. For a native deployment on the same host, set `server.host` to `127.0.0.1`. For separate hosts, use a private network and a firewall rule that allows only the resource server to reach the port. The service accepts anonymous requests by default. [Self-hosted Facilitator deployment](/x402/core-concepts/facilitator/)
 
-Point `HTTPFacilitatorClient.url` at that private endpoint and check that `GET /supported` lists `exact` on your target network. For TRON Mainnet, provision Energy or TRX for settlement and configure your TronGrid API key.
+Pass the private endpoint as `url` when constructing `HTTPFacilitatorClient` and check that `GET /supported` lists `exact` on your target network. For TRON Mainnet, provision Energy or TRX for settlement and configure your TronGrid API key.
 
 ### 4. (Official Facilitator) No Local Change Needed
 
@@ -575,7 +593,9 @@ The Step 3 routes charge **1 USDT on TRON or 1 USDC on Base**. After testing the
 
 The automatic payment client makes a fresh request to `/credit`. In the buyer process, set `X402_EXPECTED_PAY_TO` to the seller’s payout address configured in Step 3. If you use the TRON buyer quickstart, keep its existing policy. Set `network` to `TRON_MAINNET`, `expectedAsset` to the mainnet USDT address below and `expectedAmount` to `"1000"` for this test. In a client without a quote policy, add the following after creating `client` and before calling `fetchWithPay`.
 
-This example uses TRON Mainnet USDT. For Base Mainnet USDC, change `expectedNetwork` to `eip155:8453`, change `expectedAsset` to `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, and set `X402_EXPECTED_PAY_TO` to the Base route’s payout address. The policy accepts the SDK default when the transfer method is omitted. For these two assets the defaults are Permit2 for TRON USDT and EIP-3009 for Base USDC. An explicit transfer method must match the selected route. The buyer accepts authorization windows of 30 to 300 seconds to allow time for signing and delivery while limiting how long the authorization can be used.
+This example uses TRON Mainnet USDT. For Base Mainnet USDC, change `expectedNetwork` to `eip155:8453`, change `expectedAsset` to `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, and set `X402_EXPECTED_PAY_TO` to the Base route’s payout address. The policy accepts the SDK default when the transfer method is omitted. For these two assets the defaults are Permit2 for TRON USDT and EIP-3009 for Base USDC. An explicit transfer method must match the selected route. For Base Mainnet USDC, the buyer also checks the EIP-712 domain in the offer. It requires `extra.name` to be `"USD Coin"` and `extra.version` to be the string `"2"`. The SDK uses these values to sign the authorization.
+
+This test uses the default `authorization` flow from Step 3, so the buyer accepts an omitted flow or an explicit `authorization`. A Base `upfront` offer would settle before the handler runs. The buyer accepts authorization windows of 30 to 300 seconds to allow time for signing and delivery while limiting how long the authorization can be used.
 
 ```typescript
 const expectedNetwork = "tron:728126428";
@@ -586,7 +606,8 @@ const expectedMethod = expectedNetwork.startsWith("tron:") ? "permit2" : "eip300
 const expectedPayTo = process.env.X402_EXPECTED_PAY_TO?.trim();
 if (!expectedPayTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's payout address");
 
-function sameAddress(value: string, expected: string): boolean {
+function sameAddress(value: unknown, expected: string): boolean {
+  if (typeof value !== "string") return false;
   return expectedNetwork.startsWith("eip155:")
     ? value.toLowerCase() === expected.toLowerCase()
     : value === expected;
@@ -595,9 +616,11 @@ function sameAddress(value: string, expected: string): boolean {
 client.registerPolicy((_version, offers) => offers.filter(offer =>
   offer.scheme === "exact" &&
   offer.network === expectedNetwork &&
+  (offer.extra?.paymentFlow === undefined || offer.extra.paymentFlow === "authorization") &&
   sameAddress(offer.asset, expectedAsset) &&
   sameAddress(offer.payTo, expectedPayTo) &&
-  (offer.extra?.assetTransferMethod ?? expectedMethod) === expectedMethod &&
+  (offer.extra?.assetTransferMethod === undefined || offer.extra.assetTransferMethod === expectedMethod) &&
+  (expectedMethod !== "eip3009" || (offer.extra?.name === "USD Coin" && offer.extra.version === "2")) &&
   offer.amount === "1000" &&
   Number.isSafeInteger(offer.maxTimeoutSeconds) &&
   offer.maxTimeoutSeconds >= minAuthorizationSeconds &&

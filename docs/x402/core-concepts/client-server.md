@@ -30,7 +30,7 @@ Clients can take many forms, including:
 
 - **Initiate Requests**: Send the initial HTTP request to the resource server.
 - **Handle Payment Requirements**: Parse the `402 Payment Required` response and extract payment details.
-- **Check the token allowance.** On a Permit2 route, reuse an existing allowance that covers the price. When more is needed, the TRON wallet adapter can submit an approval in `"auto"` mode, or the facilitator can relay a sponsored approval. On EVM, the SDK can attach a signed permit or approval for the facilitator. Official Base USDC uses EIP-3009 and needs no Permit2 allowance. [Wallet approval paths](/x402/core-concepts/wallet/#token-approval)
+- **Check the token allowance.** For `exact` and `upto` payments using Permit2, the allowance must cover the quoted amount. On TRON, opening or topping up a `batch-settlement` channel requires allowance for the entire deposit. For example, a 0.10 USDT quote with the default deposit multiplier of five requires 0.50 USDT of allowance when opening the channel. Subsequent vouchers covered by the channel balance need no new token approval. When more is needed, the TRON wallet adapter can submit an approval in `"auto"` mode, or the facilitator can relay a sponsored approval. On EVM, the SDK can attach a signed permit or approval for the facilitator. The official Base USDC `exact` example uses EIP-3009 and needs no Permit2 allowance. EVM `upto` payments use Permit2 even when the token supports EIP-3009. [Wallet approval paths](/x402/core-concepts/wallet/#token-approval)
 - **Prepare Payment Payload**: Construct and sign a payment payload according to server requirements.
 - **Retry with Payment**: Attach the `PAYMENT-SIGNATURE` header and resend the request.
 

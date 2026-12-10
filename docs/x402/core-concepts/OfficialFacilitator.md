@@ -155,7 +155,7 @@ Open your browser and visit [https://admin-facilitator.bankofai.io](https://admi
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_1.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator login page with the TronLink wallet option"
     width="100%"
     height="30%"
   />
@@ -165,42 +165,42 @@ Open your browser and visit [https://admin-facilitator.bankofai.io](https://admi
 
 The page will prompt you to select a wallet, click **TronLink**. Depending on your wallet status, the subsequent process will vary slightly:
 
-- **Wallet not logged in**: TronLink will first pop up a password input box. After entering the password to unlock, the wallet selection pop-up will appear again. Continue to click **TronLink**, and then an authorization confirmation window will pop up.
+- **Wallet not logged in**: TronLink will first pop up a password input box. After entering the password to unlock, the wallet selection pop-up will appear again. Continue to click **TronLink**, and then a message-signing prompt will pop up.
 
     <div style={{ textAlign: 'left' }}>
     <img
         src={require('./images/facilitator_2.jpg').default}
-        alt="RangeOrder1"
+        alt="TronLink password prompt to unlock the wallet"
         width="40%"
         height="30%"
     />
     </div>
 
-- **Wallet logged in**: After clicking TronLink, the authorization confirmation window will pop up directly.
+- **Wallet logged in**: After clicking TronLink, the message-signing prompt will pop up directly.
 
-**Step 3: Confirm authorization**
+**Step 3: Sign the login message**
 
-In the pop-up authorization window, confirm to authorize the wallet to the Facilitator service.
+Review the Facilitator login message in TronLink and click **Sign** to verify your wallet address.
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_3.jpg').default}
-    alt="RangeOrder1"
+    alt="TronLink message-signing prompt for Facilitator login"
     width="40%"
     height="30%"
   />
 </div>
 
-> **Note**: This authorization is only for identity verification and will not deduct funds from your wallet or transfer any assets.
+> The wallet signs this login message off-chain. Signing it costs no TRX and transfers no assets.
 
 **Step 4: Enter Dashboard**
 
-After successful authorization, you will automatically jump to the Dashboard interface. Here you can see the account overview and API Key management entry.
+After signing in, you will automatically jump to the Dashboard interface. Here you can see the account overview and API Key management entry.
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_4.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator dashboard with the Create API Key button"
     width="100%"
     height="30%"
   />
@@ -213,7 +213,7 @@ Click the **"Create API Key"** button on the page. The system will pop up a conf
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_5.jpg').default}
-    alt="RangeOrder1"
+    alt="API key creation dialog with Copy and Confirm controls"
     width="100%"
     height="30%"
   />
@@ -231,7 +231,7 @@ After clicking **"Confirm"**, you will return to the Dashboard page, and the API
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_6.jpg').default}
-    alt="RangeOrder1"
+    alt="Dashboard with a hidden API key and options to view, copy or delete it"
     width="100%"
     height="30%"
   />
@@ -248,13 +248,13 @@ After clicking **"Confirm"**, you will return to the Dashboard page, and the API
 | GET | `/health` | Service health check |
 | GET | `/supported` | Query supported payment capabilities and configurations |
 | POST | `/verify` | Verify payment payload validity (**rate-limited**) |
-| POST | `/settle` | Perform on-chain settlement (**rate-limited**)|
+| POST | `/settle` | Settle an authorized payment (**rate-limited**). A verified TRON `upto` payment with zero usage succeeds without a transaction. |
 | GET | `/payments/tx/{tx_hash}` | Query payment records by settlement transaction hash |
-| GET | `/payments?network=&nonce=[&asset=&payer=]` | Query payment records by the on-chain authorization identity |
+| GET | `/payments?network={network}&nonce={nonce}` | Query payment records by the on-chain authorization identity |
 | GET | `/payments` | Authenticated seller's settlement feed (`?limit=&offset=`; `limit` defaults to `50` and is capped at `200` — a larger value is silently reduced to `200`, not rejected; `offset` defaults to `0`) |
-| GET | `/sponsoring/ready` | TRON approval resource sponsoring readiness (`?network=` checks one network); HTTP `200` when ready, `503` otherwise (booting, recovering, degraded, or sponsoring disabled) |
+| GET | `/sponsoring/ready` | TRON approval sponsoring readiness. For Nile, use `?network=tron:3448148188`. Omit the parameter to check all configured sponsoring networks. Returns `200` if at least one network is checked and all are ready, or `503` otherwise. An empty or unconfigured network returns `mode: "DISABLED"`. |
 
-> There is **no** `/fee/quote` endpoint, and the schemes carry no facilitator fee. Rate limiting applies to `/verify` and `/settle` (separate counters); other interfaces are not rate-limited. A request over the limit receives HTTP `429` with `{"error":"rate_limit_exceeded"}` and a `Retry-After` header.
+> There is **no** `/fee/quote` endpoint, and the schemes carry no facilitator fee. The Facilitator counts `/verify` and `/settle` separately. GasFree proxy routes can also return a rate limit from their upstream relayer. A request that exceeds the Facilitator’s own limit receives HTTP `429` with `{"error":"rate_limit_exceeded"}` and a `Retry-After` header.
 
 ### Networks and schemes the official service settles
 
@@ -270,27 +270,31 @@ For `POST /verify` and `POST /settle`, use the decimal TRON network ID from the 
 
 `/supported` lists two extensions:
 
-- `erc20ApprovalGasSponsoring` — registered for every EVM network the service serves (BSC and Base).
+- `erc20ApprovalGasSponsoring` is registered for BSC and Base. With the v2.3.6 implementation, the Facilitator broadcasts the buyer’s signed approval and then submits settlement from its own wallet. Each sender pays gas for its transaction.
 - `trc20ApprovalResourceSponsoring` — TRON approval resource sponsoring is enabled **on Nile only**, for the configured asset (Nile USDT), and **requires an API Key**. An anonymous request that carries the extension is rejected with `sponsor_auth_required`; an authenticated request for TRON Mainnet is rejected with `sponsor_network_disabled`. `GET /sponsoring/ready` reports whether the sponsoring runtime is ready.
 
 To offer approval sponsorship to SDK clients, declare the corresponding extension on the route. The client discovers it in `PAYMENT-REQUIRED`. The Facilitator checks the submitted sponsorship request against its own configuration.
 
 ### Payment Record Query
 
-The ledger can contain successful, failed and pending attempts. Some requests return before a record is written. For example, a Permit2 preflight rejection with `permit2_nonce_consumed` and an empty transaction returns HTTP `200` without adding a row. If saving a settlement result fails, `/settle` still returns that result. The hash lookup can return `404` and the seller feed can omit a successful payment. Check the original transaction ID on the receipt’s network before retrying the payment.
+Only `/settle` writes payment records. A recorded attempt has `status: "success"` or `status: "failed"`. If the SDK returns `settlement_pending`, the row has `status: "failed"` and `errorReason: "settlement_pending"`.
+
+Some requests return before a record is written. For example, a Permit2 preflight rejection with `permit2_nonce_consumed` and an empty transaction returns HTTP `200` without adding a row. If saving a settlement result fails, `/settle` still returns that result. The hash lookup can return `404` and the seller feed can omit a successful payment. If the receipt includes a transaction ID, check it on the payment network before retrying.
 
 Use `GET /payments/tx/{tx_hash}` to look up a transaction. For an authorization lookup, send nonempty `network` and `nonce` values to `GET /payments`, with optional `asset` and `payer` filters. If all four filters are empty, a recognized key selects the seller feed. Use the values exactly as recorded, including the TRON network ID spelling and address case. Both lookups return HTTP `404` when no records match. A match returns a JSON array, most recently inserted first, with the following fields.
 
 - `network` — CAIP-2 network identifier
 - `scheme` — Payment scheme (e.g. `exact`)
 - `asset` — Token contract address, or `null`
-- `payer` — Payer address, or `null`
+- `payer` — Payer address. An unidentified payer can be `null` or an empty string (`""`)
 - `nonce` — Authorization nonce, or `null`
-- `amount` — Amount in atomic units as a string. A successful TRON batch `claim` returns `""` because it records a claim without transferring funds. If the mechanism omits the amount, the record uses the requested amount, including for a failed attempt. An unstorable value becomes `null`.
-- `txHash` — Transaction hash if available, otherwise `null`
+- `amount` — Amount in atomic units as a string. A successful TRON batch `claim` returns `""` because it records a claim without transferring funds. If the mechanism omits the amount, the record uses the requested amount, including for a failed attempt. An unstorable value becomes `null`. For `exact_gasfree`, the row records the quoted amount. The standard client signs that amount, but a custom client can sign a larger `payload.gasfree.value`. The relayer submits the signed value. The separately signed `maxFee` caps the relayer fee. Reconcile the actual transfer and fee from the confirmed transaction.
+- `txHash` — Transaction hash if available, otherwise `null`. For a verified TRON `upto` payment with zero usage, the row has `status: "success"`, `amount: "0"`, and `txHash: null`. Use the payment’s network and authorization nonce to find it.
 - `status` — Outcome of this attempt, `"success"` or `"failed"`
 - `errorReason` — Failure reason (when applicable)
 - `createdAt` — Timestamp
+
+For TRON `batch-settlement`, a successful deposit row records the full deposit in `amount`. For example, if the buyer deposits `5000` atomic units and the first request costs `1000`, the resource server’s receipt reports `extra.chargedAmount: "1000"`. Later off-chain voucher charges appear only in the resource server’s records and receipts. Use those per-request charges when totaling usage.
 
 For `exact_gasfree`, a nonce belongs to one account. To find a buyer’s attempts, pass the signed `payload.gasfree.user` as `payer` and `accepted.asset` as `asset` along with `accepted.network` and `payload.gasfree.nonce`. A network and nonce alone can match another buyer of the same seller. Retries can leave multiple records for the same authorization.
 

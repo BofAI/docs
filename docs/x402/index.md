@@ -37,7 +37,7 @@ x402 addresses the core pain points of existing payment systems:
 - **Sellers:** Service providers who want to monetize APIs or content. With minimal configuration, x402 enables direct, programmatic payments from clients.
 - **Buyers:** Developers and AI agents who want to access paid services without registration flows or manual intervention.
 
-Buyers and sellers interact directly through HTTP requests, while payments are executed transparently and automatically on-chain by the protocol.
+Buyers and sellers negotiate payment over HTTP. Each successful `exact` payment transfers tokens on-chain. With TRON `batch-settlement`, a funded channel can record multiple charges off-chain before the receiver claims and settles them on-chain.
 
 ---
 

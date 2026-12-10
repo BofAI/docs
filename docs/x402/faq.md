@@ -80,10 +80,10 @@ Common pricing models include:
 
 The five payment schemes covered here support different chains and payment flows.
 
-- **`exact`**: Pay the exact advertised amount. EIP-3009 tokens (e.g. official Base USDC) settle gaslessly via `transferWithAuthorization`; plain ERC-20/TRC-20 tokens (e.g. BSC USDC/USDT, TRON USDT/USDD) settle via the Permit2 path with a one-time `approve(Permit2)`. The `exact` wire payload conforms to the **x402 Foundation** v2 spec.
-- **`upto`**: Usage-based billing — the client signs a Permit2 authorization for up to a **maximum**; the server settles only the **real usage** (≤ max). Ideal for **metered billing**, **LLM token usage**.
+- **`exact`**: Pay the exact advertised amount. EIP-3009 tokens (e.g. official Base USDC) settle gaslessly via `transferWithAuthorization`; plain ERC-20/TRC-20 tokens (e.g. BSC USDC/USDT, TRON USDT/USDD) settle via Permit2 and require an allowance that covers the quoted amount. The `exact` wire payload conforms to the **x402 Foundation** v2 spec.
+- **`upto`**: The buyer authorizes a maximum via Permit2. For metered billing with Express, call `setSettlementOverrides(res, { amount })` with the actual charge before sending the response. Without the override, the server submits the full quote for settlement.
 - **`batch-settlement`** uses a funded channel and off-chain vouchers for repeated requests. A batch claim records the amounts owed, and a separate settlement transaction transfers the funds. Unused balances can be refunded.
-- **`exact_gasfree`** (TRON only): Allows buyers to pay with USDT/USDD without holding TRX for gas. A relayer pays the on-chain energy via the GasFree API — no API keys required on the client side. The relayer deducts its own fee from the payment token, on top of the payment amount.
+- **`exact_gasfree`** (TRON only): Allows buyers to pay with USDT/USDD without holding TRX for gas. The relayer covers on-chain Energy. On Mainnet and Nile, the SDK’s default proxy authenticates to the relayer for the buyer. The relayer deducts its own fee from the payment token, on top of the payment amount.
 - **`auth-capture`** (EVM) supports Base Commerce Payments authorization, capture, void, and refund. `@x402/evm@2.32.0` includes the client, resource server, and facilitator implementations.
 
 #### Can this SDK interoperate with the x402 Foundation (formerly Coinbase) v2 reference implementation?
@@ -92,8 +92,8 @@ The five payment schemes covered here support different chains and payment flows
 
 - A v2 client can pay an `exact` offer when it has registered the scheme for that network and supports the quoted token and transfer method.
 - In the V2 structure, transfer authorization data is a structured object: `payload.authorization` on the EIP-3009 path, `payload.permit2Authorization` on the Permit2 path.
-- BSC USDT/USDC are plain ERC-20s (no ERC-3009). They settle via the Permit2 path under the `exact` scheme and need a one-time `approve(Permit2)`. On EVM the client never broadcasts it: it must already be in place, or be relayed by the facilitator through a gas-sponsoring extension the server advertises — otherwise the request fails with `permit2_allowance_required`.
-- Base Mainnet official USDC uses EIP-3009 under `exact`: the payer signs `transferWithAuthorization`, so no Permit2 approval is required.
+- BSC USDT/USDC are plain ERC-20s (no ERC-3009). Under `exact`, Permit2 needs enough allowance for the current quote. If the existing allowance is too low, the buyer can approve on-chain before paying. On a route that advertises `erc20ApprovalGasSponsoring`, a compatible wallet can sign the approval for the facilitator to relay. Verification fails with `permit2_allowance_required` if the allowance remains insufficient and no usable approval is attached.
+- Base Mainnet official USDC uses EIP-3009 under `exact`: the payer signs the EIP-712 message `TransferWithAuthorization`, so no Permit2 approval is required.
 - The former `legacy/examples/bsc-testnet-smoke/` interoperability smoke tests were removed together with the root `legacy/` archive in x402 v2.0.0. Use the runnable [`examples/typescript`](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript) workspace as the client → server → facilitator reference for SDK 2.1.6; since v2.1.0 it covers TRON only, so for EVM use the [upstream examples](https://github.com/x402-foundation/x402/tree/main/examples/typescript).
 
 ---
@@ -126,8 +126,8 @@ To price a custom TRC-20 by symbol, call `registerToken` in the seller process b
 
 - **Network Fees**:
   - On TRON, the Facilitator uses its own Energy and Bandwidth for settlement transactions it broadcasts and spends TRX if resources are insufficient. Since SDK 1.2.0, a Facilitator that enables `trc20ApprovalResourceSponsoring` can also cover the payer's first Permit2 `approve` by temporarily delegating its own staked Energy — and, when needed, Bandwidth — to the payer and reclaiming it after the approve is broadcast.
-  - BSC: BNB for gas (paid by the Facilitator). The payer's one-time ERC-20 `approve` can also be sponsored when the Facilitator has registered the approval gas-sponsoring extension — the official Facilitator registers it for BSC and Base; a self-hosted one must opt in. SDK clients attach the sponsoring payload only when the resource server declares the extension on the route.
-  - Base: ETH for gas (paid by the Facilitator). Sponsoring applies to Base's Permit2 paths; Base USDC under `exact` settles with EIP-3009 and needs no `approve` in the first place.
+  - On BSC, standalone Facilitator v2.3.6 pays BNB for the settlement transaction. It registers `erc20ApprovalGasSponsoring` for configured EVM networks. If the seller declares it on the Permit2 route, the Facilitator can relay the buyer’s pre-signed ERC-20 approval. The buyer needs BNB for that approval, or test BNB on BSC Testnet. An existing allowance that covers the payment skips the approval.
+  - On Base, the Facilitator pays ETH for settlement. Official Base USDC uses EIP-3009 for `exact` and needs no approval transaction. On a Permit2 route that relays a buyer-signed ERC-20 approval, the buyer pays ETH for that approval.
 - **Facilitator service fees** depend on the scheme. The schemes served by standalone Facilitator 2.3.3 through 2.3.6 carry no service fee. SDK 1.0.1 removed `base_fee` and `/fee/quote`. EVM `auth-capture` can configure a fee recipient and fee bounds.
 - **TRON GasFree relayer fees** are charged in the payment token. With `wallet-cli x402 pay`, use `--max-gasfree-fee` (or `--max-gasfree-fee-raw` in atomic units) to cap the fee separately. The TypeScript SDK 2.1.6 checks the payment amount plus the maximum relayer fee against the applicable `maxAmountPerPayment` before signing. For a 1 USDT payment with a maximum fee of 0.1 USDT, the cap must allow at least 1.1 USDT.
 
@@ -217,7 +217,7 @@ When `exact` or `upto` verification returns `permit2_allowance_required`, the re
 
 - Network configuration not updated
 - Using testnet tokens instead of real mainnet tokens
-- A self-hosted Facilitator needs Energy and Bandwidth or enough TRX in its mainnet settlement wallet. The official service sponsors approvals only for Nile USDT. A mainnet buyer with insufficient Permit2 allowance needs resources for the approval transaction.
+- A self-hosted Facilitator needs Energy and Bandwidth or enough TRX in its mainnet settlement wallet. On TRON, the official service sponsors approvals only for Nile USDT. A mainnet buyer with insufficient Permit2 allowance needs resources for the approval transaction.
 - Token contract address differs between networks
 
 ### Still Have Questions?

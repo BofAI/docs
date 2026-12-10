@@ -34,7 +34,7 @@ x402 采用 HTTP 402 的核心旨在为网络资源实现**无摩擦、API 原�
 x402 定义了一组标准化 HTTP 标头用于支付通信：
 
 - **`PAYMENT-REQUIRED`** 包含服务端给出的支付要求，内容为 Base64 编码的 JSON。首次访问付费资源且尚未付款时，服务端返回 HTTP `402` 并附上此标头。
-  在默认 Express 路由上，若请求的 `Accept` 包含 `text/html` 且 `User-Agent` 包含 `Mozilla`，响应正文为 HTML 支付页。单独设置其中一项仍会收到默认 JSON 正文。两种响应均可从该标头读取 v2 报价。
+  在默认 Express 路由上，请求的 `Accept` 包含 `text/html` 且 `User-Agent` 包含 `Mozilla` 时，响应正文为 HTML。只满足其中一项时，默认正文为 JSON。两者都通过该标头返回相同的 v2 报价。仅安装卖家快速入门列出的依赖时，浏览器看到的是静态提示页。安装 `@x402/paywall` 后，若 `accepts` 的首个报价使用 `exact` 且有对应的内置处理器，Core 2.32.0 可显示钱包支付界面。TRON 没有内置的浏览器支付处理器。
 - **`PAYMENT-SIGNATURE`** 包含客户端生成的支付载荷，内容为 Base64 编码的 JSON。客户端从报价中选择一种支付方式并完成授权后，在下一次请求中携带此标头。
 - **`PAYMENT-RESPONSE`** 随资源服务端的结算结果返回，内容为 Base64 编码的 JSON。收到重定向或错误响应时也要检查此标头。例如，Express 可以在 `302` 重定向中返回成功结算回执，在 `402` 中返回结算失败回执，也可以在业务处理函数返回的 `500` 中附上先前 `upfront` 付款的成功回执。TRON `exact` 返回 `settlement_pending` 和 `transaction` 时，该字段是已广播交易的哈希；再次付款前请先查询原交易回执。
 
@@ -81,7 +81,7 @@ Core 2.32.0 读取结算回执时优先使用非空的 `PAYMENT-RESPONSE`，也�
 </TabItem>
 <TabItem value="BSC" label="BSC">
 
-服务端可调用 `@x402/extensions` 的 `declareErc20ApprovalGasSponsoringExtension()` 声明该扩展。下例中的 `schema` 描述买家提交预签名 Permit2 授权交易时须提供的字段。
+服务端通过 `@x402/extensions` 的 `declareErc20ApprovalGasSponsoringExtension()` 在路由上声明扩展。下例中的 `schema` 描述买家在现有额度不足时可附带的预签名代币授权交易。独立版 Facilitator v2.3.6 广播这笔交易，链上发送方是买家。在 BSC 测试网上，买家需要测试 BNB 支付授权交易的 gas，后续结算交易的 gas 由 Facilitator 支付。
 
 买家须将此 BSC 测试网 USDT 合约加入 `spendControls.allowedAssets` 才能选中该报价。若单笔限额为 0.0001 USDT，请将该条目的 `maxAmountPerPayment` 设为 `"100000000000000"`（18 位小数）。
 
@@ -141,14 +141,14 @@ Core 2.32.0 读取结算回执时优先使用非空的 `PAYMENT-RESPONSE`，也�
 | `error`             | 人类可读的错误提示                                |
 | `resource`          | 关于请求资源的信息                                |
 | `accepts`           | 接受的支付选项数组                                |
-| `scheme` | 当前 SDK 提供 `exact`、`upto`、`batch-settlement`、`exact_gasfree`（仅 TRON）和 `auth-capture`（仅 EVM）。 |
-| `network` | 此付款选项的具体 CAIP-2 网络标识，例如 Nile 的 `tron:3448148188` 或 Base 的 `eip155:8453`。资源服务端须注册该网络的方案，Facilitator 也须支持该网络与方案组合。 |
-| `amount` | 代币最小单位的整数字符串。同为 0.0001 USDT，Nile（6 位小数）填 `"100"`，BSC 测试网（18 位小数）填 `"100000000000000"`。 |
-| `asset` | 当前网络上的支付代币合约地址（TRON 为 TRC-20，EVM 为 ERC-20，包括 BSC 上的 BEP-20）。 |
-| `payTo`             | 卖家的钱包地址                              |
-| `maxTimeoutSeconds` | 本页的两种 `exact` 示例均从客户端构建 Permit2 授权时起算有效期，单位为秒。TRON SDK 2.1.6 单独计算 GasFree 许可的截止时间。 |
-| `extra` | 方案专用字段包括 `assetTransferMethod`（`eip3009` 或 `permit2`）、签名所需的代币 `name` 和 `version`，以及 `paymentFlow`。TRON 方案使用 `authorization`。EVM 的 `exact` 默认使用 `authorization`，也支持 `upfront`。EVM 的 `auth-capture` 默认使用 `escrow`，也支持 `authorization`，还可带上该方案的费用条款。 |
-| `extensions`        | 支付方案的附加上下文（如 EVM gas 赞助、TRON 的 `trc20ApprovalResourceSponsoring`、payment-identifier） |
+| `extensions` | 整份报价声明的可选扩展，例如首次授权赞助。 |
+| `accepts[].scheme` | 当前 SDK 提供 `exact`、`upto`、`batch-settlement`、`exact_gasfree`（仅 TRON）和 `auth-capture`（仅 EVM）。 |
+| `accepts[].network` | 此付款选项的具体 CAIP-2 网络标识，例如 Nile 的 `tron:3448148188` 或 Base 的 `eip155:8453`。资源服务端须注册该网络的方案，Facilitator 也须支持该网络与方案组合。 |
+| `accepts[].amount` | 代币最小单位的整数字符串。同为 0.0001 USDT，Nile（6 位小数）填 `"100"`，BSC 测试网（18 位小数）填 `"100000000000000"`。 |
+| `accepts[].asset` | 当前网络上的支付代币合约地址（TRON 为 TRC-20，EVM 为 ERC-20，包括 BSC 上的 BEP-20）。 |
+| `accepts[].payTo`             | 卖家的钱包地址                              |
+| `accepts[].maxTimeoutSeconds` | 本页的两种 `exact` 示例均从客户端构建 Permit2 授权时起算有效期，单位为秒。TRON SDK 2.1.6 单独计算 GasFree 许可的截止时间。 |
+| `accepts[].extra` | 方案专用字段包括 `assetTransferMethod`（`eip3009` 或 `permit2`）、签名所需的代币 `name` 和 `version`，以及 `paymentFlow`。TRON 方案使用 `authorization`。EVM 的 `exact` 默认使用 `authorization`，也支持 `upfront`。EVM 的 `auth-capture` 默认使用 `escrow`，也支持 `authorization`，还可带上该方案的费用条款。 |
 
 ## 支付签名结构
 

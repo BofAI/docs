@@ -123,7 +123,7 @@ On an EVM Permit2 route without a usable sponsoring extension, the payer must gr
 | **Mainnet** (`eip155:8453`) | `https://mainnet.base.org` |
 | **Sepolia (Testnet)** (`eip155:84532`) | `https://sepolia.base.org` |
 
-These are public RPC examples. Configure production RPCs through your chosen client's documented configuration; SDK applications pass them explicitly to their signer/client factories. Base USDC settles with EIP-3009, so it needs no Permit2 approval.
+These are public RPC examples. Configure production RPCs through your chosen client's documented configuration; SDK applications pass them explicitly to their signer/client factories. The Base USDC `exact` example uses EIP-3009 and needs no Permit2 approval.
 
 ---
 
@@ -149,7 +149,7 @@ These are public RPC examples. Configure production RPCs through your chosen cli
 - **Buyer Action**: Buyers generate signatures to authorize and pay for services.
 - **Seller Reception**: Sellers receive funds directly via wallet addresses.
 - **Payment identity.** `payTo` identifies the receiving address. The payer’s signature authorizes the transfer.
-- **Token allowance.** A Permit2 route needs enough allowance for the quote. The available approval methods depend on the network, token and extensions.
+- **Token allowance.** A Permit2 allowance must cover the quoted amount for `exact` or `upto`, or the full deposit amount when funding a TRON batch channel. The available approval methods depend on the network, token and extensions.
 
 ---
 

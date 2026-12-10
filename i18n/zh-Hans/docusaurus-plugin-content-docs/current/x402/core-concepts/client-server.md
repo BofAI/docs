@@ -28,7 +28,7 @@ import ThemedImage from '@theme/ThemedImage';
 
 - **发起请求**：向资源服务器发送初始 HTTP 请求。
 - **处理支付要求**：解析 `402 Payment Required` 响应，并提取支付详情。
-- **核对代币授权额度。** 走 Permit2 时，可沿用足以支付报价的链上额度。需要增加额度时，TRON 钱包适配器可在 `"auto"` 模式下提交授权，也可以通过已配置的代付扩展交给 Facilitator 广播。EVM SDK 可将已签名的 permit 或授权交易交给 Facilitator。Base 官方 USDC 走 EIP-3009，无需 Permit2 额度。[钱包授权路径](/zh-Hans/x402/core-concepts/wallet/#代币授权)
+- **核对代币授权额度。** 对于使用 Permit2 的 `exact` 和 `upto` 付款，额度须覆盖报价。在 TRON 上开通或续充 `batch-settlement` 通道时，额度须覆盖整笔存款。例如单次报价 0.10 USDT，按默认的 5 倍金额开通通道，需要 0.50 USDT 的授权额度。之后通道余额足以支付的凭证无需新增代币授权。需要增加额度时，TRON 钱包适配器可在 `"auto"` 模式下提交授权，也可以通过已配置的代付扩展交给 Facilitator 广播。EVM SDK 可将已签名的 permit 或授权交易交给 Facilitator。Base 官方 USDC 的 `exact` 示例使用 EIP-3009，无需 Permit2 额度。EVM 的 `upto` 付款使用 Permit2，即使代币支持 EIP-3009 也需要相应额度。[钱包授权路径](/zh-Hans/x402/core-concepts/wallet/#代币授权)
 - **准备支付载荷**：根据服务端的要求，构建并签署支付载荷。
 - **携带支付凭证重发请求**：在请求头中附加 `PAYMENT-SIGNATURE` 并重新发送请求。
 

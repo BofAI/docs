@@ -294,7 +294,7 @@ transferBNB("0xYOUR_SENDER_ADDRESS", "0xYOUR_RECIPIENT_ADDRESS", "0.001") // Rep
 For the EIP-3009 offer in this example, the agent signs a `TransferWithAuthorization` and includes it in the paid request. Agent Wallet delegates signing to the selected backend. `wallet_cli` and `raw_secret` sign locally, while `privy` sends the request to the Privy API. The facilitator submits the authorized transfer.
 
 :::note Which structure to sign
-For this Base USDC example, select an `exact` offer with `extra.assetTransferMethod` omitted or set to `eip3009`. The Agent Wallet examples `bsc-x402-sign-typed-data.ts` and `tron-x402-sign-typed-data.ts` use a custom `PaymentPermitDetails` structure to demonstrate wallet signing and verification. For x402, construct the authorization for the network, token contract and transfer method in the selected offer. [Network and token support](../../x402/core-concepts/network-and-token-support.md).
+For this Base USDC example, select an `exact` offer with `extra.assetTransferMethod` omitted or set to `eip3009`. This example accepts the default authorization flow, with `extra.paymentFlow` omitted or set to `authorization`. An `upfront` offer allows the server to settle before running the handler. The Agent Wallet examples `bsc-x402-sign-typed-data.ts` and `tron-x402-sign-typed-data.ts` use a custom `PaymentPermitDetails` structure to demonstrate wallet signing and verification. For x402, construct the authorization for the network, token contract and transfer method in the selected offer. [Network and token support](../../x402/core-concepts/network-and-token-support.md).
 :::
 
 <ThemedImage
@@ -317,7 +317,7 @@ npm install @bankofai/agent-wallet @x402/core ethers@6
 import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import type { Eip712Capable, Wallet } from "@bankofai/agent-wallet";
 import type { PaymentRequirements } from "@x402/core/types";
-import { getAddress, MaxUint256 } from "ethers";
+import { getAddress, isHexString, MaxUint256, ZeroAddress } from "ethers";
 import { randomBytes } from "node:crypto";
 
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
@@ -330,10 +330,17 @@ async function signTransferWithAuthorization(
   approved: { from: string; to: string; value: bigint }
 ) {
   const { scheme, network, asset, payTo, amount, maxTimeoutSeconds, extra } = accepted;
-  if (scheme !== "exact" || network !== "eip155:8453" || getAddress(asset) !== BASE_USDC ||
-      (extra?.assetTransferMethod ?? "eip3009") !== "eip3009" ||
+  if (scheme !== "exact" || network !== "eip155:8453" ||
+      !isHexString(asset, 20) || getAddress(asset) !== BASE_USDC ||
+      (extra?.assetTransferMethod !== undefined && extra.assetTransferMethod !== "eip3009") ||
       extra?.name !== "USD Coin" || extra?.version !== "2") {
     throw new Error("Expected an exact EIP-3009 offer for official Base USDC");
+  }
+  if (extra.paymentFlow !== undefined && extra.paymentFlow !== "authorization") {
+    throw new Error("This example only accepts the authorization payment flow");
+  }
+  if (!isHexString(payTo, 20) || payTo === ZeroAddress) {
+    throw new Error("The offer recipient must be a nonzero 20-byte 0x address");
   }
   const to = getAddress(payTo);
   if (to !== getAddress(approved.to) || typeof amount !== "string" || !/^[0-9]{1,78}$/.test(amount) ||

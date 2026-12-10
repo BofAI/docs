@@ -293,7 +293,7 @@ transferBNB("0xYOUR_SENDER_ADDRESS", "0xYOUR_RECIPIENT_ADDRESS", "0.001") // 替
 在本例的 EIP-3009 报价中，代理签署 `TransferWithAuthorization` 授权，并随付费请求一起发送。Agent Wallet 将签名交给选定的钱包后端。`wallet_cli` 和 `raw_secret` 在本地签名，`privy` 通过 Privy API 签名。随后由 facilitator 提交获授权的转账。
 
 :::note 该签哪个结构
-本例使用 Base USDC 的 `exact` 报价，`extra.assetTransferMethod` 可以省略或设为 `eip3009`。Agent Wallet 仓库的 `bsc-x402-sign-typed-data.ts` 和 `tron-x402-sign-typed-data.ts` 使用自定义的 `PaymentPermitDetails` 演示钱包如何签署和验证类型化数据。接入 x402 时，请根据选中报价的网络、代币合约和转账方式构造授权。[网络与代币支持](../../x402/core-concepts/network-and-token-support.md)。
+本例使用 Base USDC 的 `exact` 报价，`extra.assetTransferMethod` 可以省略或设为 `eip3009`。本例只接受默认的授权流程（省略 `extra.paymentFlow` 或设为 `authorization`）。选择 `upfront` 报价会让服务端在执行业务前结算。Agent Wallet 仓库的 `bsc-x402-sign-typed-data.ts` 和 `tron-x402-sign-typed-data.ts` 使用自定义的 `PaymentPermitDetails` 演示钱包如何签署和验证类型化数据。接入 x402 时，请根据选中报价的网络、代币合约和转账方式构造授权。[网络与代币支持](../../x402/core-concepts/network-and-token-support.md)。
 :::
 
 <ThemedImage
@@ -316,7 +316,7 @@ npm install @bankofai/agent-wallet @x402/core ethers@6
 import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import type { Eip712Capable, Wallet } from "@bankofai/agent-wallet";
 import type { PaymentRequirements } from "@x402/core/types";
-import { getAddress, MaxUint256 } from "ethers";
+import { getAddress, isHexString, MaxUint256, ZeroAddress } from "ethers";
 import { randomBytes } from "node:crypto";
 
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
@@ -329,10 +329,17 @@ async function signTransferWithAuthorization(
   approved: { from: string; to: string; value: bigint }
 ) {
   const { scheme, network, asset, payTo, amount, maxTimeoutSeconds, extra } = accepted;
-  if (scheme !== "exact" || network !== "eip155:8453" || getAddress(asset) !== BASE_USDC ||
-      (extra?.assetTransferMethod ?? "eip3009") !== "eip3009" ||
+  if (scheme !== "exact" || network !== "eip155:8453" ||
+      !isHexString(asset, 20) || getAddress(asset) !== BASE_USDC ||
+      (extra?.assetTransferMethod !== undefined && extra.assetTransferMethod !== "eip3009") ||
       extra?.name !== "USD Coin" || extra?.version !== "2") {
     throw new Error("报价须为 Base 主网官方 USDC 的 exact EIP-3009 支付");
+  }
+  if (extra.paymentFlow !== undefined && extra.paymentFlow !== "authorization") {
+    throw new Error("本例只接受 authorization 支付流程");
+  }
+  if (!isHexString(payTo, 20) || payTo === ZeroAddress) {
+    throw new Error("报价中的收款地址须为非零的 20 字节 0x 地址");
   }
   const to = getAddress(payTo);
   if (to !== getAddress(approved.to) || typeof amount !== "string" || !/^[0-9]{1,78}$/.test(amount) ||

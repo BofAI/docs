@@ -49,7 +49,7 @@ Base uses canonical EIP-155 identifiers on the x402 wire:
 | **Base Mainnet** | `eip155:8453` | Production network |
 | **Base Sepolia** | `eip155:84532` | CLI/SDK test network |
 
-The Base Mainnet example uses official USDC with the `exact` scheme and EIP-3009 authorization. The payer signs a `transferWithAuthorization` message off-chain; no Permit2 approval is required. On November 30, 2026, the official Facilitator advertised `exact`, `upto`, and `batch-settlement` on this network. [Current supported schemes](https://facilitator.bankofai.io/supported)
+The Base Mainnet example uses official USDC with the `exact` scheme and EIP-3009 authorization. The payer signs the EIP-712 message `TransferWithAuthorization` off-chain. The facilitator submits it to the token contract’s `transferWithAuthorization` method. This route needs no Permit2 approval. On November 30, 2026, the official Facilitator advertised `exact`, `upto`, and `batch-settlement` on this network. [Current supported schemes](https://facilitator.bankofai.io/supported)
 
 ---
 
@@ -101,7 +101,7 @@ On Nile, the TRON SDK v2.1.6 resolves `"1 USDD"` to the USDD token at `TGjgvdTWW
 
 For `exact`, official Base USDC uses EIP-3009. The listed BSC USDC/USDT and TRON USDT/USDD routes use Permit2. An existing allowance can cover the payment. [TRON transfer method selection](#tron-exact-transfer-method) · [Wallet approval paths](/x402/core-concepts/wallet/#token-approval)
 
-For an EVM offer with `extra.assetTransferMethod: "permit2"`, the SDK checks the advertised extensions in this order.
+The EVM client checks the advertised approval extensions in the following order for `exact` offers that specify `extra.assetTransferMethod: "permit2"` and for all `upto` offers.
 
 1. **EIP-2612 permit.** If the token implements EIP-2612, supply its domain `name` and `version` in `extra` and advertise `eip2612GasSponsoring`. With a chain reader from the signer or its configured RPC, the client checks the allowance. A sufficient allowance skips the permit. An insufficient allowance or a failed allowance read leads to a nonce read and a permit signature for the quoted amount. A nonce-read or signing error stops payment creation.
 2. **ERC-20 approval.** If the first path produces no permit, the client checks for `erc20ApprovalGasSponsoring`. It needs a chain reader, raw transaction signing and access to the payer’s transaction count. If the allowance is insufficient or its read fails, the client signs an `approve(Permit2, MaxUint256)` transaction for the facilitator to relay.
@@ -121,7 +121,7 @@ Buyers sign typed payment authorizations with their chosen wallet. A token appro
   The wallet signs the authorization off-chain. With Agent Wallet, `wallet_cli` and `raw_secret` sign locally, while `privy` sends the signing request to the Privy API. With `batch-settlement`, vouchers draw on a funded channel. With the default EVM `auth-capture` escrow flow, authorization locks funds on-chain before the resource server runs the handler.
 
 - **Trust-Minimized**
-  Signatures include strict constraints (amount, recipient, expiration), preventing the Facilitator from moving funds beyond the explicitly authorized scope.
+  A TRON Permit2 payment authorization binds the amount, recipient and deadline. A TRON batch voucher signs the channel ID and cumulative spending limit. Its signed fields contain no expiry.
 
 - **On-chain Verifiability**
   All signatures can be cryptographically verified at the smart contract level, ensuring immutability and integrity.
@@ -182,14 +182,16 @@ Base Commerce Payments supports authorization followed by capture, void, or refu
 
 On TRON, the payer signs a TIP-712 authorization to pay USDT or USDD from their GasFree account. The payer’s externally owned account (EOA) controls that account. The service provider submits the authorized transfer and pays the network fees, so the payer can pay without holding TRX or approving Permit2. [GasFree account and provider roles](https://docs.gasfree.io/).
 
-The SDK registers GasFree on `tron:728126428`, `tron:3448148188`, and `tron:2494104990`, but the official facilitator only proxies the relayer for TRON Mainnet and Nile — the built-in Shasta relayer URL has no upstream behind it, so Shasta GasFree needs your own relayer.
+The TRON SDK includes GasFree contract addresses for Mainnet, Nile and Shasta. Standalone Facilitator v2.3.6 can register `exact_gasfree` on Mainnet and Nile when `exact` is enabled and the network’s relayer credentials are configured. It has no `/shasta` proxy route, including in self-hosted deployments.
+
+For Shasta, use a GasFree relayer or authenticated proxy that serves Shasta and a custom Facilitator built with the SDK. Register `exact_gasfree` for `TRON_SHASTA` on both sides. Set the `[TRON_SHASTA]` entry in the buyer’s `schemeOptions.apiBaseUrls` and the Facilitator’s `apiBaseUrls` to a base URL that serves the Shasta relayer API. The SDK appends `/api/v1/…` and sends no relayer credentials. If the upstream requires signed requests, point these settings at a proxy that adds the required authentication. The seller’s `HTTPFacilitatorClient.url` points to the x402 Facilitator. The buyer configures its relayer separately.
 
 The relayer charges its own fee in the payment token, **on top of** the payment amount, so the GasFree account must hold enough to cover both.
 
 :::info What the relayer fee is
 The relayer pays the network’s energy and bandwidth costs and charges the GasFree account in the payment token. TRON SDK 2.1.6 uses the relayer’s `transferFee` to calculate the signed fee ceiling, `maxFee`. For a token listed on the account, a zero or missing `transferFee` gives a base ceiling of `10 ** decimals` atomic units. The SDK reads the precision from its local token registry and uses 6 for an unregistered contract. For Nile GasFree USDD (18 decimals), the unmodified SDK therefore uses 1,000,000 atomic units, or 0.000000000001 USDD, in this fallback. If the account is inactive and the relayer allows it to submit, the SDK adds any positive `activateFee`. For example, a zero USDT transfer fee and a 0.2 USDT activation fee give a first-payment ceiling of 1.2 USDT. The actual charge may be lower.
 
-For `exact_gasfree`, SDK 2.1.6 sets the permit deadline independently of the quote’s `maxTimeoutSeconds`. By default it uses 595 seconds from the current time on Mainnet and 3,595 seconds on Nile. If `paymentPermitContext.meta.validBefore` is supplied in the extensions, the SDK rejects a deadline less than 55 seconds away and caps a later deadline at the network maximum.
+For `exact_gasfree`, SDK 2.1.6 sets the permit deadline independently of the quote’s `maxTimeoutSeconds`. By default it uses 595 seconds from the current time on Mainnet and 3,595 seconds on Nile. The extension field `paymentPermitContext.meta.validBefore` takes an absolute Unix timestamp in seconds. For a two-minute permit, use `Math.floor(Date.now() / 1000) + 120`. A valid timestamp less than 55 seconds away is rejected, and a timestamp beyond the network maximum is capped. An omitted, nonpositive or nonnumeric value selects the network’s default maximum.
 
 The default balance check requires an entry for the token in the relayer’s account data and enough on-chain balance to cover the payment plus `maxFee`. A missing token entry stops payment creation before signing.
 :::
@@ -285,7 +287,7 @@ client.setSpendControls({
 });
 ```
 
-The `"1000"` limit is in the token’s smallest units. With zero allowance and a wallet that can sign transactions, the SDK’s standard wallet adapter can submit a one-time Permit2 approval for the maximum `uint256` amount. If an existing allowance is positive but too small, the default policy returns `approval_reset_required`. Reset the allowance to zero before retrying. [Client spend controls](/x402/sdk-features/#client-features).
+The `"1000"` cap applies to MYT. Default assets such as Nile USDT remain eligible under Core’s spend controls. To run the buyer quickstart against this route, set its `expectedAsset` to `address` and its `expectedAmount` to `"1000"` so its quote policy selects MYT. With zero allowance and a wallet that can sign transactions, the SDK’s standard wallet adapter can submit a one-time Permit2 approval for the maximum `uint256` amount. If an existing allowance is positive but too small, the default policy returns `approval_reset_required`. Reset the allowance to zero before retrying. [Client spend controls](/x402/sdk-features/#client-features).
 
 **EVM resource server.** For a custom BEP-20 or ERC-20 token, set the route’s `price` to `{ asset, amount, extra }`. Use the contract address, an amount in the token’s smallest units, and the transfer method supported by the token and facilitator.
 

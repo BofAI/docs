@@ -74,10 +74,10 @@ BANK OF AI 已退役的 Python SDK 与旧的根目录 `legacy/` 归档已在 x40
 
 本指南涵盖的五种付款方案支持不同的链和付款流程。
 
-- **`exact`**：支付公布的准确金额。EIP-3009 代币（如 Base 官方 USDC）通过 `transferWithAuthorization` 无 gas 结算；普通 ERC-20/TRC-20 代币（如 BSC USDC/USDT、TRON USDT/USDD）通过 Permit2 路径结算，首次付款需一次性 `approve(Permit2)`。`exact` 的协议 payload 遵循 **x402 Foundation** 的 v2 规范。
-- **`upto`**：按量计费——客户端签署最高至最大金额的 Permit2 授权，服务端仅结算**实际用量**（≤ max）。非常适合**按量计费**、**LLM Token 消耗**等场景。
+- **`exact`**：支付公布的准确金额。EIP-3009 代币（如 Base 官方 USDC）通过 `transferWithAuthorization` 无 gas 结算；普通 ERC-20/TRC-20 代币（如 BSC USDC/USDT、TRON USDT/USDD）通过 Permit2 结算，授权额度须覆盖本次报价。`exact` 的协议 payload 遵循 **x402 Foundation** 的 v2 规范。
+- **`upto`**：买家通过 Permit2 授权最高金额。使用 Express 按量计费时，处理函数需在发送响应前调用 `setSettlementOverrides(res, { amount })` 指定实际费用。省略时，服务端按报价上限结算。
 - **`batch-settlement`**：付款人向通道存入资金，随后按请求签署链下凭证。收款分两步：先批量认领凭证金额，再通过单独的结算交易转账。未使用的余额可以退款。
-- **`exact_gasfree`**（仅限 TRON）：允许买家使用 USDT/USDD 付款而无需持有 TRX 来支付 gas。由 relayer 通过 GasFree API 支付链上 energy——客户端无需配置 API 密钥。relayer 会在付款金额之外，从支付代币中扣除自己的中继费。
+- **`exact_gasfree`**（仅限 TRON）：允许买家使用 USDT/USDD 付款而无需持有 TRX 来支付 gas。中继承担链上能量费用。在主网和 Nile，SDK 默认使用的代理会代买家向中继认证。relayer 会在付款金额之外，从支付代币中扣除自己的中继费。
 - **`auth-capture`**（EVM）支持 Base Commerce Payments 的授权、扣款、撤销和退款。`@x402/evm@2.32.0` 已提供客户端、资源服务端和 Facilitator 三种实现。
 
 #### 本 SDK 是否可以与 x402 Foundation（原 Coinbase）的 v2 参考实现互通？
@@ -86,8 +86,8 @@ BANK OF AI 已退役的 Python SDK 与旧的根目录 `legacy/` 归档已在 x40
 
 - v2 客户端注册了目标网络的 `exact` 方案，且支持报价中的代币与转账方式时，可以直接支付该报价。
 - V2 结构中转账授权数据是结构化对象：EIP-3009 路径位于 `payload.authorization`，Permit2 路径位于 `payload.permit2Authorization`。
-- BSC USDT/USDC 是普通 ERC-20（无 ERC-3009），在 `exact` 方案下通过 Permit2 路径结算，需要一次性 `approve(Permit2)`。在 EVM 上客户端从不广播该授权：要么事先已授权，要么在 server 声明了 gas 代付扩展时交由 facilitator 转发——否则请求会以 `permit2_allowance_required` 失败。
-- Base 主网官方 USDC 在 `exact` 下使用 EIP-3009：付款方签署 `transferWithAuthorization`，无需 Permit2 approve。
+- BSC USDT/USDC 是普通 ERC-20（无 ERC-3009），在 `exact` 方案下通过 Permit2 结算，授权额度须覆盖本次报价。额度不足时，买家可以先在链上授权。如果路由声明了 `erc20ApprovalGasSponsoring`，支持交易签名的钱包也可以签署授权交易，由 Facilitator 广播。若额度仍不足且付款未附带可用的授权，验证会返回 `permit2_allowance_required`。
+- Base 主网官方 USDC 在 `exact` 下使用 EIP-3009：付款方签署 EIP-712 消息 `TransferWithAuthorization`，无需 Permit2 授权。
 - 原 `legacy/examples/bsc-testnet-smoke/` 互通烟雾测试已随根目录 `legacy/` 归档在 x402 v2.0.0 中移除。当前请以可运行的 [`examples/typescript`](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript) 工作区作为 client → server → facilitator 的参考；自 v2.1.0 起它只覆盖 TRON，EVM 请参考[上游示例](https://github.com/x402-foundation/x402/tree/main/examples/typescript)。
 
 ### 资产、网络及费用
@@ -118,8 +118,8 @@ Core 2.32.0 按原字符串匹配具体的网络 ID。例如，客户端注册 `
 
 - **网络费用**：
   - Facilitator 在 TRON 上广播结算交易时使用自己钱包的能量和带宽，资源不足时消耗 TRX。自 SDK 1.2.0 起，启用了 `trc20ApprovalResourceSponsoring` 的 Facilitator 还可以为付款方的首笔 Permit2 `approve` 买单：向付款方临时委托自己质押所得的能量（必要时还有带宽），并在授权交易广播后回收。
-  - 在 BSC 链上用于支付 gas 消耗的 BNB（由 Facilitator 承担）。当 Facilitator 注册了授权 gas 代付扩展时，付款方一次性的 ERC-20 `approve` 也可以被代付——官方 Facilitator 已为 BSC 与 Base 注册，自建 Facilitator 需自行启用。SDK 客户端只有在资源服务端于路由上声明了该扩展时，才会附带代付载荷。
-  - 在 Base 链上用于支付 gas 的 ETH（由 Facilitator 承担）。代付作用于 Base 的 Permit2 路径；Base USDC 在 `exact` 下走 EIP-3009，本来就不需要 `approve`。
+  - 在 BSC 上，独立版 Facilitator v2.3.6 用 BNB 支付结算交易的 gas。它为已配置的 EVM 网络注册 `erc20ApprovalGasSponsoring`。卖家在 Permit2 路由上声明该扩展后，Facilitator 可广播买家预先签名的 ERC-20 授权交易。买家需要 BNB 支付这笔授权的 gas，测试网使用测试 BNB。已有额度足够时可直接结算。
+  - 在 Base 上，Facilitator 用 ETH 支付结算交易的 gas。Base 官方 USDC 在 `exact` 下使用 EIP-3009，无需授权交易。如果 Permit2 路由转发了买家签名的 ERC-20 授权交易，这笔授权的 gas 由买家用 ETH 支付。
 - **Facilitator 服务费**取决于方案。独立 Facilitator 2.3.3 至 2.3.6 支持的方案均不收服务费，SDK 1.0.1 已移除 `base_fee` 与 `/fee/quote`。EVM 的 `auth-capture` 可另行配置收款地址和费率范围。
 - **TRON GasFree 中继费**以付款代币收取。使用 `wallet-cli x402 pay` 时，可用 `--max-gasfree-fee` 单独限制中继费，也可用 `--max-gasfree-fee-raw` 按代币最小单位设置。TypeScript SDK 2.1.6 在签名前检查付款金额与最高中继费之和是否超过本笔适用的 `maxAmountPerPayment`。例如，付款 1 USDT、最高中继费 0.1 USDT 时，单笔上限至少要覆盖 1.1 USDT。
 
@@ -201,7 +201,7 @@ BSC 上推荐使用 **BSC Testnet** 进行测试。该网络是 BSC 主网的镜
 
 - **配置未更新**：确保网络配置项已设为主网而非测试网。
 - **资产类型错误**：确认您的钱包持有的是**主网真实 USDT**，而非测试币。
-- **TRON 资源不足**。自托管 Facilitator 的主网结算钱包需要能量和带宽或足够的 TRX。官方服务仅为 Nile USDT 提供授权资源赞助。如果主网买家的 Permit2 额度不足，需为授权交易准备资源。
+- **TRON 资源不足**。自托管 Facilitator 的主网结算钱包需要能量和带宽或足够的 TRX。在 TRON 网络上，官方服务仅为 Nile USDT 提供授权资源赞助。如果主网买家的 Permit2 额度不足，需为授权交易准备资源。
 - **合约地址变更**：不同网络（Nile vs Mainnet）的代币合约地址是不同的，请检查是否已更新。
 
 ### 仍有疑问？
