@@ -203,6 +203,10 @@
     "message": "余额 API",
     "description": "The label for the doc item Balance API in sidebar docsSidebar"
   },
+  "sidebar.docsSidebar.doc.GPT-6.3 Astra": {
+    "message": "GPT-6.3 Astra",
+    "description": "The label for the GPT-6.3 Astra model document in sidebar docsSidebar"
+  },
   "sidebar.docsSidebar.doc.GPT-6.2 Astra": {
     "message": "GPT-6.2 Astra",
     "description": "The label for the GPT-6.2 Astra model document in sidebar docsSidebar"

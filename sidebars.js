@@ -144,6 +144,7 @@ const sidebars = {
               label: 'OpenAI (GPT)',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/models/gpt-6-3-astra', label: 'GPT-6.3 Astra' },
                 { type: 'doc', id: 'llmservice/models/gpt-6-2-astra', label: 'GPT-6.2 Astra' },
                 { type: 'doc', id: 'llmservice/models/gpt-6-2-sol', label: 'GPT-6.2 Sol' },
                 { type: 'doc', id: 'llmservice/models/gpt-6-1-terra', label: 'GPT-6.1 Terra' },

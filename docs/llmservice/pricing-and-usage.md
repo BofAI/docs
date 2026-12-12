@@ -66,6 +66,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 | DeepSeek V4 Pro | Off-Peak `$0.66`<br/>Peak `$1.32` | Off-Peak `$0.66`<br/>Peak `$1.32` | Off-Peak `$0.022`<br/>Peak `$0.044` | Off-Peak `$1.98`<br/>Peak `$3.96` | - |
 | Grok 4.6 | `$2.00` | `$2.00` | `$0.50` | `$6.00` | - |
 | Grok 4.5 | `$2.00` | `$2.00` | `$0.30` | `$6.00` | - |
+| GPT-6.3 Astra | `$8.00` | 30m: `$10.00`<br/>12h: `$20.00` | `$0.40` | `$40.00` | `$0.01` |
 | GPT-6.2 Astra | `$8.00` | 30m: `$10.00`<br/>12h: `$20.00` | `$0.40` | `$40.00` | `$0.01` |
 | GPT-6.2 Sol | `$2.00` | 30m: `$2.50`<br/>12h: `$5.00` | `$0.10` | `$10.00` | `$0.01` |
 | GPT-6.1 Terra | `$1.00` | 30m: `$1.25`<br/>12h: `$2.50` | `$0.05` | `$5.00` | `$0.01` |
@@ -121,7 +122,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 
 **Cache pricing:** `Cache Write` indicates the price charged when cache writing occurs; it does not mean that all models use the same cache retention period. Cache policies, retention periods, long-context pricing, and extended caching capabilities may vary by model. If a model uses special caching rules, 1-hour cache write pricing, or time-based pricing, refer to its model detail page.
 
-**GPT cache-write lifetimes:** GPT-5.6 Sol, Terra, and Luna; GPT-6 Astra, Sol, and Luna; GPT-6.1 Sol and Terra; and GPT-6.2 Astra and Sol distinguish 30-minute and 12-hour cache writes, priced at 1.25x and 2.5x the applicable input rate, respectively. These write rates replace the ordinary input charge for those tokens, rather than adding to it. Cache-read rates are the same for both lifetimes.
+**GPT cache-write lifetimes:** GPT-5.6 Sol, Terra, and Luna; GPT-6 Astra, Sol, and Luna; GPT-6.1 Sol and Terra; GPT-6.2 Astra and Sol; and GPT-6.3 Astra distinguish 30-minute and 12-hour cache writes, priced at 1.25x and 2.5x the applicable input rate, respectively. These write rates replace the ordinary input charge for those tokens, rather than adding to it. Cache-read rates are the same for both lifetimes.
 
 **Long-context pricing:** Some models use tiered long-context pricing. The table shows their base-tier rates; see the corresponding model detail pages for thresholds, full prices, and billing rules.
 
