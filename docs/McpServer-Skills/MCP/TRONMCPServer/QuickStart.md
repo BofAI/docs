@@ -1,66 +1,37 @@
 # Quick Start
 
-The goal of this page is simple: **get you connected in 1 minute and make your first blockchain query.**
-
-We'll use the [official cloud service](./OfficialServerAccess.md) for this quick start. The cloud service is read-only — no dependencies to install, no wallet to configure, no API Key required. Just paste one install prompt into your AI Agent and start asking questions.
-
----
+The [official TRON MCP service](./OfficialServerAccess.md) lets you query the blockchain with a public address or transaction ID. No wallet or API key is needed.
 
 ## Prerequisites
 
-Before you begin, make sure you have the following installed:
-
-- Any AI client that supports MCP
-- **Node.js** — needed to run `npx` ([Node.js Download](https://nodejs.org/)). We recommend the October 2026 security releases: 22.23.4+ (22.x) or 24.22.1+ (24.x)
-
-Verify your Node.js version:
-
-```bash
-node --version  # recommended: v22.23.4+ or v24.22.1+
-```
-
----
+Use a client that supports remote MCP over Streamable HTTP. The command-line setup below also uses Node.js and `npx`.
 
 ## Install
 
-The easiest way to install is by **simply chatting with your AI Agent** — no need to open a terminal yourself, no manual file copying. If you're already using an AI Agent that can run shell commands (OpenClaw, a Telegram bot, web chat, Claude Code, Cursor, etc.), you're set.
+If your client supports remote MCP URLs, enter `https://tron-mcp-server.bankofai.io/mcp` in its MCP settings and continue to the query below. To set up a project with `add-mcp`, give the following request to an assistant with shell access. This example targets Codex.
 
-**How it works:**
+```text
+In this project, run npx --yes add-mcp@2.6.1 list -a codex.
+If https://tron-mcp-server.bankofai.io/mcp is already registered, show its entry.
+For a new entry use the command below. If tron-mcp-server is taken, append --name with an unused name before running it.
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
+List the Codex servers again and show the saved name and URL.
+```
 
-1. Open your AI Agent chat
-2. Copy and paste the following prompt:
-
-   ```
-   Run npx add-mcp https://tron-mcp-server.bankofai.io/mcp -y to install the TRON MCP Server.
-   Note: Please install to the MCP config of the current Agent.
-   ```
-
-3. The AI handles the entire flow automatically:
-   - Detects the remote MCP service URL
-   - Auto-detects which AI client is currently running
-   - Writes the `tron-mcp-server` entry into the right MCP config file (no manual JSON editing)
-   - Reports back with a ✅ confirmation when done
-
-Once the AI confirms the install, the TRON MCP Server is ready — you can start asking questions right away.
-
-:::tip Prefer the command line?
-If you'd rather run the install yourself or need finer control (e.g. selecting which AI tools to install to), see [Official Cloud Service Access](./OfficialServerAccess.md) for the command-line and interactive options.
-:::
-
----
+For Claude Code, replace `codex` with `claude-code` in the commands. For Cursor, use `cursor`. Run the commands in the project you will open with that client.
 
 ## Test It Out
 
-Enter your first query in the chat:
+Enter this prompt in the chat:
 
+```text
+Use get_chain_info on TRON mainnet and show the current block height and RPC URL.
 ```
-Check the TRX balance of TRON address TXyz...
-```
 
-If everything is working, the AI will automatically call the `get_balance` tool and return the TRX balance of that address. Seeing a result means you've successfully connected.
+A successful response includes `network: "mainnet"`, a decimal string in `blockNumber`, and the node’s `rpcUrl`. This query works without a wallet or an account address.
 
-:::info About the Cloud Service's Capabilities
-The install above connects to the **official cloud read-only service**, which supports all query operations (checking balances, looking up transactions, reading contract state, etc.) but does not support write operations (transfers, contract calls, etc.). For full read/write capabilities, please refer to [Local Private Deployment](./LocalPrivatizedDeployment.md).
+:::info Cloud service capabilities
+The cloud service supports public queries, including read-only contract calls. To sign a transfer or submit a contract write, configure a signer in a [local deployment](./LocalPrivatizedDeployment.md).
 :::
 
 ---
@@ -71,14 +42,11 @@ Once connected, try a few more prompts to get a feel for what TRON MCP Server ca
 
 | Try saying | What it does |
 | :--- | :--- |
-| "Check the USDT balance of address TXyz..." | Query the TRC20 token balance of a specified address |
-| "Look up the details of transaction hash abc123..." | Get transaction details, resource consumption, and status |
-| "What is the current latest block number on TRON mainnet?" | Query the latest block height and chain info |
-| "Query the current Energy and Bandwidth prices on TRON mainnet" | Get real-time resource prices |
-| "Convert address 41abc... to Base58 format" | Address format conversion |
-| "Show the resource usage of account TXyz..." | Get account energy, bandwidth, and staking details |
-| "Get the ABI of contract TXyz..." | Read a smart contract interface definition |
-| "Query the latest events triggered by contract TXyz..." | Get contract event logs |
+| Get block 65000000 on mainnet and show its block ID. | Look up a block by height |
+| Show the mainnet Energy and Bandwidth unit prices. | Read chain parameters in SUN |
+| Convert 41eca9bc828a3005b9a3b909f2cc5c2a54794de05f to Base58. | Returns the Nile USDT contract address `TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf` |
+| Show the five most recent confirmed Transfer events for mainnet USDT at TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t, newest first. | Query contract events with `eventName: "Transfer"`, `onlyConfirmed: true`, `limit: 5` and `orderBy: "block_timestamp,desc"`. |
+| If the list has an event, look up its transaction receipt on mainnet. | Pass the first event’s `transactionId` as `txHash` to `get_transaction_info`. |
 
 These are just the tip of the iceberg. For the full list of 97 tools and 6 prompt templates (the read-only cloud service exposes the 68 read tools and 4 of the prompts), see [Full Capability List](./ToolList.md).
 

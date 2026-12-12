@@ -47,6 +47,8 @@ THEMES = {
         "bg": "#ffffff", "grid": "#eef2f7", "border": "#e2e8f0",
         "mask": "#ffffff", "badge_bg": "#ffffff",
         "ink": "#0f172a", "ink2": "#1e293b", "ink3": "#64748b",
+        "box_desc": "#475569",
+        "actor_ink": {"manual": "#047857", "integration": "#92400e"},
         "dot": "#7c3aed", "arrow": "#94a3b8",
         "note_fill": "#f8fafc", "note_stroke": "#cbd5e1",
         "boundary_fill": "rgba(124, 58, 237, 0.04)", "boundary": "#7c3aed",
@@ -138,7 +140,7 @@ def box(x, y, w, h, kind, title, desc=None, badge=None, actor=None, title_size=1
         f'font-weight="600" text-anchor="middle">{E(title)}</text>\n'
     )
     for i, line in enumerate(desc or []):
-        s += (f'  <text x="{cx}" y="{y + 44 + 15 * i}" fill="{TH["ink3"]}" font-size="10" '
+        s += (f'  <text x="{cx}" y="{y + 44 + 15 * i}" fill="{TH.get("box_desc", TH["ink3"])}" font-size="10" '
               f'text-anchor="middle">{E(line)}</text>\n')
     if badge is not None:
         bx = x - 20
@@ -146,7 +148,8 @@ def box(x, y, w, h, kind, title, desc=None, badge=None, actor=None, title_size=1
               f'  <text x="{bx}" y="{y + 24}" fill="{TH["ink"]}" font-size="11" font-weight="700" '
               f'text-anchor="middle">{E(str(badge))}</text>\n')
     if actor:
-        s += (f'  <text x="{x + w + 14}" y="{y + 24}" fill="{stroke}" font-size="10" '
+        actor_ink = TH.get("actor_ink", {}).get(kind, stroke)
+        s += (f'  <text x="{x + w + 14}" y="{y + 24}" fill="{actor_ink}" font-size="10" '
               f'font-weight="600">{E(actor)}</text>\n')
     return s
 
@@ -192,7 +195,7 @@ def harrow(y, x1, x2, color="slate", label=None, dashed=False):
     return s
 
 
-def legend(x, y, kinds, lang, per_row=3, col_w=250):
+def legend(x, y, kinds, labels, per_row=3, col_w=250):
     s = ""
     for i, k in enumerate(kinds):
         fill, stroke, _ = KIND[k]
@@ -201,7 +204,7 @@ def legend(x, y, kinds, lang, per_row=3, col_w=250):
         s += (f'  <rect x="{cxx}" y="{cyy}" width="18" height="11" rx="3" fill="{fill}" '
               f'stroke="{stroke}" stroke-width="1"/>\n'
               f'  <text x="{cxx + 26}" y="{cyy + 10}" fill="{TH["ink3"]}" font-size="10">'
-              f'{E(LEGEND_LABEL[lang][k])}</text>\n')
+              f'{E(labels[k])}</text>\n')
     return s
 
 
@@ -256,7 +259,8 @@ def vflow(spec, lang):
         used.add("terminal")
     kinds = spec.get("legend") or sorted(used, key=lambda k: list(KIND).index(k))
     rows = (len(kinds) + 2) // 3
-    parts.append(legend(48, y, kinds, lang))
+    labels = {**LEGEND_LABEL[lang], **spec.get("legend_labels", {})}
+    parts.append(legend(48, y, kinds, labels))
     h_total = int(y + rows * 20 + 18)
 
     return (head(W, h_total)
@@ -273,19 +277,25 @@ T = {
     "bank-of-ai-execution-flow": {
         "en": {
             "title": "BANK OF AI — one execution, end to end",
-            "subtitle": 'Example: "Swap 100 USDT for TRX, keep slippage under 1%."',
+            "subtitle": 'Mainnet example: swap 100 USDT for TRX with a 1% slippage limit',
             "start": "You state the goal",
             "steps": [
                 {"kind": "auto", "title": "AI interprets the request",
                  "desc": ["Parses intent, amount, network and slippage limit"],
                  "actor": "LLM"},
-                {"kind": "auto", "title": "Selects a Skill or calls an MCP Server",
-                 "desc": ["Skill = business SOP · MCP Server = on-chain capability"],
-                 "actor": "ORCHESTRATION"},
-                {"kind": "security", "title": "Agent Wallet signs",
+                {"kind": "auto", "title": "wallet-cli Skill previews the swap",
+                 "desc": ["Runs --dry-run with the requested amount and slippage limit"],
+                 "actor": "SKILL"},
+                {"kind": "manual", "title": "You confirm the swap",
+                 "desc": ["Review the minimum output and any token approvals"],
+                 "actor": "YOU"},
+                {"kind": "integration", "title": "Confirm token approvals if needed",
+                 "desc": ["wallet-cli submits any required approvals and waits for confirmation"],
+                 "actor": "WALLET / CHAIN"},
+                {"kind": "security", "title": "wallet-cli signs the swap",
                  "desc": ["Signed locally — the private key never leaves your machine"],
                  "actor": "WALLET"},
-                {"kind": "integration", "title": "Transaction broadcast",
+                {"kind": "integration", "title": "Broadcast the swap transaction",
                  "desc": ["Signed transaction submitted to a network node"],
                  "actor": "RPC"},
                 {"kind": "integration", "title": "Blockchain",
@@ -293,20 +303,24 @@ T = {
                  "actor": "CHAIN"},
             ],
             "end": "Result returned to you",
-            "note": "Any step that fails — insufficient balance, malformed address — stops the flow immediately. Anything that spends money asks for your confirmation first.",
         },
         "zh": {
             "title": "BANK OF AI — 一次完整执行",
-            "subtitle": "示例：把 100 USDT 换成 TRX，滑点不超过 1%。",
+            "subtitle": "主网示例：将 100 USDT 兑换为 TRX，滑点上限 1%",
             "start": "你说出目标",
             "steps": [
                 {"kind": "auto", "title": "AI 理解需求",
                  "desc": ["解析意图、金额、网络与滑点上限"], "actor": "大模型"},
-                {"kind": "auto", "title": "选择 Skill 或调用 MCP Server",
-                 "desc": ["Skill = 业务流程 · MCP Server = 链上能力"], "actor": "编排层"},
-                {"kind": "security", "title": "Agent Wallet 签名",
+                {"kind": "auto", "title": "wallet-cli Skill 预览兑换",
+                 "desc": ["按指定金额和滑点上限执行 --dry-run"], "actor": "Skill"},
+                {"kind": "manual", "title": "你确认兑换",
+                 "desc": ["核对最低到账金额和所需的代币授权"], "actor": "用户"},
+                {"kind": "integration", "title": "需要代币授权时，先等待授权交易确认",
+                 "desc": ["wallet-cli 提交所需的授权交易，等待链上确认后再执行兑换"],
+                 "actor": "钱包 / 链"},
+                {"kind": "security", "title": "wallet-cli 为兑换交易签名",
                  "desc": ["本地签名，私钥不出本机"], "actor": "钱包"},
-                {"kind": "integration", "title": "广播交易",
+                {"kind": "integration", "title": "广播兑换交易",
                  "desc": ["已签名交易提交给网络节点"], "actor": "节点"},
                 {"kind": "integration", "title": "区块链",
                  "desc": ["链上执行并确认"], "actor": "链"},
@@ -319,51 +333,59 @@ T = {
     "x402-payment-flow": {
         "en": {
             "title": "x402 payment flow",
-            "subtitle": "How a client, a server and the Facilitator settle one paid HTTP request",
+            "legend_labels": {"security": "Wallet signing"},
+            "subtitle": "A successful exact payment using the default authorization flow",
             "start": "Client wants a paid resource",
             "steps": [
-                {"kind": "manual", "title": "Client initiates request",
+                {"kind": "auto", "title": "Client initiates request",
                  "desc": ["Plain HTTP request, no payment attached yet"],
                  "actor": "CLIENT"},
                 {"kind": "auto", "title": "Server requires payment",
                  "desc": ["402 Payment Required · details in PAYMENT-REQUIRED (Base64)"],
-                 "actor": "SERVER", "via": "402"},
-                {"kind": "security", "title": "Client submits payment",
+                 "actor": "SERVER", "via": "Unpaid request"},
+                {"kind": "security", "title": "Client sends authorization",
                  "desc": ["Signs the payload, resends it in PAYMENT-SIGNATURE"],
-                 "actor": "CLIENT", "via": "sign"},
-                {"kind": "integration", "title": "Server validates payment",
-                 "desc": ["Facilitator /verify — signature and payload integrity"],
-                 "actor": "FACILITATOR", "via": "/verify"},
-                {"kind": "integration", "title": "Server executes settlement",
-                 "desc": ["Facilitator /settle — transaction submitted on chain"],
-                 "actor": "FACILITATOR", "via": "/settle"},
+                 "actor": "CLIENT", "via": "HTTP 402 · PAYMENT-REQUIRED"},
+                {"kind": "auto", "title": "Resource server receives the signed request",
+                 "desc": ["Reads the payment payload and sends it to the facilitator for verification"],
+                 "actor": "SERVER", "via": "Retry · PAYMENT-SIGNATURE"},
+                {"kind": "integration", "title": "Facilitator verifies authorization",
+                 "desc": ["Checks the payload against the payment requirements"],
+                 "actor": "FACILITATOR", "via": "POST /verify"},
+                {"kind": "integration", "title": "Facilitator settles the payment",
+                 "desc": ["After the handler runs, the server calls /settle"],
+                 "actor": "FACILITATOR"},
                 {"kind": "auto", "title": "Server delivers the resource",
                  "desc": ["Response carries the tx hash in PAYMENT-RESPONSE"],
-                 "actor": "SERVER"},
+                 "actor": "SERVER", "via": "Settlement result"},
             ],
             "end": "Resource delivered",
         },
         "zh": {
             "title": "x402 支付流程",
-            "subtitle": "客户端、服务端与 Facilitator 如何结算一次付费 HTTP 请求",
+            "legend_labels": {"security": "钱包签名"},
+            "subtitle": "一笔使用默认 authorization 流程的成功 exact 付款",
             "start": "客户端请求付费资源",
             "steps": [
-                {"kind": "manual", "title": "客户端发起请求",
+                {"kind": "auto", "title": "客户端发起请求",
                  "desc": ["普通 HTTP 请求，尚未携带支付凭证"], "actor": "客户端"},
                 {"kind": "auto", "title": "服务端要求付款",
                  "desc": ["返回 402 · 支付详情放在 PAYMENT-REQUIRED（Base64）"],
-                 "actor": "服务端", "via": "402"},
-                {"kind": "security", "title": "客户端提交支付",
+                 "actor": "服务端", "via": "未付款的请求"},
+                {"kind": "security", "title": "客户端发送付款授权",
                  "desc": ["生成签名，通过 PAYMENT-SIGNATURE 重发请求"],
-                 "actor": "客户端", "via": "签名"},
-                {"kind": "integration", "title": "服务端校验支付",
-                 "desc": ["调用 Facilitator /verify 校验签名与载荷完整性"],
-                 "actor": "FACILITATOR", "via": "/verify"},
-                {"kind": "integration", "title": "服务端执行结算",
-                 "desc": ["调用 Facilitator /settle，交易提交上链"],
-                 "actor": "FACILITATOR", "via": "/settle"},
+                 "actor": "客户端", "via": "HTTP 402 · PAYMENT-REQUIRED"},
+                {"kind": "auto", "title": "资源服务器收到携带签名的请求",
+                 "desc": ["读取支付载荷，发给 Facilitator 验证"],
+                 "actor": "服务端", "via": "重发请求 · PAYMENT-SIGNATURE"},
+                {"kind": "integration", "title": "Facilitator 校验授权",
+                 "desc": ["根据付款要求校验支付载荷"],
+                 "actor": "FACILITATOR", "via": "POST /verify"},
+                {"kind": "integration", "title": "Facilitator 结算付款",
+                 "desc": ["业务执行完毕后，服务端调用 /settle"],
+                 "actor": "FACILITATOR"},
                 {"kind": "auto", "title": "服务端交付资源",
-                 "desc": ["响应在 PAYMENT-RESPONSE 中带回交易哈希"], "actor": "服务端"},
+                 "desc": ["响应在 PAYMENT-RESPONSE 中带回交易哈希"], "actor": "服务端", "via": "结算结果"},
             ],
             "end": "资源交付完成",
         },
@@ -373,30 +395,30 @@ T = {
     "agent-wallet-tron-flow": {
         "en": {
             "title": "TRON transfer — where Agent-wallet fits",
-            "subtitle": "Agent-wallet only signs. It needs no RPC connection and knows nothing about the business meaning.",
+            "subtitle": "TRX transfer on Nile using a local wallet_cli wallet.",
             "steps": [
                 {"kind": "integration", "title": "TronGrid — build",
-                 "desc": ["createtransaction returns an unsigned tx (txID + raw_data)"],
+                 "desc": ["createtransaction returns txID, raw_data and raw_data_hex"],
                  "actor": "NETWORK"},
                 {"kind": "security", "title": "Agent-wallet — sign",
-                 "desc": ["Fully offline; the private key never leaves the machine"],
+                 "desc": ["The local wallet-cli subprocess signs the unsigned transaction"],
                  "actor": "LOCAL", "via": "unsigned tx"},
                 {"kind": "integration", "title": "TronGrid — broadcast",
-                 "desc": ["broadcasttransaction publishes it on chain"],
+                 "desc": ["After the node accepts the broadcast, check the receipt by txID"],
                  "actor": "NETWORK", "via": "signed tx"},
             ],
         },
         "zh": {
             "title": "TRON 转账 —— Agent-wallet 在哪一步",
-            "subtitle": "Agent-wallet 只负责签名，不需要 RPC 连接，也不感知交易的业务含义。",
+            "subtitle": "使用本机 wallet_cli 钱包在 Nile 测试网上发送 TRX。",
             "steps": [
                 {"kind": "integration", "title": "TronGrid — 构造",
-                 "desc": ["createtransaction 返回未签名交易（txID + raw_data）"],
+                 "desc": ["createtransaction 返回 txID、raw_data 和 raw_data_hex"],
                  "actor": "网络"},
                 {"kind": "security", "title": "Agent-wallet — 签名",
-                 "desc": ["完全离线，私钥不出本机"], "actor": "本地", "via": "未签名交易"},
+                 "desc": ["本机 wallet-cli 子进程签署未签名交易"], "actor": "本地", "via": "未签名交易"},
                 {"kind": "integration", "title": "TronGrid — 广播",
-                 "desc": ["broadcasttransaction 发布上链"], "actor": "网络", "via": "已签名交易"},
+                 "desc": ["节点接受广播后，按 txID 查询链上回执"], "actor": "网络", "via": "已签名交易"},
             ],
         },
     },
@@ -405,70 +427,70 @@ T = {
     "agent-wallet-evm-flow": {
         "en": {
             "title": "EVM transfer — where Agent-wallet fits",
-            "subtitle": "BSC / Ethereum / Polygon / Base — only RPC_URL and CHAIN_ID change.",
+            "subtitle": "BNB transfer on BSC Testnet using a local wallet_cli wallet.",
             "steps": [
                 {"kind": "integration", "title": "RPC — build",
-                 "desc": ["Query nonce / gas / chainId and assemble the tx yourself"],
+                 "desc": ["Check the chain ID, read the pending nonce, and estimate gas"],
                  "actor": "NETWORK"},
                 {"kind": "security", "title": "Agent-wallet — sign",
                  "desc": ["Returns a hex-encoded signed transaction"],
                  "actor": "LOCAL", "via": "unsigned tx"},
                 {"kind": "integration", "title": "RPC — sendRawTransaction",
-                 "desc": ["Broadcast the signed transaction to the network"],
+                 "desc": ["Broadcast, then check the original hash for a successful receipt"],
                  "actor": "NETWORK", "via": "signed tx"},
             ],
         },
         "zh": {
             "title": "EVM 转账 —— Agent-wallet 在哪一步",
-            "subtitle": "BSC / Ethereum / Polygon / Base —— 只需替换 RPC_URL 与 CHAIN_ID。",
+            "subtitle": "使用本机 wallet_cli 钱包在 BSC 测试网上发送 BNB。",
             "steps": [
                 {"kind": "integration", "title": "RPC — 构造",
-                 "desc": ["查询 nonce / gas / chainId，自行组装交易对象"], "actor": "网络"},
+                 "desc": ["核对链 ID，查询 pending nonce，并估算 gas"], "actor": "网络"},
                 {"kind": "security", "title": "Agent-wallet — 签名",
                  "desc": ["返回 hex 编码的已签名交易"], "actor": "本地", "via": "未签名交易"},
                 {"kind": "integration", "title": "RPC — sendRawTransaction",
-                 "desc": ["将已签名交易广播到网络"], "actor": "网络", "via": "已签名交易"},
+                 "desc": ["广播后按原交易哈希查询回执，确认执行成功"], "actor": "网络", "via": "已签名交易"},
             ],
         },
     },
 
-    # ---------------- Agent Wallet: x402 PaymentPermit ----------------
+    # ---------------- Agent Wallet: Base USDC EIP-3009 ----------------
     "agent-wallet-x402-permit-flow": {
         "en": {
-            "title": "x402 PaymentPermit signing",
-            "subtitle": "Sign first, verify to proceed — the agent never waits for on-chain confirmation.",
+            "title": "x402 payment authorization",
+            "subtitle": "Base USDC exact payment using a local wallet_cli wallet.",
             "steps": [
                 {"kind": "auto", "title": "Server returns 402",
                  "desc": ["Payment parameters come back with the 402 response"],
                  "actor": "SERVER"},
-                {"kind": "auto", "title": "Agent builds PaymentPermit",
+                {"kind": "auto", "title": "Agent builds the authorization",
                  "desc": ["TransferWithAuthorization struct, EIP-712 format"],
                  "actor": "x402 SDK"},
                 {"kind": "security", "title": "Agent-wallet signs",
                  "desc": ["The only step Agent-wallet is responsible for"],
                  "actor": "LOCAL"},
-                {"kind": "manual", "title": "Resend request with signature",
-                 "desc": ["The signature travels as the payment credential"],
+                {"kind": "auto", "title": "Retry with PAYMENT-SIGNATURE",
+                 "desc": ["Encode the selected offer, authorization and signature in the header"],
                  "actor": "AGENT"},
-                {"kind": "auto", "title": "Server verifies and responds",
-                 "desc": ["Content returned only if the signature checks out"],
+                {"kind": "auto", "title": "Server returns the paid content",
+                 "desc": ["The facilitator verifies and settles the payment before the server releases the content"],
                  "actor": "SERVER"},
             ],
         },
         "zh": {
-            "title": "x402 PaymentPermit 签名",
-            "subtitle": "先签名、验证通过再放行 —— Agent 无需等待链上确认。",
+            "title": "x402 支付授权签名",
+            "subtitle": "使用本机 wallet_cli 钱包完成 Base USDC 的 exact 支付。",
             "steps": [
                 {"kind": "auto", "title": "服务端返回 402",
                  "desc": ["402 响应中带回支付参数"], "actor": "服务端"},
-                {"kind": "auto", "title": "Agent 构造 PaymentPermit",
+                {"kind": "auto", "title": "Agent 构造支付授权",
                  "desc": ["TransferWithAuthorization 结构，EIP-712 格式"], "actor": "x402 SDK"},
                 {"kind": "security", "title": "Agent-wallet 签名",
                  "desc": ["Agent-wallet 只负责这一步"], "actor": "本地"},
-                {"kind": "manual", "title": "携带签名重发请求",
-                 "desc": ["签名作为支付凭证随请求发送"], "actor": "AGENT"},
-                {"kind": "auto", "title": "服务端验证并响应",
-                 "desc": ["签名有效才返回内容"], "actor": "服务端"},
+                {"kind": "auto", "title": "携带 PAYMENT-SIGNATURE 重发请求",
+                 "desc": ["将选中的报价、授权和签名一起编码到请求头"], "actor": "AGENT"},
+                {"kind": "auto", "title": "服务端返回付费内容",
+                 "desc": ["Facilitator 验证授权并提交转账，结算成功后服务端返回内容"], "actor": "服务端"},
             ],
         },
     },
@@ -476,30 +498,37 @@ T = {
     # ---------------- Payment schemes ----------------
     "x402-payment-scheme-flow": {
         "en": {
-            "title": "How payment schemes work",
-            "subtitle": "exact · upto · batch-settlement · GasFree — same three beats, different settlement call",
+            "title": "The default exact payment flow",
+            "legend_labels": {"security": "Wallet signing"},
+            "subtitle": "A successful paid request using the authorization flow",
             "steps": [
-                {"kind": "security", "title": "Authorize",
-                 "desc": ["Client signs typed data: an exact amount, or a maximum for upto / batch"],
+                {"kind": "security", "title": "Sign the payment",
+                 "desc": ["Send the signed authorization for the quoted amount with the request"],
                  "actor": "CLIENT"},
-                {"kind": "auto", "title": "Execute",
-                 "desc": ["Server performs the task and, for usage-based schemes, computes actual cost"],
+                {"kind": "integration", "title": "Verify the authorization",
+                 "desc": ["The resource server calls /verify before running the handler"],
+                 "actor": "FACILITATOR"},
+                {"kind": "auto", "title": "Run the handler",
+                 "desc": ["Prepare the response for the paid resource"],
                  "actor": "SERVER"},
-                {"kind": "integration", "title": "Settle",
-                 "desc": ["transferWithAuthorization · Permit2 permitTransferFrom · batch claim · GasFree relay"],
+                {"kind": "integration", "title": "Settle the payment",
+                 "desc": ["The server calls /settle and returns the response after settlement succeeds"],
                  "actor": "FACILITATOR"},
             ],
         },
         "zh": {
-            "title": "支付方案如何运作",
-            "subtitle": "exact · upto · batch-settlement · GasFree —— 同样三拍，结算调用不同",
+            "title": "exact 的默认付款流程",
+            "legend_labels": {"security": "钱包签名"},
+            "subtitle": "一笔使用 authorization 流程的成功请求",
             "steps": [
-                {"kind": "security", "title": "授权 Authorize",
-                 "desc": ["客户端签名 typed data：固定金额，或 upto / batch 的上限"], "actor": "客户端"},
-                {"kind": "auto", "title": "执行 Execute",
-                 "desc": ["服务端执行任务；按量计费方案还会计算实际费用"], "actor": "服务端"},
-                {"kind": "integration", "title": "结算 Settle",
-                 "desc": ["transferWithAuthorization · Permit2 · 批量领取 · GasFree 中继"],
+                {"kind": "security", "title": "签署付款授权",
+                 "desc": ["按报价签名，随请求发送付款授权"], "actor": "客户端"},
+                {"kind": "integration", "title": "验证授权",
+                 "desc": ["资源服务器在执行业务前调用 /verify"], "actor": "FACILITATOR"},
+                {"kind": "auto", "title": "执行业务处理函数",
+                 "desc": ["为所请求的付费资源准备响应"], "actor": "服务端"},
+                {"kind": "integration", "title": "结算付款",
+                 "desc": ["服务端调用 /settle，结算成功后返回响应"],
                  "actor": "FACILITATOR"},
             ],
         },

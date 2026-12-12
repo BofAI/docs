@@ -10,46 +10,28 @@
 
 ### 你的 MCP 客户端提示"无法连接到 MCP 服务器"
 
-这是最常见的问题。按以下顺序逐一排查：
+先确认客户端连接的是官方远程服务，还是本机启动的进程。
 
-1. **检查 Node.js 版本**。声明的版本要求取决于你运行服务端的方式：
-   - **`npx -y @bankofai/mcp-server-tron`** 运行的是 npm 包 `1.1.7`，它声明的是 Node.js `>=20`。
-   - **源码 v1.1.11** 要求 22.23.4+（22.x）或 24.22.1+（24.x），服务端上报 `1.1.11`。截至 2026-11-12，npm `latest` 仍为 `1.1.7`；TronWeb 6.5.2、主网 RPC 覆盖，以及依赖和输入限制修复请使用源码构建。
-
-   无论哪种方式，都推荐使用 2026 年 10 月的安全更新版本 22.23.4+ 或 24.22.1+：
-   ```bash
-   node --version  # 推荐：v22.23.4+ 或 v24.22.1+
-   ```
-   如果版本低于你所用方式声明的要求，请先升级 Node.js。
-
-2. **检查 npx 是否可用**。在终端运行 `npx --version`。如果找不到命令，说明 Node.js 安装不完整，需要重新安装。
-
-3. **验证配置文件格式**。你的 MCP 客户端配置文件必须是合法的 JSON。常见错误包括多余的逗号、缺少引号或括号不匹配。使用 JSON 校验工具验证你的配置文件。
-
-4. **完全重启**。关闭窗口不等于退出——你需要彻底退出你的 MCP 客户端，然后重新打开。
-
-5. **查看日志**。如果以上都没解决问题，查看你的 MCP 客户端的日志文件，搜索包含 "mcp" 或 "tron" 的条目。
+1. **官方远程服务。** 在客户端选择 Streamable HTTP，核对地址 `https://tron-mcp-server.bankofai.io/mcp`。直接使用 URL 时无需本机运行 Node.js。[官方服务接入](./OfficialServerAccess.md)
+2. **本地 stdio。** 使用 npm 1.1.7 时，将 `command` 设为 `npx`，查询用的 `args` 为 `["-y", "@bankofai/mcp-server-tron@1.1.7", "--readonly"]`。在启动客户端的环境中运行 `node --version` 和 `npx --version`。若使用已构建的 v1.1.11 源码，命令为 `node`，参数是 `build/index.js` 的绝对路径。该标签要求 Node.js 22.23.4+（22.x）或 24.22.1+（24.x）。[按客户端配置 stdio](./LocalPrivatizedDeployment.md#配置说明)
+3. **项目配置。** 在客户端打开对应项目。Codex 读取 `.codex/config.toml`（TOML），Claude Code 读取 `.mcp.json`（JSON），Cursor 读取 `.cursor/mcp.json`（JSON）。若通过 `add-mcp` 添加远程服务，可在同一项目中运行 `npx --yes add-mcp@2.6.1 list -a codex` 查看已注册的 URL。Claude Code 使用 `-a claude-code`，Cursor 使用 `-a cursor`。
+4. 重新连接服务，在客户端调用 `get_supported_networks`。如果连接失败，查看该客户端的 MCP 日志，核对它启动的命令或请求的 URL。
 
 ### HTTP 模式下"连接被拒绝"
 
-使用 HTTP 模式（`npx -y @bankofai/mcp-server-tron --http`，或源码检出后的 `npm run start:http`）时客户端无法连接，通常是以下原因：
+在服务所在机器检查监听地址和端口。使用默认端口时，运行：
 
-1. **服务器没有在运行**。先确认一下：
-   ```bash
-   curl http://localhost:3001/health
-   ```
-   如果返回"Connection refused"，说明服务器进程没有启动或已经退出。
+```bash
+curl -fsS http://127.0.0.1:3001/health
+```
 
-2. **端口被占用**。可能有其他程序占用了 3001 端口：
-   ```bash
-   lsof -i :3001
-   ```
-   如果端口冲突，通过环境变量换一个端口：
-   ```bash
-   export MCP_PORT=3002
-   ```
+健康端点返回的 JSON 包含 `"status": "ok"`。客户端的 Streamable HTTP 地址是 `http://127.0.0.1:3001/mcp`。如果端口被占用，可在另一个端口启动本机只读服务。
 
-3. **防火墙拦截**。如果你从另一台机器访问本地 HTTP 服务，检查防火墙是否允许该端口的入站连接。
+```bash
+MCP_HOST=127.0.0.1 MCP_PORT=3002 npx -y @bankofai/mcp-server-tron@1.1.7 --http --readonly
+```
+
+此时健康检查和客户端地址都应改用端口 `3002`。从另一台机器连接时，请检查服务实际监听的接口、端口和防火墙。客户端的 `127.0.0.1` 指向客户端自己。
 
 ### HTTP 413 / 415 或工具参数过大
 
@@ -57,21 +39,9 @@
 
 ### 写入工具出现但返回钱包错误 {#write-tools-wallet-error}
 
-从 v1.1.7 起，写入工具（转账、质押等）始终出现在 AI 的工具列表中，但会在执行时检查钱包是否已配置。如果没有可用钱包就调用写入工具，会返回类似 `Error transferring TRX: <原因>` 的错误，其中 `<原因>` 来自 Agent Wallet——各条错误的含义见下方[钱包错误信息](#wallet-error-messages)。
+在写入模式下，即使尚未配置钱包，服务端也会注册转账和质押工具。这些工具在被调用时检查钱包是否可用。例如，转账可能返回 `Error transferring TRX: <原因>`，其中原因由 Agent Wallet 提供。[钱包错误信息](#wallet-error-messages)
 
-要启用写入操作，请配置本服务端所依赖的 Agent Wallet **2.x**：
-
-```bash
-npm install -g @bankofai/agent-wallet@2
-agent-wallet start local_secure --save-runtime-secrets
-```
-
-- `--save-runtime-secrets` 会把主密码写入 `~/.agent-wallet/runtime_secrets.json`；也可以改为把 `AGENT_WALLET_PASSWORD` 环境变量设为主密码
-- 可选设置 `AGENT_WALLET_DIR`（如使用自定义钱包目录）
-
-[Agent-Wallet 文档](../../../Agent-Wallet/Intro.md)描述的是 Agent Wallet 3.x，本服务端尚未使用该版本——请使用上面的 2.x 命令。
-
-配置完成后重启 AI 客户端即可。详细说明请参阅[本地私有化部署](./LocalPrivatizedDeployment.md)。
+签名时，服务端可以读取已有私钥的环境变量，也可以使用 Agent Wallet 2.x 钱包。按部署指南配置密钥来源，重启本地 MCP 服务，再调用 `get_wallet_address` 核对返回的 `base58` 地址。[本地私有化部署](./LocalPrivatizedDeployment.md)
 
 :::info
 如果你通过官方云服务连接或使用 `--readonly` 模式，写入工具根本不会出现——这是预期行为。
@@ -88,9 +58,9 @@ TRON MCP Server 使用 [Agent Wallet](../../../Agent-Wallet/Intro.md) 进行所�
 | 错误文本 | 含义 |
 | :--- | :--- |
 | `resolve_wallet could not find a wallet source in config or env` | 完全没有钱包：解析不到密码，钱包目录中没有任何钱包，且 `AGENT_WALLET_PRIVATE_KEY`、`TRON_PRIVATE_KEY`、`AGENT_WALLET_MNEMONIC`、`TRON_MNEMONIC` 都未设置。 |
-| `Password required for local_secure wallets` | 钱包目录中有钱包，但没有解析到密码——既没有 `runtime_secrets.json`，也没有 `AGENT_WALLET_PASSWORD`。 |
+| `Password required for local_secure wallets` | 服务端需要解锁 `local_secure` 钱包，但既未读到已保存的主密码，也未读到 `AGENT_WALLET_PASSWORD`。 |
 | `No active wallet set.` | 解析到了密码，但钱包目录中没有任何钱包。此时私钥和助记词环境变量都会被忽略——请用 Agent Wallet 创建或导入钱包，或去掉密码以走环境变量私钥路径。 |
-| `MAC mismatch — wrong password or corrupted file` | 找到了密码，但与 keystore 不匹配（见下一节）。 |
+| `MAC mismatch — wrong password or corrupted file` | 使用解析到的密码验证密钥库时，完整性校验失败。密码错误或密钥库文件损坏都可能触发此错误。 |
 | `Wallet not configured.` | Agent Wallet 连配置都无法加载——例如 `runtime_secrets.json` 或 `wallets_config.json` 格式错误。 |
 | `Provide only one of AGENT_WALLET_PRIVATE_KEY or AGENT_WALLET_MNEMONIC` | 使用 agent-wallet 2.4.0（源码 v1.1.11 锁定的版本，npm 1.1.7 的 `^2.3.0` 也解析到此版本）时，走到了环境变量路径，且同时设置了私钥（`AGENT_WALLET_PRIVATE_KEY` 或 `TRON_PRIVATE_KEY`）和助记词（`AGENT_WALLET_MNEMONIC` 或 `TRON_MNEMONIC`）。服务端会原样透传这段文本，例如 `Error transferring TRX: Provide only one of …`，或 `get_wallet_address` 返回的 `Error: Provide only one of …`。去掉其中一个即可。 |
 
@@ -98,19 +68,19 @@ Agent Wallet 2.4.0 从 `AGENT_WALLET_PRIVATE_KEY` 或其别名 `TRON_PRIVATE_KEY
 
 前两种情况的解决方法：
 
-1. **还没有钱包：安装并初始化 Agent Wallet 2.x**：执行 `npm install -g @bankofai/agent-wallet@2`，再执行 `agent-wallet start local_secure --save-runtime-secrets`，同时把主密码保存到 `runtime_secrets.json`。（[Agent-Wallet 文档](../../../Agent-Wallet/Intro.md)描述的是 3.x，本服务端尚未使用该版本。）
-2. **已经有钱包：让服务端能拿到密码**——导出环境变量：
+1. **还没有钱包。** 按[本地私有化部署](./LocalPrivatizedDeployment.md)的路径 1，在单独的空目录中创建一个加密的 2.x 钱包。
+2. **已有钱包**。若通过终端启动服务，在同一个 Bash 会话运行以下命令，并在提示出现后输入主密码。
    ```bash
-   export AGENT_WALLET_PASSWORD='<你的主密码>'
+   IFS= read -r -s -p 'Agent Wallet master password: ' AGENT_WALLET_PASSWORD && export AGENT_WALLET_PASSWORD && printf '\n'
    ```
-   或按[本地私有化部署](./LocalPrivatizedDeployment.md)（路径 1）的方法保存到 `runtime_secrets.json`。重新执行 `agent-wallet start` 没有用：已有钱包时它只提供 `add`（创建一个新钱包并把它设为当前钱包）和 `exit`（不保存任何内容）两个选项。
-3. **重启 AI 客户端**使配置生效。服务端只解析一次钱包来源并缓存，修改钱包设置后必须重启。
+   从图形客户端启动时，请通过服务进程的环境提供钱包目录和密码。如果该目录中已经保存了运行时密码，服务端会优先读取它。
+3. 重启本地 MCP 服务，使其重新读取钱包配置。若客户端通过 stdio 启动服务，请重新启动该连接。
 
 ### "MAC mismatch — wrong password or corrupted file" 错误
 
-服务端解析到的密码（来自 `runtime_secrets.json` 或 `AGENT_WALLET_PASSWORD`）必须与运行 `agent-wallet start` 时设置的主密码完全一致。请确认钱包目录存在（`ls ~/.agent-wallet/`），如果使用了自定义目录，确保 `AGENT_WALLET_DIR` 指向正确路径。
+先核对服务进程的 `AGENT_WALLET_DIR` 是否指向原来的 2.x 钱包目录，默认值为 `~/.agent-wallet`。Agent Wallet 2.4.0 优先读取该目录 `runtime_secrets.json` 中的非空密码，然后才读取 `AGENT_WALLET_PASSWORD`。如果已知正确密码，但文件里保存了旧值，可在原目录内临时重命名 `runtime_secrets.json`，按[上文的 Bash 示例](#wallet-error-messages)提供正确密码，重启服务并核对钱包地址。重命名后的文件仍含有明文密码。
 
-如果密码丢失，需要重新初始化钱包。**警告：此操作会清除所有钱包和密钥——请务必提前转移资金或备份助记词。** 运行 `agent-wallet reset` 清除并重新开始。在 agent-wallet 2.x（本服务使用的版本）中，`reset` 会删除 `~/.agent-wallet` 里的所有文件——`master.json`、`wallets_config.json`、`runtime_secrets.json` 以及 `secret_*.json` 密钥库。Agent-Wallet 文档描述的是 3.x，其 `reset` 只删除 `wallets_config.json`。
+保留原密钥库及其备份。如果丢失主密码但备有该地址的原私钥或助记词，可按[本地私有化部署](./LocalPrivatizedDeployment.md)的路径 1 指定另一个空目录，在交互流程中选择导入。使用助记词时请选择原来的派生方式和账户索引。核对恢复出的 TRON 地址与原地址一致，再让服务使用新目录。新生成的钱包拥有独立的地址，重置钱包无法恢复原密钥。
 
 ### TronGrid API Key 不生效
 
@@ -120,7 +90,7 @@ Agent Wallet 2.4.0 从 `AGENT_WALLET_PRIVATE_KEY` 或其别名 `TRON_PRIVATE_KEY
 
 2. **Key 是否仍然有效**。登录 [trongrid.io](https://www.trongrid.io/) 确认 API Key 处于激活状态。
 
-3. **密钥从环境变量读取，不走请求头。** 服务端从自身进程环境读取 `TRONGRID_API_KEY`，完全不解析进入的请求头。源码 v1.1.11 仅在上游为官方 HTTPS TronGrid 源时附加 `TRON-PRO-API-KEY`。因此无法按请求给托管的云服务传 API Key——需要自己的配额，请在本地或自建实例上设置 `TRONGRID_API_KEY`。
+3. **TronGrid API Key 由服务端配置。** 服务端从进程环境读取 `TRONGRID_API_KEY`。源码 v1.1.11 仅向官方 HTTPS TronGrid 源发送 `TRON-PRO-API-KEY`。如需使用自己的配额，请在本地或自托管实例上设置该环境变量。`main` 分支 HTTP 写入模式的 `Authorization` 请求头用于验证 MCP 客户端身份。[HTTP 写入配置](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write)。
 
 4. **检查主网 RPC 覆盖。** 源码 v1.1.11 中，`MCP_MAINNET_RPC_URL` 优先于 Key。覆盖为其他 RPC 源时不会发送 TronGrid 凭据。取消覆盖可恢复自动选择，或在部署环境中配置所需端点；修改后须重启服务。详见[网络配置](./LocalPrivatizedDeployment.md#覆盖主网-rpc源码-v1111)。
 
@@ -132,33 +102,30 @@ Agent Wallet 2.4.0 从 `AGENT_WALLET_PRIVATE_KEY` 或其别名 `TRON_PRIVATE_KEY
 
 ### "带宽不足"
 
-每笔 TRON 交易都会消耗带宽。如果账户既没有足够的质押带宽，TRX 余额也不够燃烧换取带宽，交易就会失败。
-
-**怎么解决：**
-- 先让 AI 查看你的带宽情况："查看我的地址的带宽资源"
-- 质押一些 TRX 换取带宽："质押 100 TRX 获取带宽"
-- 或者确保账户有足够的 TRX 余额——即使没有质押带宽，系统也会自动燃烧 TRX 来支付
+先用 `get_account_resource` 查看发送地址在目标网络上的带宽额度和已用量，包括免费带宽、质押或受委托所得的带宽。可用带宽不足时还可能消耗 TRX。 在同一网络调用 `get_bandwidth_prices` 可查询带宽单价历史。
 
 ### "能量不足"
 
 与智能合约交互（包括 TRC20 代币转账）需要消耗能量。如果质押的能量不够用，系统会燃烧 TRX 来弥补；如果 TRX 也不够，交易就会失败。
 
 **怎么解决：**
-- 先预估费用："预估调用这个合约的 transfer 函数需要多少能量"
+- 调用附带的 TRX 为零时，向 `estimate_energy` 传入合约地址、函数名、ABI、实际参数和发送方的 `ownerAddress`。读取 `energyUsed` 作为估算值，其中已包含罚能量。调用附带 TRX 时，按实际金额设置 `call_value`（SUN）再模拟。[能量估算字段与模拟限制](./ToolList.md#智能合约)
 - 质押 TRX 换取能量："质押 500 TRX 获取能量"
 - `write_contract` 没有手续费上限参数，请确保钱包有足够 TRX 燃烧以补足能量缺口。只有 `deploy_contract` 接受 `feeLimit`（单位 Sun，默认 1,000,000,000 = 1000 TRX），部署大合约时可以让 AI 调高它
 
 ### "账户不存在"或"账户未激活"
 
-TRON 上的新地址必须"激活"后才能使用。地址首次收到 TRX 转账时会自动激活。
+先用 `validate_address` 核对地址格式，再在指定网络调用 `get_account`。核对返回地址，必要时先统一为十六进制或 Base58。结果只有 `network` 表示节点在已固化状态中未查到账户。结果含 `Error` 表示查询失败。这两种情况下，`get_balance` 都可能显示零。索引工具 `get_account_info` 收到空账户列表时，也可能显示 `address: ""` 和 `balance_trx: "0"`。[TRON 已固化账户查询](https://developers.tron.network/reference/walletsolidity-getaccount)
 
-**怎么解决：**
-- 向该地址发送少量 TRX（0.1 TRX 就够）
-- 或使用 `create_account` 工具显式激活
+如果需要显式激活一个已生成的地址，请在配置了签名钱包的本地写入实例调用 `create_account`，明确提供目标 `address` 和 `network`。它会广播一笔交易。随后在同一网络将返回的 `txHash` 传给 `get_transaction_info` 核对执行结果。
+
+### 能查到交易，但回执是 `{}`
+
+`get_transaction` 从全节点读取交易，`get_transaction_info` 向已固化交易接口查询回执。后者返回 `{}` 表示该接口目前没有这笔交易的回执。保留原交易 ID，核对网络，稍后用同一个 `txHash` 再查。`get_transaction_info_by_id` 的参数名是 `value`，查询的是同一接口。等到回执里的 `id` 与原交易匹配，再核对执行结果。
 
 ### 交易显示"REVERT"状态
 
-交易已被打包但执行失败，说明智能合约代码中某个 `require()` 条件不满足。
+`REVERT` 表示合约执行已回滚。要确定原因，可在交易所在网络调用 `get_transaction_info`，查看回执以及节点返回的错误信息。
 
 **怎么排查：**
 1. 让 AI 诊断："诊断一下交易 [哈希] 为什么会 revert"
@@ -173,17 +140,13 @@ TRON 上的新地址必须"激活"后才能使用。地址首次收到 TRX 转�
 
 ### AI 构造了无效地址
 
-AI 模型有时会"编造"格式正确但实际不存在的 TRON 地址。TRON MCP Server 内置了地址验证，大多数接受地址的工具会自动拒绝无效地址。
+让用户提供完整地址。用 `validate_address` 检查 `isValid`。工具在本地调用 `TronWeb.isAddress`，返回的 `format` 仅根据前缀和长度判断，即使地址无效也可能显示 `base58`。
 
-**预防措施：**
-- 始终通过复制粘贴提供精确地址，不要口头描述让 AI 猜测
-- 不确定时用 `validate_address` 验证："验证一下这个地址 TXyz..."
+若需确认账户在指定网络上的状态，请调用 `get_account`，同时提供 `address` 和 `network`（例如 `nile`）。收款地址的归属仍需与收款方核对。
 
 ### AI 尝试调用不存在的工具
 
-AI 可能将 TRON MCP Server 的能力与其他区块链工具混淆。如果它尝试调用一个不存在的工具，会收到错误并自动尝试使用正确的工具。
-
-如果反复出现这个问题，可以提醒 AI："请只使用 TRON MCP Server 提供的工具"，或查阅 [完整能力清单](./ToolList.md) 确认可用的工具列表。
+重新连接后使用 MCP 的 `tools/list` 查看该实例实际提供的工具，再从列表中选择。只读实例仅提供只读工具，诊断交易的 `diagnose_transaction` 属于 `prompts/list`。[完整能力清单](./ToolList.md)
 
 ### 响应速度较慢
 
@@ -191,7 +154,7 @@ AI 可能将 TRON MCP Server 的能力与其他区块链工具混淆。如果它
 
 - **没有 TronGrid API Key**：未设置 `TRONGRID_API_KEY` 且未覆盖主网 RPC 时，源码 v1.1.11 中主网请求走 `https://hptg.bankofai.io`，npm `1.1.7`（`npx` 运行的版本）则不带 Key 访问 `https://api.trongrid.io`。配置免费的 API Key 后会使用你自己的 TronGrid 配额；源码 v1.1.11 需保持 `MCP_MAINNET_RPC_URL` 未设置，才会自动选择 TronGrid。
 - **复杂的多工具工作流**：某些操作（如钱包全貌分析）需要多个串行调用，等待是正常的
-- **使用测试网开发**：Nile 和 Shasta 测试网通常响应更快
+- **确认查询的网络**。查询哪条链的数据，就在请求中指定对应的 `network`。切换到测试网会查询另一条链的数据。
 - **提示词更明确**：减少 AI 的探索性调用——直接告诉它用哪个工具、查哪个网络
 
 ---
@@ -210,21 +173,18 @@ AI 可能将 TRON MCP Server 的能力与其他区块链工具混淆。如果它
 
 ### 能否同时使用多个 TRON MCP Server 实例？
 
-可以。在 MCP 客户端配置中定义多个 MCP Server 条目即可——比如一个连接主网云服务（只读），另一个连接本地测试网部署（带钱包）。在客户端的 MCP 配置中使用不同的名称配置这两个服务。
+可以。给官方只读服务和本地实例分别取名，方便客户端选择连接。网络由工具调用中的 `network` 参数决定。`get_account`、`transfer_trx` 和 `create_account` 省略该参数时都使用主网。即使把本地实例命名为 `nile`，执行这些测试网操作时也要明确传入 `"network": "nile"`。
 
 ### 如何更新到最新版本？
 
-如果你使用的是 `npx` 方式运行，`npx -y @bankofai/mcp-server-tron` 并不一定会拉取最新版本：它可能直接运行已安装的副本——全局安装的、当前项目里的，或者在较旧的 npm 版本上 npx 缓存里的。要始终获取最新发布版本，请显式指定，例如在 MCP 客户端配置中使用：
+先查询 npm 的发布标签，再将要使用的版本写入客户端的启动参数。下例使用文档已核对的 1.1.7。
 
 ```bash
-npx -y @bankofai/mcp-server-tron@latest
+npm view @bankofai/mcp-server-tron dist-tags.latest
+npx -y @bankofai/mcp-server-tron@1.1.7
 ```
 
-也可以清除 npx 缓存：删除 `~/.npm/_npx`（必要时再执行 `npm cache clean --force`）。第三方包 `clear-npx-cache` 的作用相同：
-
-```bash
-npx clear-npx-cache
-```
+如需跟随 npm 的发布标签，可将包参数换为 `@bankofai/mcp-server-tron@latest`。重启 MCP 服务后，读取 `initialize` 响应中的 `result.serverInfo.version`。官方托管服务的 `/mcp` 也支持此方法。直连自建的 v1.1.11 HTTP 服务时，还可读取 `GET /` 返回的 `version`。
 
 源码部署请拉取 tag，选择核对过的版本（目前为 `v1.1.11`），再使用其锁文件重新构建：
 
@@ -238,6 +198,6 @@ npm run build
 
 ### 支持哪个 MCP 协议版本？
 
-协议版本由 `@modelcontextprotocol/sdk` 协商决定。源码 v1.1.11 依赖 `^1.32.2`，锁定为 **1.32.2**；npm 1.1.7 声明 `^1.22.0`，实际 SDK 版本取决于安装时的锁文件。MCP 协议版本 **2025-11-25** 需要 SDK 1.24.1 或更高版本——SDK 1.22.0–1.24.0 最高只支持 2025-06-18。客户端请求的更早协议版本同样可以使用。
+协议版本由 `@modelcontextprotocol/sdk` 协商决定。源码 v1.1.11 依赖 `^1.32.2`，锁定为 **1.32.2**；npm 1.1.7 声明 `^1.22.0`，实际 SDK 版本取决于安装时的锁文件。MCP 协议版本 **2025-11-25** 需要 SDK 1.24.1 或更高版本——SDK 1.22.0–1.24.0 最高只支持 2025-06-18。初始化时，SDK 1.32.2 会接受支持列表中的版本（`2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`、`2024-10-07`）。如果请求的版本不在列表内，服务端会返回 `2025-11-25`。客户端需要支持协商出的版本才能继续。
 
 

@@ -25,12 +25,11 @@ description: '官方 x402 Facilitator 的接入、API Key 管理、缓存刷新�
 
 **1️⃣ 无需部署区块链基础设施**
 
-开发者不需要运行节点、同步链数据或维护区块链服务。所有链上交互都由官方 Facilitator 完成，大幅降低开发和运维复杂度。
+卖家将支付授权提交给官方 Facilitator 验证和结算，无需为此运行区块链节点。
 
-**2️⃣ 官方承担链上 Energy 成本**
+**2️⃣ 卖家无需为结算钱包充值**
 
-所有通过官方 Facilitator 完成的链上结算，其 **Energy 费用由官方承担**。
-这意味着开发者在接入 x402 支付时，不需要为链上资源消耗单独准备能量或手续费账户。
+官方 Facilitator 为其广播的结算交易支付 TRON 能量和带宽费用，或 EVM 网络的 gas 费。买家首次向 Permit2 授权是单独一笔交易；采用普通链上授权时，买家需要相应的链上资源或适用的授权赞助。使用 TRON `exact_gasfree` 时，由 GasFree 服务商支付链上费用，再从买家的 GasFree 账户中以支付代币收取中继费。
 
 **3️⃣ 极简接入架构**
 
@@ -60,7 +59,9 @@ Facilitator 由官方持续维护和升级，包括：
 
 要调用官方 Facilitator，只需要在服务端配置官方提供的 **Facilitator 服务地址** `https://facilitator.bankofai.io`。
 
-> ⚠️ **注意**：该地址是用于 API 调用的服务端点，并不是用于浏览器访问的网页。在浏览器直接打开不会显示任何内容。
+用 `GET https://facilitator.bankofai.io/health` 检查 API 进程是否响应。即使资源赞助正在恢复，该端点也会返回 HTTP `200` 和 `{"status":"ok"}`。要检查 Nile 授权资源赞助的就绪状态，请在同一服务上查询 `GET /sponsoring/ready?network=tron:3448148188`。该网络的赞助服务就绪时返回 `200`，未就绪时返回 `503`。
+
+要核实处理此次请求的实例版本，可运行 `curl -si https://facilitator.bankofai.io/health` 查看响应头。运行 v2.3.6 的实例返回 `X-Facilitator-Version`，若构建提供了有效提交号，还会返回 `X-Facilitator-Revision`。
 
 官方 Facilitator 支持 **两种调用模式**。
 
@@ -69,7 +70,7 @@ Facilitator 由官方持续维护和升级，包括：
 | **匿名调用（Anonymous Mode）** | 官方服务：每个 IP 每分钟最多 10 次，`/verify` 与 `/settle` 分别计数；这也是自建部署未配置 `rate_limit.anonymous` 时的默认值（可自行调整） | 不需要 API Key，适用于本地开发和功能测试 |
 | **API Key 调用（API Key Mode）** | 官方服务：每个 API Key 每分钟最多 1000 次，`/verify` 与 `/settle` 分别计数；自建部署未配置 `rate_limit.authenticated` 时采用相同默认值（可自行调整） | 需要 API Key，适用于生产环境和高频支付请求 |
 
-两种模式的调用方式完全相同，但在 **身份识别与接口限速策略** 上有所不同。
+Facilitator 通过有效的 `X-API-KEY` 识别卖家，决定可用功能和相应的限额。
 
 > **计数按实例进行。** 官方生产配置使用 `rate_limit.store: memory`，每个 facilitator 实例各自维护计数器；落到不同实例上的请求不会累计到同一个总数里。自建部署默认同样使用内存存储——如需在多个副本间共享计数，请设置 `rate_limit.store: redis`（并配置 `redis_url`）。
 
@@ -80,31 +81,17 @@ Facilitator 由官方持续维护和升级，包括：
 
 ### 匿名调用模式（Anonymous Mode）
 
-如果请求中 **没有携带 API Key**，Facilitator 会将该请求视为 **匿名请求**。
-
-在匿名模式下：
-
-- `/verify` 与 `/settle` 接口会启用 **限速**，各自独立计数
-- **官方服务对每个接口按每个 IP 每分钟最多调用 10 次**，与自建部署未配置 `rate_limit.anonymous` 时的默认值相同，且可自行调整。
-
-该模式主要用于：
-
-- 本地开发
-- SDK 调试
-- 功能验证
-- 低频测试
-
-匿名调用示例：
+普通付款可以匿名调用 `POST /verify` 和 `POST /settle`。官方服务对这两个接口分别按每个 IP 每分钟 10 次限流。也可以匿名查询服务支持的网络和方案。
 
 ```bash
-curl -X POST https://facilitator.bankofai.io/settle \
-  -H "Content-Type: application/json" \
-  -d '{ ... }'
+curl --fail --silent --show-error https://facilitator.bankofai.io/supported
 ```
 
-虽然匿名模式可以正常调用所有核心接口，但由于 `/verify` 与 `/settle` 的单 IP 限额较低，因此 **不适合生产环境使用**。
+在官方服务上为 Nile USDT 请求 TRC-20 授权资源赞助时，需要携带有效 Key。匿名赞助请求会收到 HTTP `403` 和 `sponsor_auth_required`。用 `GET /payments` 获取卖家记录流也需要有效 Key。按交易哈希或按 `network` 和 `nonce` 查询匹配的付款记录时，可匿名访问。
 
-如果你的应用需要处理真实用户支付或较高频率的请求，建议使用 **API Key 调用模式**。
+服务检查的是已签名付款载荷中的扩展。付款方已有足够的 Permit2 额度时，TRON 客户端扩展会在发送付款前移除赞助声明。即使路由报价声明了赞助，这笔普通付款也可以使用匿名限额。
+
+`/settle` 返回 `403 sponsor_auth_required` 时也会附带 `Retry-After: 15`。请先配置服务认可的 Key，再重试该请求。
 
 ---
 
@@ -116,28 +103,22 @@ curl -X POST https://facilitator.bankofai.io/settle \
 X-API-KEY: your_api_key_here
 ```
 
-调用示例：
+在 Bash 中按[卖家快速入门第 4.3 步](../getting-started/quickstart-for-sellers.md#43-将-api-key-接入您的-server)设置 `FACILITATOR_API_KEY`，再在同一终端查询最近一条卖家记录。有效 Key 对应的卖家尚无记录时，接口返回 `[]`。
 
 ```bash
-curl -X POST https://facilitator.bankofai.io/settle \
-  -H "X-API-KEY: your_api_key_here" \
-  -H "Content-Type: application/json" \
-  -d '{ ... }'
+printf 'X-API-KEY: %s\n' "$FACILITATOR_API_KEY" |
+  curl --fail-with-body --silent --show-error --header @- 'https://facilitator.bankofai.io/payments?limit=1'
 ```
 
-当 Facilitator 识别到 API Key 后：
+此命令使用 curl 7.76.0 或更高版本。遇到 HTTP 错误时，curl 保留 JSON 响应体，并以状态码 22 退出。查询卖家列表时，`400 missing_identity_or_auth` 表示请求未携带服务认可的卖家密钥。已携带密钥但密钥缓存不可用时，可能收到 `503 api_key_auth_unavailable`。
 
-- 在官方服务上，`/verify` 与 `/settle` 的限额各自提升至**每个 API Key 每分钟 1000 次**
-
-这意味着你的服务可以支持 **生产级别的支付吞吐量**。
-
-因此，在真实业务环境中 **强烈建议申请并配置 API Key**。
+官方服务识别 Key 后，`/verify` 和 `/settle` 各自的限额为每个 Key 每分钟 1,000 次。生产服务可配置 Key，以使用此限额并按卖家身份查询记录。
 
 ---
 
 ### Key 刷新与暂时性认证故障
 
-Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5 秒**刷新一次。新建和删除 Key 都须等到下一次成功刷新后才会影响认证，不能视为即时生效。各进程独立刷新，多副本不保证同时生效，数据库读取耗时也会影响实际生效时间。
+Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5 秒**刷新一次。新建和删除 Key 都须等到下一次成功刷新后才会影响认证，不能视为即时生效。各进程独立刷新，多副本不保证同时生效，数据库读取耗时也会影响实际生效时间。
 
 缓存仍有效时，错误、尚未同步或已同步撤销的 Key 会按匿名请求处理，不会统一返回 401；成功调用不代表 Key 已被识别。尤其是按交易哈希或授权身份查询记录时，只有**有效且已识别的 Key**才会应用卖家过滤。
 
@@ -182,7 +163,7 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_1.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator 登录页的钱包选项 TronLink"
     width="100%"
     height="30%"
   />
@@ -192,42 +173,42 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 
 页面会提示你选择钱包，点击 **TronLink**。根据你的钱包状态，后续流程略有不同：
 
-- **钱包未登录**：TronLink 会先弹出密码输入框，输入密码解锁后，页面再次出现钱包选择弹窗，继续点击 **TronLink**，随后弹出授权确认窗口。
+- **钱包未登录**：TronLink 会先弹出密码输入框，输入密码解锁后，页面再次出现钱包选择弹窗，继续点击 **TronLink**，随后弹出消息签名窗口。
 
     <div style={{ textAlign: 'left' }}>
     <img
         src={require('./images/facilitator_2.jpg').default}
-        alt="RangeOrder1"
+        alt="TronLink 解锁钱包的密码输入框"
         width="40%"
         height="30%"
     />
     </div>
 
-- **钱包已登录**：点击 TronLink 后直接弹出授权确认窗口。
+- **钱包已登录**：点击 TronLink 后直接弹出消息签名窗口。
 
-**第三步：确认授权**
+**第三步：签署登录消息**
 
-在弹出的授权窗口中，确认将钱包授权给 Facilitator 服务。
+在 TronLink 中核对 Facilitator 登录消息，点击**签名**以验证钱包地址。
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_3.jpg').default}
-    alt="RangeOrder1"
+    alt="TronLink 请求签署 Facilitator 登录消息"
     width="40%"
     height="30%"
   />
 </div>
 
-> **注意**：此授权仅用于身份验证，不会从你的钱包扣款或转移任何资产。
+> 钱包在链下签署这条登录消息。签名无需支付 TRX，也不会转移资产。
 
 **第四步：进入 Dashboard**
 
-授权成功后，你将自动跳转到 Dashboard 界面。在这里你可以看到账户概览和 API Key 管理入口。
+登录成功后，你将自动跳转到 Dashboard 界面。在这里你可以看到账户概览和 API Key 管理入口。
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_4.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator 控制台中的创建 API Key 按钮"
     width="100%"
     height="30%"
   />
@@ -240,7 +221,7 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_5.jpg').default}
-    alt="RangeOrder1"
+    alt="API Key 创建成功弹窗中的复制和确认按钮"
     width="100%"
     height="30%"
   />
@@ -258,7 +239,7 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_6.jpg').default}
-    alt="RangeOrder1"
+    alt="控制台中隐藏的 API Key 及查看、复制和删除按钮"
     width="100%"
     height="30%"
   />
@@ -275,13 +256,13 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 | GET | `/health` | 服务健康检查 |
 | GET | `/supported` | 查询支持的支付能力和配置 |
 | POST | `/verify` | 验证支付载荷有效性（**受限速保护**） |
-| POST | `/settle` | 执行链上结算（**受限速保护**） |
+| POST | `/settle` | 结算已授权的付款（**受限速保护**）。TRON `upto` 付款通过验证且实际用量为零时，结算成功，无需提交链上交易。 |
 | GET | `/payments/tx/{tx_hash}` | 按结算交易哈希查询支付记录 |
-| GET | `/payments?network=&nonce=[&asset=&payer=]` | 按链上授权身份查询支付记录 |
+| GET | `/payments?network={network}&nonce={nonce}` | 按链上授权身份查询支付记录 |
 | GET | `/payments` | 已认证卖家的结算记录流（`?limit=&offset=`；`limit` 默认 `50`、上限 `200`——超过 `200` 会被静默压到 `200`，不会报错；`offset` 默认 `0`） |
-| GET | `/sponsoring/ready` | TRON 授权资源赞助的就绪状态（`?network=` 只查单个网络）；就绪返回 HTTP `200`，否则（启动中、恢复中、降级或未启用赞助）返回 `503` |
+| GET | `/sponsoring/ready` | 查询 TRON 授权资源赞助的就绪状态。查 Nile 用 `?network=tron:3448148188`，省略参数则检查全部已配置的赞助网络。至少查到一个网络且全部就绪时返回 `200`，否则返回 `503`。显式传空值或指定未配置的网络时，`mode` 为 `"DISABLED"`。 |
 
-> **不存在** `/fee/quote` 端点，各方案也不收取 facilitator 费用。限速作用于 `/verify` 与 `/settle`（分别计数），其他接口不限速。超出限额的请求返回 HTTP `429`、响应体 `{"error":"rate_limit_exceeded"}`，并带 `Retry-After` 头。
+> **不存在** `/fee/quote` 端点，各方案也不收取 facilitator 费用。Facilitator 对 `/verify` 与 `/settle` 分别计数。GasFree 代理也可能转发上游中继的限流响应。超出 Facilitator 自身限额的请求返回 HTTP `429`、响应体 `{"error":"rate_limit_exceeded"}`，并带 `Retry-After` 头。
 
 ### 官方服务结算的网络与方案
 
@@ -291,31 +272,43 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 | `eip155:56`（BSC）· `eip155:97`（BSC 测试网） | 主网 · 测试网 |
 | `eip155:8453`（Base）· `eip155:84532`（Base Sepolia） | 主网 · 测试网 |
 
-以上网络均注册了 `exact`、`upto` 与 `batch-settlement`；TRON 在服务持有 GasFree 中继凭证的网络上（TRON 主网与 Nile）额外注册 `exact_gasfree`。以所连接部署的 `/supported` 返回为准。TRON 网络以十进制 CAIP-2 标识返回；旧的十六进制写法（`tron:0x2b6653dc`、`tron:0xcd8690dc`）仍可作为输入别名。
+以上网络均注册了 `exact`、`upto` 与 `batch-settlement`。服务持有相应的 GasFree 中继凭证时，TRON 主网与 Nile 还会注册 `exact_gasfree`。
+
+调用 `POST /verify` 和 `POST /settle` 时，`paymentRequirements.network` 和 `paymentPayload.accepted.network` 都应使用该部署的 `GET /supported` 返回的十进制 TRON 网络标识。Nile 应填写 `tron:3448148188`。自托管服务的 YAML 配置接受旧写法 `tron:0xcd8690dc`，但支付请求使用这一写法会匹配不到已注册的 Nile 方案。
 
 `/supported` 列出两个扩展：
 
-- `erc20ApprovalGasSponsoring`——为官方服务的每一条 EVM 网络（BSC 与 Base）注册。
+- BSC 和 Base 均注册了 `erc20ApprovalGasSponsoring`。在 v2.3.6 实现中，Facilitator 先广播买家已签名的授权交易，再用自己的钱包提交结算。买家支付授权交易的 gas，Facilitator 支付结算交易的 gas。
 - `trc20ApprovalResourceSponsoring`——TRON 授权资源赞助**仅在 Nile 上启用**，仅针对配置的资产（Nile USDT），并且**需要 API Key**。匿名请求若携带该扩展，会被以 `sponsor_auth_required` 拒绝；已认证请求若针对 TRON 主网，会被以 `sponsor_network_disabled` 拒绝。`GET /sponsoring/ready` 可查询赞助运行时是否就绪。
 
-无论哪种代付，只有当资源服务端在路由上声明了对应扩展时才会真正生效。
+要向 SDK 客户端提供授权赞助，卖家需在路由上声明相应扩展。客户端从 `PAYMENT-REQUIRED` 发现赞助选项，Facilitator 按自身配置校验提交的赞助请求。
 
 ### 支付记录查询
 
-`/payments/tx/{tx_hash}` 和 `/payments?network=&nonce=[&asset=&payer=]` 接口均返回按时间倒序排列的 JSON 数组。记录以链上授权身份为键，而非客户端提供的 payment ID。每条记录包含：
+只有 `/settle` 会写入付款记录。`status` 的取值为 `"success"` 或 `"failed"`。若 SDK 返回 `settlement_pending`，该次记录的 `status` 为 `"failed"`，`errorReason` 为 `"settlement_pending"`。
+
+部分请求会在写入前返回。例如，Permit2 预检发现 nonce 已被消耗时，接口返回 HTTP `200`、`permit2_nonce_consumed` 和空交易 ID，这次请求不会新增记录。若写入失败，`/settle` 仍返回原结算结果，按交易哈希查询可能得到 `404`，卖家列表也可能缺少该笔记录。若原回执带有交易 ID，请先在对应网络核对交易结果，再决定是否重试付款。
+
+`GET /payments/tx/{tx_hash}` 按交易哈希查询。`GET /payments` 的 `network` 和 `nonce` 都有值时按授权查询，`asset` 和 `payer` 是可选筛选条件。若四项均为空，带有效 Key 的请求将得到卖家记录列表。查询值须与记录原文一致，包括 TRON 网络标识的写法和地址的大小写。这两种查询在没有匹配记录时返回 HTTP `404`。查到记录时返回 JSON 数组，按插入顺序从新到旧排列，每条记录包含以下字段。
 
 - `network` — CAIP-2 网络标识符
 - `scheme` — 支付方案（例如 `exact`）
-- `asset` — 代币合约地址
-- `payer` — 付款方地址
-- `nonce` — 授权 nonce
-- `amount` — 结算金额（最小单位）
-- `txHash` — 链上交易哈希
-- `status` — `"success"` 或 `"failed"`
+- `asset` — 代币合约地址，可为 `null`
+- `payer` — 付款方地址。无法识别付款方时可能为 `null` 或空字符串 `""`
+- `nonce` — 授权 nonce，可为 `null`
+- `amount` — 以字符串表示的最小单位金额。TRON 批量 `claim` 成功时只登记应付金额，此字段为 `""`。结算机制省略金额时取请求金额，失败记录也可能保留该金额。无法保存的值为 `null`。使用 `exact_gasfree` 时，记录保存报价金额。标准客户端签署同一金额，自定义客户端可以签署更大的 `payload.gasfree.value`，中继按签名金额转账。`maxFee` 是单独签署的中继费上限。核对实际总支出时，请查已确认的转账金额和实际中继费。
+- `txHash` — 交易哈希，缺失时为 `null`。TRON 的 `upto` 付款通过验证后，若实际用量为零，记录为 `status: "success"`、`amount: "0"`、`txHash: null`，可用付款网络和授权 nonce 查询。
+- `status` — 本次调用的结果，`"success"` 或 `"failed"`
 - `errorReason` — 失败原因（如有）
 - `createdAt` — 时间戳
 
-> 提供有效且已被 Facilitator 识别的 API Key 时，这两个接口只返回与你的账户关联的支付记录，不会看到其他卖家的数据。
+使用 TRON `batch-settlement` 时，成功的入金记录在 `amount` 中保存整笔入金。例如，买家存入 `5000` 个代币最小单位，首次调用收取 `1000`，资源服务器回执会返回 `extra.chargedAmount: "1000"`。后续链下凭证扣费只出现在资源服务器的记录和回执中。汇总调用费用时，应逐次累计回执中的实收金额。
+
+`exact_gasfree` 的 nonce 按账户分配。查询某位买家的付款时，除 `accepted.network` 和 `payload.gasfree.nonce` 外，还应传入签名付款中的 `payload.gasfree.user` 作为 `payer`，并用 `accepted.asset` 作为 `asset`。只传网络和 nonce 可能匹配到同一卖家的另一位买家。同一份授权经过重试也可能留下多条记录。
+
+若 `errorReason` 为 `"settlement_pending"` 且带有 `txHash`，请在记录所示网络查询原交易回执。使用 `exact_gasfree` 时，中继可能已接受付款，而 `txHash` 仍为 `null`。如果 `/settle` 响应包含 `extra.gasfreeTraceId`，请保存该追踪 ID，付款记录中没有这个字段。若 facilitator 为该中继开放了 GasFree 代理，可用 `GET /{profile}/api/v1/gasfree/{traceId}` 查询状态，按原付款网络选择 `mainnet` 或 `nile`。返回 `data.txnHash` 后请核对链上回执，结果仍不明确时请凭追踪 ID 向服务方核对。
+
+> 卖家列表收录调用 `POST /settle` 时使用该卖家有效 API Key 创建的记录。即使卖家拥有收款地址，匿名结算也不会进入其列表。`limit` 和 `offset` 只对列表生效，空页返回 HTTP `200` 和 `[]`。
 
 :::danger 不带 API Key 时
 匿名请求下，`tx_hash` 与 `network` + `nonce` 查询**不添加卖家过滤**，返回结果可能包含已绑定卖家的记录——任何持有准确标识符的人都能查到对应记录。`/payments` 列表接口仍要求身份验证，因此不存在免认证的列表接口；但这两个查询接口也没有限流（官方服务按每个 IP 每分钟 10 次的匿名限流只覆盖 `/verify` 与 `/settle`），而结算 tx hash 又是链上公开数据。请把结算元数据视为事实上公开，而非按卖家隔离。
@@ -329,7 +322,7 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 
 **Q：不配置 API Key 能正常运行吗？**
 
-可以运行，但官方服务将 `/verify` 与 `/settle` 各自限制为每个 IP 每分钟 10 次，与自建部署未配置 `rate_limit.anonymous` 时的默认值相同，且可自行调整。匿名访问只适合测试，任何真实流量都必须配置 API Key。
+可以。普通付款可在匿名限额内验签和结算。使用官方 Nile USDT 授权资源赞助或获取卖家记录流时，必须提供服务已识别的有效 API Key。
 
 **Q：API Key 会过期吗？**
 
@@ -345,7 +338,7 @@ Facilitator v2.3.2 从 DevCenter 读取活动 Key 并缓存；内置生产配置
 
 **Q：Facilitator 会持有我的资金吗？**
 
-不会。Facilitator 只执行验证和链上操作，资金直接从买家流向你的收款地址，不经过任何托管账户。
+Facilitator 负责验证付款和提交交易。`exact` 和 `upto` 结算时直接向你的收款地址付款。`batch-settlement` 则由买家先向链上通道合约存入资金，认领时记账，结算时由合约向收款方付款。
 
 ---
 

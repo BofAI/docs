@@ -46,27 +46,31 @@ In this layering, x402 is the open payment protocol in the infrastructure and st
 
 ### 3.1 The participants
 
-- **AI agent and Agent Wallet**: the agent decides whether to buy a resource; the wallet holds keys, checks budget and policy, and produces a TIP-712 signature for the payment requirement. Private keys should never be handed to the Resource Server or Facilitator.
-- **Resource Server**: serves the protected resource, generates Payment Requirements, and delivers content or performs the service once verification and settlement succeed.
+- **AI agent and Agent Wallet**. The client checks the offer against the agent’s budget and approved recipient. Agent Wallet signs the selected scheme’s authorization through its configured signer. The Resource Server and Facilitator receive the signed payload.
+- **Resource Server**. It quotes the price, handles the protected request and returns the payment result. The payment flow determines when the handler runs relative to settlement.
 - **Facilitator**: verifies payment credentials per network and scheme, simulates or submits on-chain settlement, and returns an auditable result. It can be deployed independently, or the server can take on the same logical responsibility.
 - **Blockchain network and payment contracts**: carry the assets, authorizations, and settlement transactions; different schemes may rely on different contracts or proxies. The payment flow diagram here uses TRON and TRC-20 assets as the example.
 
 ### 3.2 One complete x402 payment
 
+The diagram follows a successful TRON `exact` payment using the default Express flow.
+
 ![One complete BANK OF AI x402 payment](/img/devnotes/tron-x402-payment-flow-en.svg)
 
 1. The agent sends an ordinary HTTP request to a paid endpoint.
 2. The Resource Server returns `402 Payment Required`, publishing the acceptable payment options.
-3. The agent's selector picks a supported network, asset, and scheme; the wallet simultaneously checks balance, limits, recipient, and validity window.
+3. Before signing, the buyer’s quote policy checks the network, asset, scheme, amount and recipient. It also checks that the quoted `maxTimeoutSeconds` falls within the duration the buyer approved.
 4. The wallet signs a Payment Payload for the chosen requirement, and the agent retries the original request carrying `PAYMENT-SIGNATURE`.
-5. The Resource Server passes the requirements and payload to the Facilitator for verification, settling either before or after delivery depending on the service's own value and failure-handling policy.
-6. The Facilitator returns the verification/settlement result and a transaction identifier; the Resource Server delivers the resource and returns the outcome to the client in `PAYMENT-RESPONSE`.
+5. The Resource Server sends the requirements and payload to the Facilitator for verification. On success, the Express middleware runs the route handler and buffers its response, then requests settlement.
+6. After settlement succeeds, the middleware sends the buffered resource with the settlement receipt in `PAYMENT-RESPONSE`. The receipt for this on-chain payment includes the transaction hash.
+
+Reuse the order ID when retrying a purchase. If a signed request was sent and the receipt was lost, check the original authorization before paying again. Starting a new `exact` payment generates a fresh nonce, so deduplicating by nonce alone cannot identify the same order.
 
 ### 3.3 The core protocol data
 
-- **`PAYMENT-REQUIRED`**: the payment challenge in the 402 response, typically containing an `accepts` list. Each entry describes one payable combination rather than a vague "please send money."
+- **`PAYMENT-REQUIRED`**: the payment challenge in the 402 response, with at least one option in `accepts`. Each entry describes one payable combination rather than a vague "please send money."
 - **`PAYMENT-SIGNATURE`**: the encoded payment response on the retried request, containing the requirement the client accepted plus the scheme-specific signed payload.
-- **`PAYMENT-RESPONSE`**: settlement information on a successful response — final settled amount, transaction hash, or the scheme's follow-up state.
+- **`PAYMENT-RESPONSE`** carries the settlement result. Check it even on a redirect or HTTP error. An on-chain payment can have a transaction hash, while an off-chain voucher can return channel state and an empty `transaction`. [Payment headers](/x402/core-concepts/http-402/#payment-headers).
 - **Payment Requirements / Payload**: the former is the quote, the latter a verifiable commitment to it. A secure implementation must check the binding between them and reject credentials that are expired, tampered with, replayed, or over-settled.
 
 ## 4. The payment schemes
@@ -87,13 +91,15 @@ This is not universally "free" payment. The scheme requires the wallet, token, G
 
 `upto` lets the client authorize a maximum amount rather than fixing the final one in advance. After completing the work, the Resource Server submits an actual settlement amount — no greater than the cap — based on auditable metering. An agent might authorize "up to 0.10 USDT," and the model service charges 0.063 USDT based on actual input/output tokens, inference duration, or bandwidth used.
 
+For Nile USDT, 0.063 USDT is 63,000 atomic units. To charge that amount, import `setSettlementOverrides` from `@x402/express` and call `setSettlementOverrides(res, { amount: "63000" })` before sending the response. If the handler omits the override, the middleware submits the full quoted amount of 0.10 USDT for settlement.
+
 The cap protects the payer; it is not a suggested value for the server. Final settlement must be less than or equal to the authorized cap. Providers should also publish their metering units, prices, rounding rules, and charging policy on failure — otherwise "usage-based" becomes an unexplainable bill.
 
 ### 4.4 Batch Settlement: a channel scheme for high-frequency micropayments
 
-`batch-settlement` targets continuous, high-frequency service calls with small per-call amounts. The payer first creates a channel and deposits into it; each subsequent charge is represented by an off-chain signed cumulative voucher. The server verifies the voucher and can deliver immediately, then claims/settles in batches by request count, cumulative amount, or time window. No individual agent tool call has to wait for an on-chain transaction.
+`batch-settlement` targets continuous, high-frequency service calls with small per-call amounts. The payer first creates a channel and deposits into it; each subsequent charge is represented by an off-chain signed cumulative voucher. The server verifies the voucher and can deliver immediately, then claims/settles in batches by request count, cumulative amount, or time window. Opening or topping up a channel waits for the on-chain deposit. Calls covered by its existing balance can settle locally with a voucher.
 
-It is not a drop-in replacement for single payments. Channel funds are locked up in advance, and both client and server must manage voucher state, validity, replay protection, retries, and final reconciliation. It therefore suits continuous retrieval, market-data subscriptions, multi-turn inference, and agent workflows; for occasional one-off calls, `exact` or `upto` is usually more direct.
+It is not a drop-in replacement for single payments. Channel funds are locked up in advance, and both client and server must manage voucher state, pending request timeouts, replay protection, retries, and final reconciliation. It therefore suits continuous retrieval, market-data subscriptions, multi-turn inference, and agent workflows; for occasional one-off calls, `exact` or `upto` is usually more direct.
 
 ### 4.5 Choosing a scheme
 
@@ -108,7 +114,7 @@ It is not a drop-in replacement for single payments. Channel funds are locked up
 
 ### 5.1 Why it exists
 
-`exact` and `upto` both fit "one request, one settlement": once payment terms are clear, the server verifies and submits the corresponding on-chain settlement. That premise becomes a bottleneck in high-frequency micropayments — per-transaction network cost can exceed the price of the service itself, on-chain confirmation stretches out the HTTP response, and continuous retrieval, market-data subscriptions, or multi-turn agent orchestration generate far too many transactions.
+`exact` and `upto` settle each request individually. On TRON, when the actual `upto` charge is zero and the authorization passes verification, the Facilitator skips the on-chain transfer and returns `success: true`, `amount: "0"` and `transaction: ""`. For paid requests, per-transaction network cost can exceed the price of the service itself, on-chain confirmation stretches out the HTTP response, and continuous retrieval, market-data subscriptions, or multi-turn agent orchestration can generate too many transactions.
 
 The core idea of `batch-settlement` is to decouple *access authorization* from *final value transfer*. The agent submits a verifiable payment commitment with each request; the server verifies it and delivers immediately, while the actual collection of funds happens later, in batches. The settlement result the client receives can be channel state or a credential identifier rather than a transaction hash per call.
 
@@ -120,9 +126,9 @@ In BANK OF AI x402, Batch Settlement can use the appropriate channel implementat
 - **Voucher**: each call is signed by the agent as a cumulative credential whose key field is `maxClaimableAmount`. It means "as of this call, the provider may claim at most this much" — not an isolated small transfer.
 - **Claim**: the provider submits one or more latest vouchers, registering the claimable amount on-chain as `totalClaimed`. This step confirms the debt but does not necessarily transfer tokens yet.
 - **Settle**: consolidates registered amounts for the same recipient and token into an actual transfer out. A single `settle` can cover multiple channels and a large number of requests — this is where the batch cost advantage really comes from.
-- **Refund / Withdraw**: a cooperative refund returns unused balance immediately; if the provider does not cooperate, the payer can initiate a unilateral withdrawal with a waiting period, ensuring funds are never locked permanently.
+- **Refund / Withdraw**. A cooperative TRON refund in SDK 2.1.6 requires the channel receiver authorizer’s refund signature and a claim signature if claims are bundled. The payer can also initiate a unilateral withdrawal and recover the unclaimed balance after the channel’s waiting period. [Refund requirements](/x402/core-concepts/facilitator/#facilitator-235).
 
-Cumulative vouchers are also the key to replay protection. The cap on call N equals "cumulative amount already charged + the cap acceptable for this call," so a new credential naturally supersedes the previous, lower cap; the server only needs to keep the latest state, and an old credential replayed cannot increase the claimable amount. Before signing again, the client should check `chargedAmount`, the cumulative amount, channel balance, and `channelId` — and on any mismatch, stop signing and move to recovery or withdrawal.
+Each voucher authorizes the confirmed cumulative charge plus the new quote. If the next quote is smaller, its signed cap can be lower than the previous cap. The resource server tracks actual charges and reserves the channel while processing a request. On-chain claims track the total already claimed. Before signing again, the client should check `chargedAmount`, the cumulative amount, channel balance, and `channelId` — and on any mismatch, stop signing and move to recovery or withdrawal.
 
 ### 5.3 The full flow
 
@@ -130,25 +136,27 @@ Cumulative vouchers are also the key to replay protection. The cap on call N equ
 
 The flow in the diagram splits into three phases. The first two solve "how to establish a payable balance" and "how to call continuously without waiting for on-chain confirmation"; only the third formally settles the accumulated charges.
 
-#### Phase 1: Open the channel (the one on-chain transaction)
+#### Phase 1: Fund the channel
 
-1. **The client submits the deposit payload**: on first use, or when the channel balance runs out, the Agent Wallet sends the `ChannelConfig`, the first voucher, and a token deposit authorization. `ChannelConfig` fixes payer, recipient, token, authorizer, withdrawal delay, and salt, and derives a deterministic `channelId`.
-2. **The Resource Server requests verification and deposit**: the server hands the payload to the Facilitator, which runs `/verify` and `/settle(deposit)`; after validating the signature and deposit authorization, it places the assets into the channel escrow contract.
+1. **The client submits the deposit payload**: on first use, or when the available balance cannot cover the next quote, the Agent Wallet sends the `ChannelConfig`, the first voucher, and a token deposit authorization. `ChannelConfig` fixes payer, recipient, token, authorizer, withdrawal delay, and salt, and derives a deterministic `channelId`.
+2. **Verify and fund the channel.** The resource server sends the deposit payload to `POST /verify`. After the handler succeeds, it sends the payload to `POST /settle` with `paymentPayload.payload.type` set to `"deposit"`. The Facilitator submits the deposit and waits for confirmation.
 3. **The channel is ready**: the on-chain channel holds the funds and initial state. From here on the payer submits no on-chain transaction per call, and the Facilitator covers the resource cost of that one on-chain operation.
+
+Nile USDT uses Permit2. If the allowance is zero, the self-funded buyer also signs and broadcasts a separate token approval before the Facilitator submits the deposit.
 
 #### Phase 2: High-frequency requests (local signing, off-chain execution)
 
 1. **The client signs a new cumulative voucher**: for each request, the Agent Wallet updates `maxClaimableAmount` to "historical cumulative charged + the maximum fee acceptable this time," signing entirely locally.
-2. **The server verifies locally and does the work**: the Resource Server validates the voucher, channel config, cumulative cap, and balance without touching the chain for this request; once valid, it immediately runs the inference, retrieval, or other paid service.
-3. **The server returns a billing snapshot**: the server returns `200 OK`, the actual `chargedAmount`, and `channelState`. The actual fee must not exceed the voucher cap; the client checks amount, cumulative value, balance, and `channelId` before signing again.
-4. **New credentials supersede old ones**: after N repetitions on the same channel, the server only needs to persist the latest cumulative voucher and `chargedCumulativeAmount`. Older, lower-amount credentials cannot increase the claimable amount, so there is no need to manage a nonce per call.
+2. **Verify the voucher and run the service.** The resource server can check the voucher, channel configuration, cumulative cap and balance locally when the cached on-chain state is fresh and the payer authorizer is nonzero. A missing or stale snapshot requires verification through the Facilitator before inference or retrieval proceeds.
+3. **Persist the settlement state.** The server atomically stores the latest signed voucher and the actual cumulative charge. An on-chain claim records only the outstanding difference. The signed voucher binds `channelId` and `maxClaimableAmount` and has no per-request nonce or expiry.
+4. **Return the billing snapshot.** After the handler succeeds and the voucher charge is recorded, the server returns the receipt with the response. Before signing again, the client checks `extra.chargedAmount` and the cumulative charge, balance and channel ID in `extra.channelState`.
 
 #### Phase 3: Batch settlement (on-chain, by policy)
 
-1. **Choose when to settle**: the server can trigger settlement on a fixed interval, a cumulative-amount threshold, or a payer-initiated withdrawal, then pull the latest vouchers from multiple channels.
-2. **Claim — confirm claimable amounts in bulk**: the server asks the Facilitator to call `/settle(claim)`, which bundles the latest credentials across channels and submits `claimWithSignature`, registering the cumulative amount as `totalClaimed`. The funds are still in the channel contract at this point.
-3. **Settle — consolidate and transfer to the recipient**: the Facilitator then uses `/settle(settle)` to consolidate the accounted funds for the same recipient and token, executing one actual token transfer.
-4. **Exit and refund**: once the service is done, unused balance can be returned via a cooperative `refund`; if the payer calls `initiateWithdraw`, the provider must complete its claim within `withdrawDelay`, after which the payer can `finalizeWithdraw` to recover whatever was not claimed.
+1. **Choose when to settle**: the server can trigger settlement on a fixed interval, a threshold on charges still unclaimed, or a payer-initiated withdrawal, then pull the latest vouchers from multiple channels.
+2. **Record claims.** The channel manager submits the latest vouchers across channels to `POST /settle` with `paymentPayload.payload.type` set to `"claim"`. The Facilitator calls `claimWithSignature` to record the cumulative amounts on-chain. The tokens remain in the channel contract.
+3. **Pay the receiver.** The manager calls the same `POST /settle` endpoint with `paymentPayload.payload.type` set to `"settle"`. The Facilitator submits one transfer for the outstanding claimed balance of that receiver and token.
+4. **Exit and refund.** The parties can return unused funds through a cooperative refund. For a unilateral withdrawal, the payer calls `initiateWithdraw(config, amount)` with the amount in token atomic units. The provider can still claim during `withdrawDelay`. After the delay, `finalizeWithdraw(config)` returns up to the requested amount, limited by the unclaimed funds remaining in the channel.
 
 ### 5.4 Settlement strategy
 
@@ -158,7 +166,7 @@ You must distinguish four states: "request succeeded," "voucher accepted," "clai
 
 ### 5.5 Benefits and costs
 
-The benefits are fewer on-chain transactions, lower average settlement overhead, and a shorter service path that never waits for per-call confirmation. It suits cases where per-call value is close to or below network cost, low latency matters, and the same payer keeps calling the same provider.
+Requests covered by the channel balance avoid waiting for an on-chain transaction confirmation per voucher. Opening or topping up the channel still requires a confirmed deposit. It suits cases where per-call value is close to or below network cost, low latency matters, and the same payer keeps calling the same provider.
 
 The costs are just as concrete: the payer's funds are locked up front; the server must persist and correctly recover channel state; the client must check every billing snapshot; and both sides must handle offline credentials, retries, channel closure, and exit windows. For occasional one-off calls, `exact` or `upto` is often simpler; for high-value transactions needing protocol-level refund guarantees, evaluate a more suitable escrow/capture model. Use the channel management and recovery logic the SDK provides rather than assembling vouchers and a settlement state machine yourself.
 
@@ -170,19 +178,19 @@ This chapter uses the **TRON Nile testnet** to show how an agent uses TRC-20 sta
 
 Picture a research agent working through a cross-source analysis task. It needs to call the same inference service repeatedly: summarize a batch of documents, ask multiple rounds of follow-up questions, extract structured conclusions, and finally generate a report. Each call costs very little, but the whole task may produce dozens to hundreds of requests within tens of minutes.
 
-If every inference settled separately on TRON, the service response would be dragged out by on-chain interaction and network cost would eat the economics of micropayments. So we use `batch-settlement`: on the first call the agent opens and funds a payment channel on **TRON Nile** with TRC-20 USDT or USDD; each subsequent inference only signs an incrementing voucher; the inference service returns results immediately and consolidates the charges for collection in the background.
+If every inference settled separately on TRON, the service response would be dragged out by on-chain interaction and network cost would eat the economics of micropayments. So we use `batch-settlement`: on the first call the agent opens and funds a payment channel on **TRON Nile** with TRC-20 USDT or USDD; while the available balance covers the quote, each inference uses a cumulative voucher; the inference service returns results immediately and consolidates the charges for collection in the background.
 
 ### 6.2 The inference service's billing model
 
-Unlike a fixed-price weather lookup, inference cost depends on the model, context length, and generation length. In the 402 requirement the server should state `network=TRON_NILE`, the acceptable TRC-20 assets (USDT or USDD, say), and the **maximum fee** for this call, spelling out input token price, output token price, model tier, and minimum billing unit. The agent's budget policy decides from that whether to sign the voucher; once the service completes, the actual fee must not exceed that call's cap.
+Unlike a fixed-price weather lookup, inference cost depends on the model, context length, and generation length. In the 402 requirement the server should state `network: "tron:3448148188"` (the SDK constant `TRON_NILE`), the acceptable TRC-20 assets (USDT or USDD, say), and the **maximum fee** for this call, spelling out input token price, output token price, model tier, and minimum billing unit. The agent's budget policy decides from that whether to sign the voucher; once the service completes, the actual fee must not exceed that call's cap.
 
-Beyond the model result, a successful inference response should return the following auditable information:
+In the decoded `PAYMENT-RESPONSE`, a deposit or top-up returns the amount added to the channel in the top-level `amount` and the deposit transaction hash in `transaction`. An off-chain voucher returns an empty `transaction` string. Both paths report the fee for this call in `extra.chargedAmount`. Nile USDT amounts are strings in millionths of a token. The inference handler supplies the model result and usage details in the response body.
 
 | Response field | What it means for inference | What the agent checks |
 | --- | --- | --- |
-| `chargedAmount` | The actual fee for this call | Must not exceed the maximum fee signed for this call. |
-| `channelState.chargedCumulativeAmount` | Cumulative spend for this task on the channel | Must equal the previous cumulative value plus this call's actual fee. |
-| `channelState.balance` | Basis for remaining usable funds in the channel | Stop calling or fund a new channel when the balance runs low. |
+| `extra.chargedAmount` | The actual fee for this call | Must not exceed the maximum fee signed for this call. |
+| `extra.channelState.chargedCumulativeAmount` | Cumulative spend across requests on this channel | Must equal the previous cumulative value plus this call's actual fee. |
+| `extra.channelState.balance` | Channel balance used to check the next signed cap | If the balance minus cumulative charges cannot cover the next quote, top up this channel or stop. |
 | Usage breakdown | Input/output tokens, model version, billing rule version | Used for bill explanation, cost analysis, and anomaly auditing. |
 
 Batch Settlement is only responsible for aggregating multiple authorized charges into one settlement; *why this particular inference cost what it did* remains the job of the inference service's metering system, and should be disclosed to the payer along with the result.
@@ -192,73 +200,374 @@ Batch Settlement is only responsible for aggregating multiple authorized charges
 Suppose the agent has a 5 USDT research budget on TRON Nile and needs to summarize, cross-question, and report on 40 source materials. The service sets the per-inference cap at 0.10 USDT, with the actual price computed from input/output tokens. The payment process reads like this:
 
 1. **Task starts**: the agent uses its TRON wallet to open a channel and deposit 5 USDT on the first call. It does not need to know the exact cost of each inference in advance — only that each is capped at 0.10 USDT and the whole task at 5 USDT.
-2. **First summary**: the agent signs a voucher capped at 0.10 USDT; the service actually uses 12,000 input tokens and 800 output tokens, charging 0.042 USDT. The response returns the summary, `chargedAmount=0.042`, and cumulative spend `0.042`.
+2. **First summary**: the agent signs a voucher capped at 0.10 USDT; the service actually uses 12,000 input tokens and 800 output tokens, charging 0.042 USDT. The response returns the summary, `extra.chargedAmount="42000"`, and `extra.channelState.chargedCumulativeAmount="42000"`.
 3. **Subsequent inference**: before the second call, the agent signs a new cumulative cap built on the confirmed `0.042`. As retrieval, comparison, and rewriting proceed, the service keeps returning token usage and a new cumulative value; the agent stops signing the moment any amount, channel, or metering rule fails to line up.
-4. **Threshold reached**: at, say, 1 USDT cumulative or 10 minutes elapsed, the server has the TRON Facilitator batch-claim the latest vouchers for this channel and other users' channels, then settles collectively by recipient and TRC-20 token. The model calls themselves never wait for this on-chain operation.
-5. **Task ends**: when the report is finished, suppose 80 calls consumed 3.16 USDT. The signed vouchers let the provider claim that amount; the unspent 1.84 USDT returns to the agent through a cooperative refund or the withdrawal flow.
+4. **Claim threshold reached.** The server claims when a channel has at least 1 USDT in unclaimed charges. For example, if cumulative charges are 1.10 USDT and 1 USDT has already been claimed, only 0.10 USDT counts toward the next claim. Every 10 minutes the server also collects smaller outstanding amounts. It then pays each receiver separately for each token.
+5. **Task ends**: when the report is finished, suppose 80 calls consumed 3.16 USDT. A cooperative refund can claim any outstanding fees and return the unspent 1.84 USDT to the agent in one transaction. Paying those claimed fees to the provider takes a separate settlement transaction. The payer can also use the timed withdrawal described in Section 5.3.
 
 In this case the inference metering, the agent's budget, and the payment channel each have clear boundaries: the metering system determines the actual fee, the agent decides whether to accept the next cap, and Batch Settlement consolidates charges that have already occurred.
 
 ### 6.4 A minimal reference implementation
 
-The repository's [examples/typescript](https://github.com/BofAI/x402/tree/main/examples/typescript) provides a runnable reference with the same **TRON Nile** structure described above: it substitutes `GET /weather` for the inference endpoint, but the path through the first TRC-20 deposit, subsequent vouchers, and background claim/settle is identical. To use it for an inference service, replace the route's business logic with a model call and keep the `batch-settlement` TRON payment registration and channel management.
+The snippets use the [v2.1.6 batch example](https://github.com/BofAI/x402/tree/v2.1.6/examples/typescript/servers/batch-settlement). Its `GET /weather` charges a fixed 0.001 Nile USDT. For metered inference, quote the per-call maximum. Before the Express handler sends the body, call `setSettlementOverrides(res, { amount: actualFee.toString() })` from `@x402/express`, where `actualFee` is this request’s metered fee in atomic units. For the first summary it is 42,000 units (0.042 USDT). Omitting the override charges the quoted amount.
 
-The Facilitator is an indispensable settlement service on this TRON path. For a minimal integration, prefer the official BANK OF AI hosted Facilitator. There is one host for both: `https://facilitator.bankofai.io` serves TRON Mainnet and Nile alike — set `FACILITATOR_URL` to it and pick the network in your scheme registration. It handles the on-chain execution of verification, deposit, claim, settle, and refund.
+Use the default buyer settings below for the upstream weather example. To run the metered case from Section 6.3, provide your own `GET /inference` route, quote 0.10 Nile USDT, and return the `summary` with `usage.inputTokens` and `usage.outputTokens` for that call. The example rates are 3,000 and 7,500 USDT atomic units per thousand input and output tokens, respectively. Round the combined fee up to the next whole atomic unit if needed and cap it at the quote. In the buyer, point `resource.url` at that route and set `quoteAmount: "100000"` and `metered: true`. The buyer checks the quote before signing and uses the agreed rates to reconcile the receipt against the returned usage.
+
+The official Facilitator serves both TRON Mainnet and Nile. The production configuration allows 10 anonymous requests per IP per minute or 1,000 requests per recognized API key per minute. Each instance counts `/verify` and `/settle` separately.
 
 ```ts
-import { HTTPFacilitatorClient } from "@bankofai/x402-core/server";
+import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 
+const apiKey = process.env.FACILITATOR_API_KEY?.trim();
 const facilitator = new HTTPFacilitatorClient({
-  url: "https://facilitator.bankofai.io", // serves TRON Mainnet and Nile
-  // In production attach your key to leave the official /settle anonymous tier
-  // (1 request per IP per minute):
-  // createAuthHeaders: async () => {
-  //   const h = { "X-API-KEY": process.env.FACILITATOR_API_KEY! };
-  //   return { verify: h, settle: h, supported: h };
-  // },
+  url: "https://facilitator.bankofai.io",
+  timeoutMs: 120_000,
+  ...(apiKey && {
+    createAuthHeaders: async () => {
+      const headers = { "X-API-KEY": apiKey };
+      return { verify: headers, settle: headers, supported: headers };
+    },
+  }),
 });
+const resourceServer = new x402ResourceServer(facilitator);
 ```
 
-On the client, the key steps are registering `BatchSettlementTronScheme` and wrapping a plain `fetch` into a payment-capable request function:
+From `examples/typescript` in the v2.1.6 checkout, install the locked dependencies and build the local TRON SDK used by both the server and the buyer:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @bankofai/x402-tron build
+test -e .env-batch || cp .env-batch.example .env-batch
+```
+
+In `.env-batch`, set `TRON_ADDRESS` to the seller’s Nile payout address. For the hosted Facilitator, change `FACILITATOR_URL` from `http://localhost:4042` to `https://facilitator.bankofai.io`. Start the server from the same directory with `pnpm dev:batch-server`.
+
+Save the buyer below as `buyer.mts` in `examples/typescript/clients/batch-settlement`. Configure the buyer’s Nile wallet in that shell and run `pnpm exec tsx buyer.mts` there after setting the following variables. Set `X402_EXPECTED_PAY_TO` to the seller’s Nile payout address. For this example server, set `X402_EXPECTED_RECEIVER_AUTHORIZER` to the exact `extra.receiverAuthorizer` value in your trusted Facilitator’s `GET /supported` entry for `batch-settlement` on `tron:3448148188`. The buyer checks both addresses, the 900-second withdrawal delay and the Permit2 deposit method before signing. Changing the authorizer or withdrawal delay creates a different channel ID and can require another deposit.
+
+With the multiplier below, the first deposit covers five quotes. This is 0.005 USDT for weather or 0.50 USDT at the inference quote. At the fixed 0.10 USDT inference quote, a multiplier of 50 gives the 5 USDT initial deposit in Section 6.3. Set `client.setSpendControls({ maxAmountPerPayment: "$5" })` to allow that deposit. To enforce the task budget, reserve the deposit against the remaining budget before signing. In `depositStrategy`, throw when a top-up would exceed it. Returning `false` lets the SDK sign a voucher without adding funds.
+
+The buyer accepts quotes with an integer `maxTimeoutSeconds` from 30 to 300. For the first deposit or a top-up, the SDK uses this duration to set the Permit2 deposit authorization deadline. The buyer rechecks the signed deadline after any allowance approval and sends the deposit only if at least 6 seconds remain. When the channel balance covers the payment, the buyer signs only the voucher’s channel ID and cumulative cap. That voucher has no signed expiry, so the 30–300 second window does not limit when it can be claimed.
+
+If an allowance approval is needed, the wallet signs that transaction before the SDK sends the deposit request. If the approval broadcast or confirmation is interrupted, use the approval ID in the error to check its Nile receipt and the wallet’s USDT allowance for Permit2.
+
+If a receipt includes `totalClaimed`, it must be at least the last known on-chain claim total for that channel and at most the new cumulative charge. For a top-up, the receipt balance must cover the previous channel balance plus the signed deposit. A channel with 1.10 USDT that receives another 0.50 USDT should show at least 1.60 USDT. If the RPC still reports the old balance, check the original deposit transaction on Nile and reconcile the channel with the seller before signing again.
+
+Reuse the buyer’s `BatchSettlementTronScheme` across calls. On the same channel, wait for each receipt and result to be checked before starting the next call. Overlapping requests can sign vouchers against the same cumulative charge. Its default storage is in memory. To resume the same channel across process restarts, pass persistent `storage` to the scheme. With an empty store, the SDK starts from the total already claimed on-chain. For example, if the seller has charged 0.042 USDT and claimed nothing yet, the buyer reads zero. The seller can return a corrective HTTP 402 with the prior signed voucher. The example validates the corrective v2 quote and checks its first batch option against the original channel terms. After successful recovery, `wrapFetchWithPayment` signs again and retries once. If a previous response was lost after the seller recorded the charge, starting a new paid fetch can run the same service and charge it again. Give the seller the channel ID and signed cap to check the original charge and retrieve its result before making another paid call.
 
 ```ts
-import { resolveWallet } from "@bankofai/agent-wallet";
-import { x402Client, wrapFetchWithPayment } from "@bankofai/x402-fetch";
-import { createClientTronSigner, TRON_NILE } from "@bankofai/x402-tron";
-import { BatchSettlementTronScheme } from "@bankofai/x402-tron/batch-settlement/client";
+import { resolveWallet, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
+import { x402Client } from "@x402/core/client";
+import type { PaymentRequirements } from "@x402/core/types";
+import { PaymentRequiredV2Schema } from "@x402/core/schemas";
+import { decodePaymentRequiredHeader, decodePaymentSignatureHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import { wrapFetchWithPayment } from "@x402/fetch";
+import { createClientTronSigner, normalizeAddressForSigning, tronNetworksEqual, TRON_NILE } from "@bankofai/x402-tron";
+import { BatchSettlementTronScheme, InMemoryClientChannelStorage } from "@bankofai/x402-tron/batch-settlement/client";
+import { isBatchSettlementDepositPayload, isBatchSettlementVoucherPayload } from "@bankofai/x402-tron/batch-settlement";
 
-const wallet = (await resolveWallet({ network: TRON_NILE })) as
-  Parameters<typeof createClientTronSigner>[0];
-const signer = await createClientTronSigner(wallet, { network: TRON_NILE });
-const client = new x402Client((_version, accepts) =>
-  accepts.find((item) =>
-    item.scheme === "batch-settlement" && item.network === TRON_NILE,
-  )!,
-);
+const payTo = process.env.X402_EXPECTED_PAY_TO?.trim();
+if (!payTo) throw new Error("Set X402_EXPECTED_PAY_TO to the seller's Nile payout address");
+const receiverAuthorizer = process.env.X402_EXPECTED_RECEIVER_AUTHORIZER?.trim();
+if (!receiverAuthorizer) throw new Error("Set X402_EXPECTED_RECEIVER_AUTHORIZER for the Nile channel");
+const wallet = await resolveWallet({ network: TRON_NILE });
+function supportsTypedData(w: Wallet): w is Wallet & Eip712Capable {
+  return "signTypedData" in w && typeof w.signTypedData === "function";
+}
+if (!supportsTypedData(wallet)) throw new Error("The Nile wallet must support typed-data signing");
+function transactionId(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const hash = value.replace(/^0x/i, "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hash) && !/^0+$/.test(hash) ? hash : undefined;
+}
 
-client.register(
-  TRON_NILE,
-  new BatchSettlementTronScheme(signer, {
-    depositPolicy: { depositMultiplier: 5 },
-  }),
-);
+let approvalTxId: string | undefined;
+const signer = await createClientTronSigner({
+  getAddress: () => wallet.getAddress(),
+  signTypedData: data => wallet.signTypedData(data),
+  async signTransaction(transaction) {
+    const signed = await wallet.signTransaction(transaction);
+    if (signed.family === "tron") approvalTxId = transactionId(signed.transaction.txID);
+    return signed;
+  },
+}, {
+  network: TRON_NILE, apiKey: process.env.TRON_GRID_API_KEY,
+});
+const client = new x402Client();
+const channelStorage = new InMemoryClientChannelStorage();
+client.register(TRON_NILE, new BatchSettlementTronScheme(signer, {
+  storage: channelStorage,
+  depositPolicy: { depositMultiplier: 5 },
+}));
+const resource = { url: "http://localhost:4041/weather", quoteAmount: "1000", metered: false };
+const minAuthorizationSeconds = 30;
+const maxAuthorizationSeconds = 300;
+function acceptsQuote(offer: PaymentRequirements) {
+  return offer.scheme === "batch-settlement" && offer.network === TRON_NILE &&
+    (offer.extra?.paymentFlow === undefined || offer.extra.paymentFlow === "authorization") &&
+    offer.asset === "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf" &&
+    offer.payTo === payTo && offer.amount === resource.quoteAmount &&
+    Number.isSafeInteger(offer.maxTimeoutSeconds) &&
+    offer.maxTimeoutSeconds >= minAuthorizationSeconds &&
+    offer.maxTimeoutSeconds <= maxAuthorizationSeconds &&
+    offer.extra?.receiverAuthorizer === receiverAuthorizer &&
+    offer.extra?.withdrawDelay === 900 && offer.extra?.assetTransferMethod === "permit2";
+}
+client.registerPolicy((_version, offers) => offers.filter(acceptsQuote));
 
-const paidFetch = wrapFetchWithPayment(fetch, client);
-const response = await paidFetch("https://inference.example.com/v1/generate");
+function matchesPayer(payer: unknown, expected: string): boolean {
+  if (typeof payer !== "string") return false;
+  try {
+    return normalizeAddressForSigning(payer) === normalizeAddressForSigning(expected);
+  } catch {
+    return false;
+  }
+}
+
+function settlementHeader(headers: Headers): string | null {
+  const current = headers.get("PAYMENT-RESPONSE");
+  if (current) return current;
+  return headers.get("X-PAYMENT-RESPONSE") ?? current;
+}
+
+async function sendResourceRequest(request: Request, remember: (reference: string) => void) {
+  const signature = request.headers.get("PAYMENT-SIGNATURE");
+  if (!signature) {
+    const result = await fetch(request);
+    const header = settlementHeader(result.headers);
+    if (header !== null) {
+      let receipt;
+      try {
+        receipt = decodePaymentResponseHeader(header);
+      } catch {
+        throw new Error(`HTTP ${result.status}: invalid settlement receipt before signing`);
+      }
+      const state = receipt?.extra?.channelState;
+      const channelId = typeof state === "object" && state !== null && "channelId" in state
+        && typeof state.channelId === "string" && /^0x[0-9a-f]{64}$/i.test(state.channelId)
+        ? state.channelId : undefined;
+      const reported = {
+        network: typeof receipt?.network === "string" ? receipt.network : undefined,
+        transaction: transactionId(receipt?.transaction) ? receipt.transaction : undefined,
+        channelId,
+      };
+      throw new Error(`Received a settlement receipt before sending a signed payment (HTTP ${result.status}). Ask the seller to trace the reported identifiers: ${JSON.stringify(reported)}`);
+    }
+    return result;
+  }
+
+  const payment = decodePaymentSignatureHeader(signature);
+  const payload = payment.payload;
+  const isDeposit = isBatchSettlementDepositPayload(payload);
+  if (!isDeposit && !isBatchSettlementVoucherPayload(payload)) {
+    throw new Error("Expected a signed deposit or voucher");
+  }
+  const channel = await channelStorage.get(payload.voucher.channelId.toLowerCase());
+  let minimumBalanceAfterDeposit = 0n;
+  if (isDeposit) {
+    if (channel?.balance === undefined) {
+      throw new Error("Missing pre-deposit channel balance. Check the channel before sending the deposit.");
+    }
+    minimumBalanceAfterDeposit = BigInt(channel.balance) + BigInt(payload.deposit.amount);
+    const permit = payload.deposit.authorization.permit2Authorization;
+    if (!permit) throw new Error("Expected a Permit2 deposit. This deposit request was not sent.");
+    if (BigInt(permit.deadline) < BigInt(Math.floor(Date.now() / 1000) + 6)) {
+      throw new Error("Permit2 deposit has fewer than 6 seconds left. This deposit request was not sent.");
+    }
+  }
+  const reference = `channel ${payload.voucher.channelId}, signed cap ${payload.voucher.maxClaimableAmount}`;
+  remember(reference);
+  const result = await fetch(request);
+  const header = settlementHeader(result.headers);
+  if (header === null) {
+    const required = result.headers.get("PAYMENT-REQUIRED");
+    if (result.status === 412 && required !== null) return result;
+    if (result.status === 402 && required !== null) {
+      let correction;
+      try {
+        correction = decodePaymentRequiredHeader(required);
+      } catch {
+        throw new Error("HTTP 402 (invalid PAYMENT-REQUIRED header)");
+      }
+      if (correction.error === "invalid_batch_settlement_tron_cumulative_amount_mismatch" ||
+          correction.error === "invalid_batch_settlement_tron_cumulative_below_claimed") {
+        if (!PaymentRequiredV2Schema.safeParse(correction).success) {
+          throw new Error("HTTP 402 (invalid corrective v2 payment requirements)");
+        }
+        // SDK 2.1.6 uses the first batch offer in the corrective response.
+        const firstBatch = correction.accepts.find(offer => offer.scheme === "batch-settlement");
+        if (!firstBatch || !acceptsQuote(firstBatch)) {
+          throw new Error("Corrective offer differs from the agreed Nile payment terms");
+        }
+      }
+      return result;
+    }
+    throw new Error(`HTTP ${result.status} without a settlement receipt`);
+  }
+  const receipt = decodePaymentResponseHeader(header);
+  if (receipt.success !== true) {
+    throw new Error(`HTTP ${result.status}, settlement receipt ${JSON.stringify(receipt)}`);
+  }
+  const sameNetwork = typeof receipt.network === "string" && tronNetworksEqual(receipt.network, payment.accepted.network);
+  const depositTx = isDeposit && sameNetwork ? transactionId(receipt.transaction) : undefined;
+  if (result.status === 402) {
+    remember(`${reference}, HTTP 402 with settlement receipt ${JSON.stringify(receipt)}`);
+  } else if (depositTx && depositTx !== approvalTxId) {
+    remember(`${reference}, reported deposit transaction ${receipt.transaction} on ${TRON_NILE}`);
+  }
+  const state = receipt.extra?.channelState;
+  const charged = receipt.extra?.chargedAmount;
+  if (typeof charged !== "string" || !/^(0|[1-9][0-9]{0,38})$/.test(charged) ||
+      BigInt(charged) > BigInt(payment.accepted.amount) ||
+      (!resource.metered && charged !== payment.accepted.amount)) {
+    throw new Error("Receipt charge differs from the agreed price or exceeds the signed quote");
+  }
+  if (!sameNetwork ||
+      typeof state !== "object" || state === null || !("channelId" in state) ||
+      typeof state.channelId !== "string" ||
+      state.channelId.toLowerCase() !== payload.voucher.channelId.toLowerCase()) {
+    throw new Error("Receipt network or channel ID differs from the signed payment");
+  }
+  if (receipt.payer !== undefined && !matchesPayer(receipt.payer, payload.channelConfig.payer)) {
+    throw new Error("Receipt identifies a different or invalid channel payer");
+  }
+  if (isDeposit) {
+    if (!depositTx || receipt.amount !== payload.deposit.amount) {
+      throw new Error("Invalid deposit amount or transaction ID in receipt");
+    }
+    if (depositTx === approvalTxId) {
+      throw new Error(`Deposit receipt contains the Permit2 approval ID ${depositTx}. Ask the seller for the deposit transaction.`);
+    }
+  } else if (receipt.transaction !== "" || receipt.amount !== "") {
+    throw new Error("An off-chain voucher receipt must have empty transaction and amount fields");
+  }
+  const expectedTotal = BigInt(payload.voucher.maxClaimableAmount) - BigInt(payment.accepted.amount) + BigInt(charged);
+  const balance = "balance" in state ? state.balance : undefined;
+  if (typeof balance !== "string" || !/^[0-9]{1,39}$/.test(balance) ||
+      BigInt(balance) >= 2n ** 128n || BigInt(balance) < expectedTotal ||
+      BigInt(balance) < minimumBalanceAfterDeposit) {
+    throw new Error("Invalid channel balance in receipt");
+  }
+  if ("totalClaimed" in state) {
+    const claimed = state.totalClaimed;
+    if (typeof claimed !== "string" || !/^[0-9]{1,39}$/.test(claimed) ||
+        BigInt(claimed) < BigInt(channel?.totalClaimed ?? "0") || BigInt(claimed) > expectedTotal) {
+      throw new Error("Invalid on-chain claim total in receipt");
+    }
+  }
+  if (!("chargedCumulativeAmount" in state) || state.chargedCumulativeAmount !== String(expectedTotal)) {
+    throw new Error("Unexpected cumulative charge in receipt");
+  }
+  return result;
+}
+
+async function fetchSettledResource(paidFetch: typeof fetch) {
+  const response = await paidFetch(resource.url, { redirect: "manual" });
+  const header = settlementHeader(response.headers);
+  if (!header) {
+    const required = response.headers.get("PAYMENT-REQUIRED");
+    let detail = "";
+    if (required) {
+      try {
+        const { error } = decodePaymentRequiredHeader(required);
+        if (typeof error === "string" && error) detail = ` (${error})`;
+      } catch {
+        detail = " (invalid PAYMENT-REQUIRED header)";
+      }
+    }
+    throw new Error(`GET ${resource.url} returned HTTP ${response.status}${detail} without a settlement receipt`);
+  }
+  return { response, receipt: decodePaymentResponseHeader(header) };
+}
+
+let requestInFlight = false;
+async function payForResource() {
+  if (requestInFlight) throw new Error("Wait for the previous Nile channel request to finish");
+  requestInFlight = true;
+  try {
+    let signedReference: string | undefined;
+    const paidFetch = wrapFetchWithPayment((input, init) =>
+      sendResourceRequest(new Request(input, init), reference => { signedReference = reference; }), client);
+    const { response, receipt } = await fetchSettledResource(paidFetch).catch((cause: unknown) => {
+      if (!approvalTxId && !signedReference) throw cause;
+      const details = [cause instanceof Error ? cause.message : String(cause)];
+      if (approvalTxId) {
+        details.push(`The wallet signed Permit2 approval ${approvalTxId} on ${TRON_NILE}. Check its receipt and the USDT allowance before retrying.`);
+      }
+      if (signedReference) details.push(`Check the original request for ${signedReference} before retrying.`);
+      throw new Error(details.join(" "), { cause });
+    });
+    const charge = JSON.stringify({
+      network: receipt.network,
+      depositTransaction: receipt.transaction || undefined,
+      chargedAmount: receipt.extra?.chargedAmount,
+      channelState: receipt.extra?.channelState,
+    });
+    if (!response.ok) {
+      throw new Error(`GET ${resource.url} returned HTTP ${response.status}. The receipt reports a fee of ${receipt.extra?.chargedAmount} atomic units. Ask the seller for the result using ${charge} before paying again.`);
+    }
+    const body = await response.json().catch(() => undefined);
+    if (resource.metered) {
+      const input = body?.usage?.inputTokens;
+      const output = body?.usage?.outputTokens;
+      if (typeof body?.summary !== "string" || !body.summary.trim() ||
+          !Number.isSafeInteger(input) || input < 0 || !Number.isSafeInteger(output) || output < 0) {
+        throw new Error(`Missing inference result or invalid usage. Contact the seller with ${charge} before paying again.`);
+      }
+      const usageFee = (BigInt(input) * 3000n + BigInt(output) * 7500n + 999n) / 1000n;
+      const cap = BigInt(resource.quoteAmount);
+      const expectedFee = usageFee < cap ? usageFee : cap;
+      if (receipt.extra?.chargedAmount !== expectedFee.toString()) {
+        throw new Error(`Usage does not match the receipt. Contact the seller with ${charge} before paying again.`);
+      }
+      console.log(body.summary);
+    } else {
+      if (typeof body?.report?.weather !== "string" || !body.report.weather.trim() || !Number.isFinite(body.report.temperature)) {
+        throw new Error(`Already charged, but the weather report is missing or invalid. Contact the seller with ${charge}. Do not pay again.`);
+      }
+      console.log(body.report);
+    }
+  } finally {
+    approvalTxId = undefined;
+    requestInFlight = false;
+  }
+}
+
+await payForResource();
 ```
 
-The server registers the same TRON scheme and runs the channel manager in the background. Note the import: client and server classes share the identifier `BatchSettlementTronScheme` and are distinguished only by the subpath, so a server file must import from `/batch-settlement/server` — the client class has no `createChannelManager`.
+Import the server scheme from `/batch-settlement/server`. The helper `scheme.createChannelManager(facilitator, TRON_NILE)` always selects Nile USDT, even if the route quotes USDD. It checks for claimable vouchers every 60 seconds and processes payouts marked pending by this manager every 120 seconds. The example selects channels with at least 1 USDT in unclaimed charges and includes smaller outstanding amounts in a sweep every 10 minutes. To claim when a payer initiates a withdrawal, the application must also monitor on-chain withdrawal requests. The default channel store is in memory. Pass persistent `storage` to the server scheme to retain unclaimed vouchers across restarts.
+
+For a Nile USDD route, import `BatchSettlementChannelManager` from the same server package and create it with `new BatchSettlementChannelManager({ scheme, facilitator, network: TRON_NILE, receiver: payTo, token: "TGjgvdTWWrybVLaVeFqSyVqJQWjxqRYbaK" })`. Give each manager a channel store scoped to its network, receiver and token so its claim jobs and payouts operate on the same channels.
+
+The payout timer picks up standalone claims made by this manager. Claims bundled into a refund do not set its pending payout flag, and a restart clears the flag. After either event, read `receivers(payTo, token)` on the channel contract. If `totalClaimed > totalSettled`, check any pending payout transaction first. If funds are still due, call `await manager.settle()` for the same receiver and token, confirm the transaction and recheck the totals.
+
+The constructor below uses the receiver authorizer advertised by the Facilitator for claims. To support cooperative refunds, pass `{ receiverAuthorizerSigner }` as the second constructor argument and set the buyer’s `X402_EXPECTED_RECEIVER_AUTHORIZER` to that signer’s address. For an existing channel, the signer must match the `receiverAuthorizer` bound when the channel was opened. If the seller cannot obtain signatures from that authorizer, the payer can use the timed withdrawal described in Section 5.3.
 
 ```ts
 import { BatchSettlementTronScheme } from "@bankofai/x402-tron/batch-settlement/server";
+import { TRON_NILE } from "@bankofai/x402-tron";
 
-const scheme = new BatchSettlementTronScheme(process.env.TRON_ADDRESS!);
+const payTo = process.env.TRON_ADDRESS?.trim();
+if (!payTo) throw new Error("Set TRON_ADDRESS to the Nile payout address");
+const scheme = new BatchSettlementTronScheme(payTo);
 resourceServer.register(TRON_NILE, scheme);
 
-scheme.createChannelManager(facilitator, TRON_NILE).start({
+const manager = scheme.createChannelManager(facilitator, TRON_NILE);
+const sweepIntervalMs = 10 * 60_000;
+let nextSweepAt = Date.now() + sweepIntervalMs;
+manager.start({
   claimIntervalSecs: 60,
   settleIntervalSecs: 120,
   maxClaimsPerBatch: 100,
+  selectClaimChannels(channels, { now }) {
+    if (now >= nextSweepAt) {
+      nextSweepAt = now + sweepIntervalMs;
+      return channels;
+    }
+    return channels.filter(channel =>
+      BigInt(channel.chargedCumulativeAmount) - BigInt(channel.totalClaimed) >= 1_000_000n);
+  },
+  onError: error => console.error("Batch settlement job failed", error),
 });
 ```
 

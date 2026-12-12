@@ -23,11 +23,11 @@ These tasks are not only complex but also significantly increase system operatio
 
 **1️⃣ No need to deploy blockchain infrastructure**
 
-Developers do not need to run nodes, synchronize chain data, or maintain blockchain services. All on-chain interactions are handled by the Official Facilitator, greatly reducing development and operation complexity.
+Sellers submit payment authorizations to the Official Facilitator for verification and settlement without running a blockchain node.
 
-**2️⃣ Official bears on-chain Energy costs**
+**2️⃣ Sellers do not need to fund a settlement wallet**
 
-All on-chain settlements completed through the Official Facilitator will have their **Energy fees borne by the official**. This means that developers do not need to separately prepare energy or transaction fee accounts for on-chain resource consumption when integrating x402 payments.
+The Official Facilitator covers TRON Energy and Bandwidth or EVM gas for settlement transactions it broadcasts. A buyer’s first on-chain Permit2 approval is a separate transaction and requires network resources or applicable approval sponsorship. With TRON `exact_gasfree`, the GasFree provider pays the network costs and charges the buyer’s GasFree account a relayer fee in the payment token.
 
 **3️⃣ Extremely simple integration architecture**
 
@@ -55,7 +55,9 @@ Official Facilitator can stably handle payment requests in a production environm
 
 To call the Official Facilitator, you only need to configure the official **Facilitator service address** `https://facilitator.bankofai.io` on the server-side.
 
-> ⚠️ **Note**: This address is a server-side endpoint for API calls, not a webpage for browser access. Opening it directly in a browser will not display any content.
+Use `GET https://facilitator.bankofai.io/health` to check that the API process is responding. It returns HTTP `200` and `{"status":"ok"}` even while resource sponsoring is recovering. For Nile approval sponsoring, check `GET /sponsoring/ready?network=tron:3448148188` on the same host. It returns `200` when ready and `503` otherwise.
+
+To check which build served your request, run `curl -si https://facilitator.bankofai.io/health` and inspect the headers. An instance running v2.3.6 returns `X-Facilitator-Version` and, when a valid build revision is available, `X-Facilitator-Revision`.
 
 Official Facilitator supports **two calling modes**.
 
@@ -64,7 +66,7 @@ Official Facilitator supports **two calling modes**.
 | **Anonymous Mode** | Official service: 10 requests per IP per minute, counted separately for `/verify` and `/settle`. This is also the self-hosted default when `rate_limit.anonymous` is omitted (configurable). | No API Key required, suitable for local development and functional testing |
 | **API Key Mode** | Official service: 1000 requests per API Key per minute, counted separately for `/verify` and `/settle`. Self-hosted deployments use the same default when `rate_limit.authenticated` is omitted (configurable). | API Key required, suitable for production environments and high-frequency payment requests |
 
-The calling methods for both modes are exactly the same, but they differ in **identity recognition and interface rate limiting strategies**.
+The Facilitator uses a recognized `X-API-KEY` to identify the seller and apply the corresponding access rules and rate limits.
 
 > **Counters are per instance.** The official production config uses `rate_limit.store: memory`, so each facilitator instance keeps its own counters; requests that land on different instances are not counted against one shared total. Self-hosted deployments default to the same in-memory store — set `rate_limit.store: redis` (with `redis_url`) to share counters across replicas.
 
@@ -72,31 +74,17 @@ The calling methods for both modes are exactly the same, but they differ in **id
 
 ### Anonymous Calling Mode
 
-If the request **does not carry an API Key**, the Facilitator will treat the request as an **anonymous request**.
-
-In anonymous mode:
-
-- The `/verify` and `/settle` interfaces are **rate-limited**, each with its own counter
-- The **official service allows 10 requests per IP per minute** on each of them — the same as the self-hosted default when `rate_limit.anonymous` is omitted; this limit is configurable.
-
-This mode is mainly used for:
-
-- Local development
-- SDK debugging
-- Feature verification
-- Low-frequency testing
-
-Anonymous call example:
+Ordinary payments can use `POST /verify` and `POST /settle` anonymously. The official service limits each endpoint to 10 requests per IP per minute. You can also check supported networks and schemes anonymously.
 
 ```bash
-curl -X POST https://facilitator.bankofai.io/settle \
-  -H "Content-Type: application/json" \
-  -d '{ ... }'
+curl --fail --silent --show-error https://facilitator.bankofai.io/supported
 ```
 
-Although anonymous mode can call all core interfaces normally, due to the low per-IP limit on `/verify` and `/settle`, it is **not suitable for production environments**.
+The official Nile USDT approval resource sponsoring feature requires a recognized key. An anonymous sponsorship request receives HTTP `403` with `sponsor_auth_required`. A recognized key is also required for the seller feed at `GET /payments`. Lookups by transaction hash or by `network` and `nonce` can be made anonymously.
 
-If your application needs to handle real user payments or higher frequency requests, it is recommended to use **API Key calling mode**.
+The service checks the extension on the signed payment payload. When the payer already has enough Permit2 allowance, the TRON client extension removes the sponsorship declaration before sending the payment. That ordinary payment can use the anonymous limit even if the route advertised sponsoring.
+
+On `/settle`, a `403 sponsor_auth_required` response also carries `Retry-After: 15`. Supply a recognized key before retrying that request.
 
 ---
 
@@ -108,28 +96,22 @@ In API Key mode, the request needs to carry `X-API-KEY` in the HTTP Header:
 X-API-KEY: your_api_key_here
 ```
 
-Call example:
+Set `FACILITATOR_API_KEY` in Bash as shown in [step 4.3 of the seller quickstart](../getting-started/quickstart-for-sellers.md#43-wire-the-api-key-into-your-server), then query the latest seller record in the same shell. A recognized key for a seller with no records returns `[]`.
 
 ```bash
-curl -X POST https://facilitator.bankofai.io/settle \
-  -H "X-API-KEY: your_api_key_here" \
-  -H "Content-Type: application/json" \
-  -d '{ ... }'
+printf 'X-API-KEY: %s\n' "$FACILITATOR_API_KEY" |
+  curl --fail-with-body --silent --show-error --header @- 'https://facilitator.bankofai.io/payments?limit=1'
 ```
 
-When the Facilitator recognizes the API Key:
+With curl 7.76.0 or later, this command keeps the JSON body on HTTP errors and exits with code 22. For the seller feed, `400 missing_identity_or_auth` means the request has no recognized seller key. A keyed request can instead receive `503 api_key_auth_unavailable` while the key cache is unavailable.
 
-- On the official service, the `/verify` and `/settle` limits each increase to **1000 requests per API Key per minute**
-
-This means your service can support **production-level payment throughput**.
-
-Therefore, it is **strongly recommended to apply for and configure an API Key** in a real business environment.
+With a recognized key, the official service allows 1,000 requests per key per minute on each of `/verify` and `/settle`. For production services, configure a key to use this higher limit and retrieve seller-scoped records.
 
 ---
 
 ### Key refreshes and temporary authentication failures
 
-Facilitator v2.3.2 reads active keys from DevCenter into a cache; the built-in production configuration refreshes it every **5 seconds**. Both key creation and deletion affect authentication after the next successful refresh, rather than immediately. Each process refreshes independently; replicas need not apply changes together, and database read time also affects the delay.
+The Facilitator reads active keys from DevCenter into a cache; the built-in production configuration refreshes it every **5 seconds**. Both key creation and deletion affect authentication after the next successful refresh, rather than immediately. Each process refreshes independently; replicas need not apply changes together, and database read time also affects the delay.
 
 While the cache is fresh, incorrect keys, keys not yet synced, and revoked keys after syncing are treated as anonymous rather than uniformly rejected with HTTP 401. A successful call does not prove that a key was recognized. In particular, transaction-hash and authorization-identity lookups apply seller filtering only for a **valid, recognized key**.
 
@@ -173,7 +155,7 @@ Open your browser and visit [https://admin-facilitator.bankofai.io](https://admi
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_1.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator login page with the TronLink wallet option"
     width="100%"
     height="30%"
   />
@@ -183,42 +165,42 @@ Open your browser and visit [https://admin-facilitator.bankofai.io](https://admi
 
 The page will prompt you to select a wallet, click **TronLink**. Depending on your wallet status, the subsequent process will vary slightly:
 
-- **Wallet not logged in**: TronLink will first pop up a password input box. After entering the password to unlock, the wallet selection pop-up will appear again. Continue to click **TronLink**, and then an authorization confirmation window will pop up.
+- **Wallet not logged in**: TronLink will first pop up a password input box. After entering the password to unlock, the wallet selection pop-up will appear again. Continue to click **TronLink**, and then a message-signing prompt will pop up.
 
     <div style={{ textAlign: 'left' }}>
     <img
         src={require('./images/facilitator_2.jpg').default}
-        alt="RangeOrder1"
+        alt="TronLink password prompt to unlock the wallet"
         width="40%"
         height="30%"
     />
     </div>
 
-- **Wallet logged in**: After clicking TronLink, the authorization confirmation window will pop up directly.
+- **Wallet logged in**: After clicking TronLink, the message-signing prompt will pop up directly.
 
-**Step 3: Confirm authorization**
+**Step 3: Sign the login message**
 
-In the pop-up authorization window, confirm to authorize the wallet to the Facilitator service.
+Review the Facilitator login message in TronLink and click **Sign** to verify your wallet address.
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_3.jpg').default}
-    alt="RangeOrder1"
+    alt="TronLink message-signing prompt for Facilitator login"
     width="40%"
     height="30%"
   />
 </div>
 
-> **Note**: This authorization is only for identity verification and will not deduct funds from your wallet or transfer any assets.
+> The wallet signs this login message off-chain. Signing it costs no TRX and transfers no assets.
 
 **Step 4: Enter Dashboard**
 
-After successful authorization, you will automatically jump to the Dashboard interface. Here you can see the account overview and API Key management entry.
+After signing in, you will automatically jump to the Dashboard interface. Here you can see the account overview and API Key management entry.
 
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_4.jpg').default}
-    alt="RangeOrder1"
+    alt="Facilitator dashboard with the Create API Key button"
     width="100%"
     height="30%"
   />
@@ -231,7 +213,7 @@ Click the **"Create API Key"** button on the page. The system will pop up a conf
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_5.jpg').default}
-    alt="RangeOrder1"
+    alt="API key creation dialog with Copy and Confirm controls"
     width="100%"
     height="30%"
   />
@@ -249,7 +231,7 @@ After clicking **"Confirm"**, you will return to the Dashboard page, and the API
 <div style={{ textAlign: 'left' }}>
   <img
     src={require('./images/facilitator_6.jpg').default}
-    alt="RangeOrder1"
+    alt="Dashboard with a hidden API key and options to view, copy or delete it"
     width="100%"
     height="30%"
   />
@@ -266,13 +248,13 @@ After clicking **"Confirm"**, you will return to the Dashboard page, and the API
 | GET | `/health` | Service health check |
 | GET | `/supported` | Query supported payment capabilities and configurations |
 | POST | `/verify` | Verify payment payload validity (**rate-limited**) |
-| POST | `/settle` | Perform on-chain settlement (**rate-limited**)|
+| POST | `/settle` | Settle an authorized payment (**rate-limited**). A verified TRON `upto` payment with zero usage succeeds without a transaction. |
 | GET | `/payments/tx/{tx_hash}` | Query payment records by settlement transaction hash |
-| GET | `/payments?network=&nonce=[&asset=&payer=]` | Query payment records by the on-chain authorization identity |
+| GET | `/payments?network={network}&nonce={nonce}` | Query payment records by the on-chain authorization identity |
 | GET | `/payments` | Authenticated seller's settlement feed (`?limit=&offset=`; `limit` defaults to `50` and is capped at `200` — a larger value is silently reduced to `200`, not rejected; `offset` defaults to `0`) |
-| GET | `/sponsoring/ready` | TRON approval resource sponsoring readiness (`?network=` checks one network); HTTP `200` when ready, `503` otherwise (booting, recovering, degraded, or sponsoring disabled) |
+| GET | `/sponsoring/ready` | TRON approval sponsoring readiness. For Nile, use `?network=tron:3448148188`. Omit the parameter to check all configured sponsoring networks. Returns `200` if at least one network is checked and all are ready, or `503` otherwise. An empty or unconfigured network returns `mode: "DISABLED"`. |
 
-> There is **no** `/fee/quote` endpoint, and the schemes carry no facilitator fee. Rate limiting applies to `/verify` and `/settle` (separate counters); other interfaces are not rate-limited. A request over the limit receives HTTP `429` with `{"error":"rate_limit_exceeded"}` and a `Retry-After` header.
+> There is **no** `/fee/quote` endpoint, and the schemes carry no facilitator fee. The Facilitator counts `/verify` and `/settle` separately. GasFree proxy routes can also return a rate limit from their upstream relayer. A request that exceeds the Facilitator’s own limit receives HTTP `429` with `{"error":"rate_limit_exceeded"}` and a `Retry-After` header.
 
 ### Networks and schemes the official service settles
 
@@ -282,31 +264,43 @@ After clicking **"Confirm"**, you will return to the Dashboard page, and the API
 | `eip155:56` (BSC) · `eip155:97` (BSC testnet) | mainnet · testnet |
 | `eip155:8453` (Base) · `eip155:84532` (Base Sepolia) | mainnet · testnet |
 
-Each of these networks registers `exact`, `upto`, and `batch-settlement`; TRON additionally registers `exact_gasfree` where the service holds GasFree relayer credentials (TRON Mainnet and Nile). Query `/supported` for the authoritative list of the deployment you are pointing at. TRON networks are reported with decimal CAIP-2 identifiers; the older hex forms (`tron:0x2b6653dc`, `tron:0xcd8690dc`) are still accepted as input aliases.
+Each of these networks registers `exact`, `upto`, and `batch-settlement`. TRON Mainnet and Nile also register `exact_gasfree` when the service has GasFree relayer credentials.
+
+For `POST /verify` and `POST /settle`, use the decimal TRON network ID from the deployment’s `GET /supported` response in both `paymentRequirements.network` and `paymentPayload.accepted.network`. For Nile, use `tron:3448148188`. The self-hosted YAML configuration accepts the legacy spelling `tron:0xcd8690dc`, but a payment request using that ID fails to match the registered Nile scheme.
 
 `/supported` lists two extensions:
 
-- `erc20ApprovalGasSponsoring` — registered for every EVM network the service serves (BSC and Base).
+- `erc20ApprovalGasSponsoring` is registered for BSC and Base. With the v2.3.6 implementation, the Facilitator broadcasts the buyer’s signed approval and then submits settlement from its own wallet. Each sender pays gas for its transaction.
 - `trc20ApprovalResourceSponsoring` — TRON approval resource sponsoring is enabled **on Nile only**, for the configured asset (Nile USDT), and **requires an API Key**. An anonymous request that carries the extension is rejected with `sponsor_auth_required`; an authenticated request for TRON Mainnet is rejected with `sponsor_network_disabled`. `GET /sponsoring/ready` reports whether the sponsoring runtime is ready.
 
-Either sponsorship only kicks in when the resource server declares the extension on the route.
+To offer approval sponsorship to SDK clients, declare the corresponding extension on the route. The client discovers it in `PAYMENT-REQUIRED`. The Facilitator checks the submitted sponsorship request against its own configuration.
 
 ### Payment Record Query
 
-The `/payments/tx/{tx_hash}` and `/payments?network=&nonce=[&asset=&payer=]` interfaces return a JSON array sorted in reverse chronological order. Records are keyed on the on-chain authorization identity rather than a client-supplied payment ID. Each record contains:
+Only `/settle` writes payment records. A recorded attempt has `status: "success"` or `status: "failed"`. If the SDK returns `settlement_pending`, the row has `status: "failed"` and `errorReason: "settlement_pending"`.
+
+Some requests return before a record is written. For example, a Permit2 preflight rejection with `permit2_nonce_consumed` and an empty transaction returns HTTP `200` without adding a row. If saving a settlement result fails, `/settle` still returns that result. The hash lookup can return `404` and the seller feed can omit a successful payment. If the receipt includes a transaction ID, check it on the payment network before retrying.
+
+Use `GET /payments/tx/{tx_hash}` to look up a transaction. For an authorization lookup, send nonempty `network` and `nonce` values to `GET /payments`, with optional `asset` and `payer` filters. If all four filters are empty, a recognized key selects the seller feed. Use the values exactly as recorded, including the TRON network ID spelling and address case. Both lookups return HTTP `404` when no records match. A match returns a JSON array, most recently inserted first, with the following fields.
 
 - `network` — CAIP-2 network identifier
 - `scheme` — Payment scheme (e.g. `exact`)
-- `asset` — Token contract address
-- `payer` — Payer address
-- `nonce` — Authorization nonce
-- `amount` — Settled amount (atomic units)
-- `txHash` — On-chain transaction hash
-- `status` — `"success"` or `"failed"`
+- `asset` — Token contract address, or `null`
+- `payer` — Payer address. An unidentified payer can be `null` or an empty string (`""`)
+- `nonce` — Authorization nonce, or `null`
+- `amount` — Amount in atomic units as a string. A successful TRON batch `claim` returns `""` because it records a claim without transferring funds. If the mechanism omits the amount, the record uses the requested amount, including for a failed attempt. An unstorable value becomes `null`. For `exact_gasfree`, the row records the quoted amount. The standard client signs that amount, but a custom client can sign a larger `payload.gasfree.value`. The relayer submits the signed value. The separately signed `maxFee` caps the relayer fee. Reconcile the actual transfer and fee from the confirmed transaction.
+- `txHash` — Transaction hash if available, otherwise `null`. For a verified TRON `upto` payment with zero usage, the row has `status: "success"`, `amount: "0"`, and `txHash: null`. Use the payment’s network and authorization nonce to find it.
+- `status` — Outcome of this attempt, `"success"` or `"failed"`
 - `errorReason` — Failure reason (when applicable)
 - `createdAt` — Timestamp
 
-> When a valid API Key recognized by Facilitator is provided, these interfaces only return payment records associated with your account; you will not see data from other sellers.
+For TRON `batch-settlement`, a successful deposit row records the full deposit in `amount`. For example, if the buyer deposits `5000` atomic units and the first request costs `1000`, the resource server’s receipt reports `extra.chargedAmount: "1000"`. Later off-chain voucher charges appear only in the resource server’s records and receipts. Use those per-request charges when totaling usage.
+
+For `exact_gasfree`, a nonce belongs to one account. To find a buyer’s attempts, pass the signed `payload.gasfree.user` as `payer` and `accepted.asset` as `asset` along with `accepted.network` and `payload.gasfree.nonce`. A network and nonce alone can match another buyer of the same seller. Retries can leave multiple records for the same authorization.
+
+For `errorReason: "settlement_pending"`, check the original transaction receipt when `txHash` is present. With `exact_gasfree`, the relayer may already have accepted the payment while `txHash` is still `null`. If the `/settle` response includes `extra.gasfreeTraceId`, save it. The payment record omits the trace ID. When the facilitator exposes the GasFree proxy for that relayer, query `GET /{profile}/api/v1/gasfree/{traceId}` with `mainnet` or `nile` to match the payment. Check the on-chain receipt once `data.txnHash` appears, or give the trace ID to the provider if the outcome is unclear.
+
+> The seller feed lists records created with that seller’s recognized key on `POST /settle`. An anonymous settlement stays outside the feed even if the seller owns the receiving address. `limit` and `offset` apply only to the feed. An empty page returns HTTP `200` with `[]`.
 
 :::danger Without an API Key
 The `tx_hash` and `network` + `nonce` lookups add **no seller filter** when the request is anonymous, so the response may include records bound to a seller — anyone holding an exact identifier can resolve the corresponding record. The `/payments` list endpoint still requires authentication, so there is no unauthenticated listing endpoint; but these lookups are not rate-limited either (the official service's 10-requests-per-IP-per-minute anonymous limit covers `/verify` and `/settle` only), and settlement tx hashes are public on-chain data. Treat settlement metadata as effectively public rather than seller-private.
@@ -320,7 +314,7 @@ The `tx_hash` and `network` + `nonce` lookups add **no seller filter** when the 
 
 **Q: Can it run normally without configuring an API Key?**
 
-Yes, it can run, but the official service limits `/verify` and `/settle` to 10 requests per IP per minute each — the same as the self-hosted default when `rate_limit.anonymous` is omitted, which is configurable. Anonymous access is only suitable for testing; any real traffic must be configured with an API Key.
+Yes. Ordinary payments can be verified and settled within the anonymous rate limit. The official Nile USDT approval resource sponsoring feature and the seller feed require a recognized API key.
 
 **Q: Does the API Key expire?**
 
@@ -336,7 +330,7 @@ After logging in to the admin backend, click **Delete** on the Dashboard to dele
 
 **Q: Will Facilitator hold my funds?**
 
-No. Facilitator only performs verification and on-chain operations. Funds flow directly from the buyer to your receiving address, without passing through any escrow accounts.
+The Facilitator verifies payments and submits transactions. With `exact` and `upto`, settlement pays your receiving address directly. With `batch-settlement`, the buyer funds an on-chain channel contract. Claims record the amount owed, and the contract pays the receiver at settlement.
 
 ---
 

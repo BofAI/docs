@@ -17,13 +17,13 @@ This is far too much overhead for users who simply want to check a balance.
 
 ### Key Advantages
 
-**1. No private key exposure risk**
+**1. Public queries work without a signing wallet**
 
-Since the cloud service is read-only, you never need to provide a wallet private key or mnemonic. This fundamentally eliminates risks like key leakage and config files accidentally committed to Git. It's especially convenient for team collaboration — any member can connect directly without key distribution or management concerns.
+To look up balances, transactions, or contract state, supply the public identifier. The server also classifies `generate_account` as read-only because it generates a new keypair offline. That tool returns the new private key to the MCP client. For a signing wallet, use the wallet setup in [Local Private Deployment](./LocalPrivatizedDeployment.md).
 
 **2. Official maintenance and continuous updates**
 
-The cloud service is maintained by the official team. Its deployed version is separate from both the source tag and npm `latest`; check the server information at `https://tron-mcp-server.bankofai.io/` for the advertised version. Maintenance includes:
+The cloud service is maintained by the official team. To check the deployed version, connect your MCP client to `https://tron-mcp-server.bankofai.io/mcp` and read `result.serverInfo.version` in the response to `initialize`. For a health check, send `GET /health` to the same host. Maintenance includes:
 
 - Updates with new tools and features
 - Adaptations for underlying TRON network upgrades
@@ -45,56 +45,49 @@ The official cloud service only provides **read-only access**. It does **not sup
 
 ## How to Connect
 
-We provide three installation methods. **Pick the one that matches your level of comfort** — the conversational install is the easiest; the interactive install gives you the most control.
+If your client accepts a remote MCP URL, enter `https://tron-mcp-server.bankofai.io/mcp` in its MCP settings using Streamable HTTP. The following project setup examples use `add-mcp` 2.6.1 with Node.js and `npx`.
 
 ### Method 1: Conversational Install (Easiest)
 
-If you're already using an AI Agent that can run shell commands (OpenClaw, a Telegram bot, web chat, Claude Code, Cursor, etc.), you can install everything by **simply chatting with the AI** — no need to open a terminal yourself, no manual file copying.
+Give the following request to your assistant in the intended project.
 
-:::tip Prerequisite
-**Node.js is required** on the machine where the AI Agent runs (the Agent uses `npx` under the hood). If Node.js isn't installed yet, grab the LTS installer from [nodejs.org](https://nodejs.org) — install once, double-click and follow the prompts.
-:::
+```text
+In this project, run npx --yes add-mcp@2.6.1 list -a codex.
+If https://tron-mcp-server.bankofai.io/mcp is already registered, show its entry.
+For a new entry use the command below. If tron-mcp-server is taken, append --name with an unused name before running it.
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
+List the Codex servers again and show the saved name and URL.
+```
 
-**How it works:**
-
-1. Open your AI Agent chat
-2. Copy and paste the following prompt:
-
-   ```
-   Run npx add-mcp https://tron-mcp-server.bankofai.io/mcp -y to install the TRON MCP Server.
-   Note: Please install to the MCP config of the current Agent.
-   ```
-
-3. The AI handles the entire flow automatically:
-   - Detects the remote MCP service URL
-   - Auto-detects which AI client is currently running
-   - Writes the `tron-mcp-server` entry into the right MCP config file (no manual JSON editing)
-   - Reports back with a ✅ confirmation when done
-
-Once the AI confirms the install, the TRON MCP Server is ready — you can start asking questions right away.
-
-:::tip Why this is the recommended path for beginners
-You don't need to know what `npx`, `npm`, or "MCP config file" means. The AI handles every step including selecting the right config path for your client.
-:::
+For Claude Code, replace `codex` with `claude-code` in the commands. For Cursor, use `cursor`. Run the commands in the project you will open with that client.
 
 ### Method 2: Quick Auto-Install (Command Line)
 
-If you have Node.js installed and prefer the command line, run the following directly in your terminal:
+First run `npx --yes add-mcp@2.6.1 list -a codex` in the project. The install command below replaces the entire `tron-mcp-server` entry if that name already exists, including a local launch command or custom headers. Reuse an existing entry for this URL. To keep a different server under that name, add `--name tron-cloud` to the install command after checking that `tron-cloud` is free.
 
 ```bash
-npx add-mcp https://tron-mcp-server.bankofai.io/mcp -y
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
+npx --yes add-mcp@2.6.1 list -a codex
 ```
 
-The `-y` flag skips all interactive prompts. add-mcp then writes project-level config in the current directory: for the AI tools it detects there (from marker folders and files such as `.claude`, `.cursor`, `.vscode` or `.mcp.json`), or, if it detects none, for every tool that supports a project config. When it finishes it prints `Installation complete` and the agents it installed to.
+The `-a` option selects the target client explicitly. With only `-y`, the installer detects project markers and can select multiple clients. In a project with no markers it considers all clients with project configuration support. The following paths are relative to the directory where you run the command.
 
-Once installation is complete, you can start interacting with the TRON blockchain via TRON MCP Server.
+| Target client | Agent ID for `-a` | Project configuration |
+| --- | --- | --- |
+| Codex | `codex` | `.codex/config.toml` |
+| Claude Code | `claude-code` | `.mcp.json` |
+| Cursor | `cursor` | `.cursor/mcp.json` |
+
+The list command reads the configuration. Open or reload the project in the selected client and run the query below to test the connection.
+
+When installing to several clients, check the result for each one. An `Installed with errors` summary and exit code 1 can follow a successful write to one client. List the servers for each target, fix the failed configuration and retry only that client with `-a`.
 
 ### Method 3: Interactive Install (Most Control)
 
-If you want to choose which AI tools to install to, remove the `-y` flag:
+Run the installer in a terminal to select the clients and review the configuration before saving.
 
 ```bash
-npx add-mcp https://tron-mcp-server.bankofai.io/mcp
+npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp
 ```
 
 :::tip
@@ -184,7 +177,7 @@ When connected via the official cloud service, you can use all **read-only** too
 
 | Category | Example Capabilities |
 | :--- | :--- |
-| Balance Queries | Query TRX balance, TRC20 token balance, all token holdings |
+| Balance Queries | Query an address’s TRX balance, check a specific TRC20 balance, or list the TRC20 balances returned by TronGrid |
 | Transaction Queries | Look up transaction details, receipts, resource consumption |
 | Block Data | Query by block number, by hash, latest block, batch queries |
 | Account Info | Account details, resources, delegation info, bandwidth/energy |

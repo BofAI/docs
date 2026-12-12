@@ -4,58 +4,31 @@
 Use wallet-cli as the official wallet entry point. See the [Wallet CLI guide](/wallet-cli/) for payment and recharge commands. Available Skills depend on the selected release.
 :::
 
-Welcome to BANK OF AI SKILLS!
-
-In the past, exploring Web3 was a grind full of barriers: watching charts, calculating slippage, switching wallets, checking contracts... one wrong step and you'd hit an error. We decided to put an end to that hassle.
-
-In a nutshell, BANK OF AI SKILLS is a set of **"AI skill packs"** purpose-built for the TRON ecosystem. Ordinary AI tends to fumble complex Web3 trades — blindly copying steps and riddled with errors. Our Skills provide the AI Agent with a set of **"standardized workflows"** — like having a personal trader who already comes with hands-on experience in DEX trading, contract lookup, and perpetual swaps. Just chat naturally, and from pre-flight checks and parameter calculations to transaction bundling — all the error-prone grunt work — Skills automatically orchestrate everything flawlessly behind the scenes.
+BANK OF AI SKILLS gives compatible AI assistants workflows for TRON. Each Skill identifies the tool and credentials it needs and explains how to query data, preview a transaction, or execute it.
 
 ---
 
 ## 🌟 Why You Need Professional Skills
 
-Today's AI chatbots are smart — if you push them to write a transfer script or hook them up to an API to try their luck on-chain, they can pull it off. But if you actually let them loose on your real money without guardrails, it often turns into a disaster.
-
-In the high-stakes reality of Web3 trading, an AI needs more than "smart and capable" — it must "know the business" and be "absolutely reliable." The core edge of BANK OF AI SKILLS is that we took a regular copy-paste AI and upgraded it into a **Web3 personal assistant** with built-in error prevention, deep business workflow expertise, and strict risk control guardrails.
-
-With Skills, your AI gains decisive advantages:
-
-| Real Trading Pain Point | ❌ Regular AI Chatbot | 🦸‍♂️ With BANK OF AI SKILLS (personal assistant) |
-| :--- | :--- | :--- |
-| **Complex trade execution** (error prevention & SOP) | Guesses its way through, easily gets stuck. It can handle single-step commands, but for complex swaps, it often doesn't know you need to Approve first — leading to blind operations and error crashes. | Built-in "veteran driver navigation." Enforces the perfect sequence: check balance → verify approval → get quote → confirm → execute. Never misses a step. |
-| **Fund safety & risk control** (blow-up prevention) | Blindly obedient, no guardrails. It doesn't understand financial common sense — if you casually say "open 100x leverage," it will generate that dangerous command without hesitation. | Built-in "business-level safety locks." Hard-coded risk limits (e.g., max 20x leverage, mandatory stop-loss) — dangerous operations get blocked on the spot. |
-
-**In one sentence:** A regular AI is a straight-A "top student" on paper, but full of holes the moment it hits real operations. An AI with BANK OF AI SKILLS is like a seasoned pro who already comes with DEX trading, contract lookup, and perpetual swap skills — never makes rookie mistakes, and proactively steers you away from pitfalls. You just order in plain language, and it handles everything.
+The `wallet-cli` Skill defines how to preview and confirm mainnet transfers and DeFi writes. The SunPerp Skill checks leverage settings and opening-order stop-losses. Each uses its own commands, credentials, and configuration.
 
 ### 🎬 Real Scenario: You Want to "Buy Some TRX with 50 USDT"
 
-Let's say you give the AI the simplest possible command: "Buy some TRX with 50 USDT."
+> Use wallet-cli to swap 50 USDT for TRX on mainnet. Show me the preview first.
 
-**❌ With a regular AI:**
-
-It hears the command and might generate a chunk of buggy code, or blindly try its luck on-chain. The result is usually **BOOM — transaction failed.** Then it throws a wall of incomprehensible error messages at you (something like `transfer amount exceeds allowance`).
-
-Why? Because in the Web3 world, you must **"Approve"** a token before spending it. A regular AI has plenty of IQ but zero "industry common sense" — it skips the prerequisite step, crashes, and leaves you staring at gibberish.
-
-**✅ With BANK OF AI SKILLS installed:**
-
-After receiving your command, it doesn't just execute — it automatically runs through a standard operating procedure behind the scenes. Here's what your experience looks like:
-
-1. **Auto balance check:** "Boss, I checked — you have 100 USDT in your wallet. Plenty of funds."
-2. **Preemptive troubleshooting:** "Your USDT allowance for Permit2 doesn't cover this amount — the swap will send that approval automatically before it trades."
-3. **Precise quote:** "At the latest price, 50 USDT gets you roughly 350 TRX. I've set 1% slippage protection. Ready to buy?"
-
-In this scenario, you said one sentence, and the Skill quietly handled the steps behind the scenes: check the balance covers it → validate the pair and slippage → fetch a fresh quote → show you the bill and wait for your confirmation, with the TRC-20 approval to Permit2 (for the swap amount, whenever the current allowance is too low) handled automatically by the underlying CLI. That's the difference between a **"regular chatbot AI"** and a **"professional Web3 butler."**
+1. The assistant runs `wallet-cli sunswap swap USDT TRX 50 --network mainnet --dry-run -o json`. The CLI checks the input balance and returns the expected and minimum TRX output. The default slippage tolerance is 0.5%.
+2. For this router swap, the CLI checks the USDT allowance for Permit2. If the allowance is too low, the preview lists the approval it needs for the swap amount, here 50 USDT.
+3. The assistant shows the network, amount, minimum output, and any approvals, then waits for confirmation. To keep a specific minimum across preview and execution, use `--min-out` in SUN, the smallest unit of TRX. [Wallet CLI command reference](/wallet-cli/command-reference/#tron-transaction-execution)
 
 ---
 
-## 🛡️ Your Assets Are Absolutely Safe with Skills
+## 🛡️ Using Skills with your wallet {#️-your-assets-are-absolutely-safe-with-skills}
 
 **"Can Skills spend my money without permission?"**
-No. Every operation that involves spending money has a built-in **intercept-confirm mechanism** — the AI pauses first and shows you the full "bill": how much, where to, which chain, estimated fees. **Nothing happens until you explicitly say "yes."** Think of it as a diligent assistant who needs your signature on every expense report.
+For mainnet transfers and trades, the `wallet-cli` Skill shows a preview and asks you to confirm. On Nile and Shasta, a clear request can authorize a single ordinary transfer. High-risk operations such as account permission changes require confirmation on every network. [Skill catalog](./BANKOFAISkill.md#wallet-cli).
 
 **"Will installing lots of Skills slow things down?"**
-No. Skills use an **on-demand, lightweight architecture** — the AI only loads a "table of contents" at startup (like glancing at labels on a bookshelf). It reads the full skill content only when you actually use it. Hundreds of Skills? Still lightning fast.
+Clients that support on-demand loading first read Skill names and descriptions, then load the full instructions when a Skill is selected. Startup overhead depends on the client and the number of installed Skills.
 
 ---
 
@@ -65,12 +38,12 @@ Skills covering the most common TRON scenarios — the table below shows everyth
 
 | Skill | What it does | Try saying |
 | :-- | :-- | :-- |
-| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | Standalone TRON wallet toolbox — transfers, staking, voting, contracts, signing, chain queries via the pinned `wallet-cli` npm package; agent runs pass passwords via stdin only and wallet admin stays human-only | "Check my account balance and staking state on Nile with wallet-cli" |
+| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | Transfers, staking, voting, contract calls, signing, chain queries, SunSwap, and SunPump via the pinned `wallet-cli` npm package. For software accounts, the agent passes the signing password via `--password-stdin`. Confirm Ledger signatures on the device. Run `import` (all subcommands), `backup`, `delete`, and `change-password` yourself. | "Check my account balance and staking state on Nile with wallet-cli" |
 | 💱 [sunswap](./BANKOFAISkill.md#sunswap)<br/>`sunswap-dex-trading` | Check prices, compare rates, swap tokens in one go | "How much TRX can I get for 100 USDT?" |
 | 🚀 [sunpump-agent-skill](./BANKOFAISkill.md#sunpump-agent-skill)<br/>`sunpump-meme-token-toolkit` | Launch a meme token in one sentence, trade and track SunPump (TRON mainnet only; creation needs no wallet) | "Launch a meme token on SunPump" |
-| 📈 [sunperp-skill](./BANKOFAISkill.md#sunperp-skill)<br/>`sunperp-perpetual-futures-trading` | SunPerp perpetuals — market data, open/close positions; built-in guardrails: ≤20x leverage, mandatory stop-loss | "Open a 5x long with a 5% stop-loss" |
-| 🕵️ [tronscan-skill](./BANKOFAISkill.md#tronscan-skill)<br/>`tronscan-data-lookup` | Look up accounts, transactions, token safety; read-only, free, zero risk | "Is that new token whale-controlled?" |
-| 💵 [usdd-skill](./BANKOFAISkill.md#usdd-skill)<br/>`usdd-just-protocol` | 1:1 USDT ↔ USDD via the PSM (currently zero fee), read vault (CDP) positions | "Sell 1000 USDT for USDD via the PSM" |
+| 📈 [sunperp-skill](./BANKOFAISkill.md#sunperp-skill)<br/>`sunperp-perpetual-futures-trading` | Query market data and open or close positions. The Skill caps requested leverage changes at 20x by default. Opening orders require a stop-loss by default. | “Open a 5x long with a stop trigger 5% below the reference price” |
+| 🕵️ [tronscan-skill](./BANKOFAISkill.md#tronscan-skill)<br/>`tronscan-data-lookup` | Look up Mainnet accounts, transactions, and token holder distribution | “How much of this token do the ten largest addresses hold?” |
+| 💵 [usdd-skill](./BANKOFAISkill.md#usdd-skill)<br/>`usdd-just-protocol` | Read mainnet PSM fees, swap USDT and USDD, and query vault (CDP) positions | “Check PSM fees, then preview selling 1000 USDT for USDD” |
 
 ---
 
@@ -78,7 +51,7 @@ Skills covering the most common TRON scenarios — the table below shows everyth
 
 - **👶 I'm a total beginner:** Perfect! No more wrestling with candlestick charts, slippage settings, or gas fee calculations. Just tell the AI what you want in plain language — it does the hard work and feeds you the results.
 - **🕴️ I'm an experienced trader:** Tired of staring at screens all day? Let the AI batch-monitor data and calculate yields, freeing up your time and energy. You focus on strategy — let the AI handle the tedious execution.
-- **🍉 I just want to explore:** Absolutely fine! Read-only skills like [tronscan-skill](./BANKOFAISkill.md#tronscan-skill) are 100% free — no wallet needed, zero risk, full access to the Web3 magic.
+- **🍉 I just want to explore.** Use a public address to check balances, transactions, or token holders without connecting a wallet. [TronScan Skill](./BANKOFAISkill.md#tronscan-skill)
 
 ---
 

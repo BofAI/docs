@@ -8,6 +8,36 @@ description: 'SKILLS 的版本发布记录。'
 SKILLS 的版本发布记录。
 
 <div className="changelog-entry">
+<div className="changelog-date">2026-11-27</div>
+<div className="changelog-body">
+
+### 三个 Skill 的开发分支依赖更新
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span></div>
+
+`develop` 更新了 SunPerp、USDD 和 TronScan 的 Axios 依赖。快速入门分别说明了稳定版安装和开发分支锁文件的用法。[Skills 快速入门](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
+<div className="changelog-date">2026-11-18</div>
+<div className="changelog-body">
+
+### Skills 3.1.0 与 Wallet CLI 4.16.0
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span></div>
+
+- Skill 锁定 `@tron-walletcli/wallet-cli@4.16.0`，新增 SunSwap 换币与 V2/V3/V4 流动性，以及 SunPump 买卖与发币。独立 SunSwap 和 SunPump Skill 使用 `sun-cli` 1.2.2。
+- 补充等待确认、`--timeout`、结果不明确时的核对方式、授权交易 ID、`--api-key-stdin` 和 `sunswap swap --min-out`。网络未配置 TronGrid API Key 时逐条执行命令。
+- SunPerp 和 USDD 固定使用 TronWeb 6.5.1。内置 Node.js Skills 要求 `^22.23.4 || ^24.22.1 || >=26.12.1`。
+
+[Skills 快速入门](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/) · [Wallet CLI 命令参考](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">2026-10-27</div>
 <div className="changelog-body">
 

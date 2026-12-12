@@ -12,13 +12,13 @@ import TabItem from '@theme/TabItem';
 
 ## 2. Directory Structure
 
-- `docs/core-concepts/` — Protocol deep dives (HTTP 402, client-server model, Facilitator, wallet management, network support).
-- `docs/getting-started/` — Step-by-step guides for buyers and sellers (uses `<Tabs>` for multi-language examples).
-- `docs/index.md` — Landing page.
-- `docs/faq.md` — Frequently Asked Questions.
+- `docs/x402/core-concepts/` — Protocol deep dives (HTTP 402, client-server model, Facilitator, wallet management, network support).
+- `docs/x402/getting-started/` — Step-by-step guides for buyers and sellers (uses `<Tabs>` for multi-language examples).
+- `docs/x402/index.md` — Landing page.
+- `docs/x402/faq.md` — Frequently Asked Questions.
 - `sidebars.js` — Docusaurus sidebar configuration.
 - `docusaurus.config.js` — Main Docusaurus configuration file.
-- `docs/sdk-features.md` — Feature matrix for the TypeScript-only x402 SDK (`@bankofai/x402-tron` and `@bankofai/x402-tron-extensions` on the official `@x402/*` packages).
+- `docs/x402/sdk-features.md` — Feature matrix for the TypeScript-only x402 SDK (`@bankofai/x402-tron` and `@bankofai/x402-tron-extensions` on the official `@x402/*` packages).
 
 ---
 
@@ -86,7 +86,7 @@ Documentation must reflect code changes immediately. Follow these dependency map
 
 - **Network Identifier**: Base Mainnet must use canonical CAIP-2 ID `eip155:8453`.
 - **Settlement Asset**: Use official Base USDC at `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`.
-- **Payment Scheme**: Use `exact` with EIP-3009 authorization; do not describe Base USDC as Permit2.
+- Base USDC uses EIP-3009 for the documented `exact` flow and Permit2 for `upto`.
 - **Address Format**: Payout and token addresses use EVM hexadecimal (`0x`) format.
 - **Network Scope**: Production examples use Base Mainnet. Base Sepolia (`eip155:84532`) may appear only in explicit CLI/SDK testing documentation.
 
@@ -97,13 +97,13 @@ Documentation must reflect code changes immediately. Follow these dependency map
 
 ## 7. Key Files & Integration Points
 
-- `docs/index.md` — **Landing Page**
-- `docs/faq.md` — **FAQ**
+- `docs/x402/index.md` — **Landing Page**
+- `docs/x402/faq.md` — **FAQ**
 - `sidebars.js` — **Navigation Configuration** (must be updated when adding new pages)
 - `docusaurus.config.js` — **Main Site Configuration**
-- `docs/core-concepts/*.md` — **Conceptual Documentation**
-- `docs/getting-started/*.md` — **Quickstart Guides** (MDX files using Tabs)
-- `docs/sdk-features.md` — **Feature Matrix** (must be updated when SDK capabilities change)
+- `docs/x402/core-concepts/*.md` — **Conceptual Documentation**
+- `docs/x402/getting-started/*.md` — **Quickstart Guides** (MDX files using Tabs)
+- `docs/x402/sdk-features.md` — **Feature Matrix** (must be updated when SDK capabilities change)
 
 ---
 
@@ -136,7 +136,7 @@ Documentation must reflect code changes immediately. Follow these dependency map
 
 ## 11. SDK Feature Synchronization
 
-When SDK code changes in any of the following areas, you **must** update `docs/sdk-features.md` accordingly:
+When SDK code changes in any of the following areas, you **must** update `docs/x402/sdk-features.md` accordingly:
 
 - New mechanisms added under the `*/mechanisms/` directory.
 - New signers added under the `*/signers/` directory.
