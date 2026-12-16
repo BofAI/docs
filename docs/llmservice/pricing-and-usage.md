@@ -59,7 +59,8 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 | GLM-5.3 | `$1.40` | `$1.40` | `$0.28` | `$4.40` | - |
 | GLM-5.2 | `$1.40` | `$1.40` | `$0.28` | `$4.40` | - |
 | GLM-5.1 | `$1.40` | `$1.40` | `$0.28` | `$4.40` | - |
-| DeepSeek-V4.1-Flash | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.003`<br/>Peak `$0.006` | Off-Peak `$0.60`<br/>Peak `$1.20` | - |
+| [DeepSeek-V4.1-Flash-1017](./models/deepseek-v4-1-flash.md#versions-and-pricing) | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.003`<br/>Peak `$0.006` | Off-Peak `$0.60`<br/>Peak `$1.20` | - |
+| [DeepSeek-V4.1-Flash-1214](./models/deepseek-v4-1-flash.md#deepseek-v41-flash-1214) | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.003`<br/>Peak `$0.006` | Off-Peak `$0.60`<br/>Peak `$1.20` | - |
 | DeepSeek V3.2 | `$0.29` | `$0.29` | `$0.145` | `$0.44` | - |
 | DeepSeek-V4-Flash | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.003`<br/>Peak `$0.006` | Off-Peak `$0.60`<br/>Peak `$1.20` | - |
 | DeepSeek-V4-Flash-Vision-Exp | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.15`<br/>Peak `$0.30` | Off-Peak `$0.003`<br/>Peak `$0.006` | Off-Peak `$0.60`<br/>Peak `$1.20` | - |

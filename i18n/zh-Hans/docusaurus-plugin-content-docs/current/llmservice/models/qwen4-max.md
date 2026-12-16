@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # Qwen4-Max
 
@@ -6,24 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 Qwen4-Max 是阿里巴巴的旗舰模型，也是 Qwen4 系列的首款模型，融合推理、原生视觉理解与长任务执行能力，面向代码开发、专业知识工作、工程设计和科学探索等场景。
 
-<ActivityCard
-  variant="discount"
-  title="Qwen4-Max"
-  status="限时折扣"
-  detail="9 折"
->
-Qwen4-Max 的 Token 计费项按标准参考价的 90% 结算，包括输入、输出、两种时长的显式缓存写入和缓存读取。
-
-| 计费项 | 活动价格（USD / 1M Tokens） |
-| :--- | ---: |
-| 普通输入 | `$1.35` |
-| 输出 | `$4.05` |
-| 显式缓存写入（5 分钟） | `$1.6875` |
-| 显式缓存写入（1 小时） | `$2.70` |
-| 缓存读取（隐式或显式） | `$0.0675` |
-
-下方标准价格表及[定价与用量](../pricing-and-usage.md)价格总表继续展示原价。活动周期、具体适用规则及最终账单以平台页面展示为准。
-</ActivityCard>
+<ModelDiscount model="qwen4-max" />
 
 ## 核心特性
 

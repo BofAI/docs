@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # Qwen4-Max
 
@@ -6,24 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 Qwen4-Max is Alibaba's flagship model and the first release in the Qwen4 family, combining reasoning, native visual understanding, and extended task execution. It is designed for coding, professional knowledge work, engineering design, and scientific exploration.
 
-<ActivityCard
-  variant="discount"
-  title="Qwen4-Max"
-  status="Limited-Time Discount"
-  detail="10% OFF"
->
-Qwen4-Max token charges are billed at 90% of the standard reference price, including input, output, explicit cache writes for both lifetimes, and cache reads.
-
-| Billing Item | Promotional Price (USD / 1M Tokens) |
-| :--- | ---: |
-| Ordinary Input | `$1.35` |
-| Output | `$4.05` |
-| Explicit Cache Write (5 min) | `$1.6875` |
-| Explicit Cache Write (1 hour) | `$2.70` |
-| Cache Read (Implicit or Explicit) | `$0.0675` |
-
-The standard pricing table below and the [Pricing and Usage](../pricing-and-usage.md) table continue to show original prices. The promotion period, applicable terms, and final billing are subject to the platform display.
-</ActivityCard>
+<ModelDiscount model="qwen4-max" />
 
 ## Key Features
 

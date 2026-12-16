@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # GLM-5.2
 
@@ -6,20 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 GLM-5.2 is a GLM-family text foundation model developed by Z.AI and released on June 16, 2026. It is positioned for long-horizon coding and engineering tasks, with a 1M-token context window, 128K maximum output, and a `reasoning_effort` control for adjusting reasoning depth.
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.2"
-  status="Limited-Time Discount"
-  detail="60% of Standard Price"
->
-Offer starts August 12, 2026.
-
-**Eligibility:** This offer applies to GLM-5.2 requests made through the B.AI API and B.AI web app.
-
-For a limited time, eligible requests are billed at 60% of the standard reference price. The promotional prices per 1 million tokens are: Input `$0.84`, Cache Write `$0.84`, Cache Read `$0.168`, and Output `$2.64`.
-
-The pricing table on this page continues to show standard reference prices. Offer end time, eligibility, actual settlement price, and final billing are subject to the platform display and final billing records.
-</ActivityCard>
+<ModelDiscount model="glm-5-2" />
 
 ## Key Features
 

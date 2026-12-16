@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # GLM-5.3-Flash
 
@@ -6,16 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 GLM-5.3-Flash 是 Z.AI 于 2026 年 8 月 26 日发布的开放权重原生多模态模型，也是 GLM-5 系列的 Flash 级模型。该模型拥有 3200 亿总参数和 180 亿激活参数，支持 1M Token 上下文，并采用稀疏注意力与线性注意力相结合的混合架构，面向编程、Agent 和视觉知识工作负载。
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.3-Flash"
-  status="限时折扣"
-  detail="6 折"
->
-符合条件的 GLM-5.3-Flash API 和 Chat 使用按标准参考价的 60% 结算。
-
-下方价格表继续展示标准参考价。
-</ActivityCard>
+<ModelDiscount model="glm-5-3-flash" />
 
 ## 主要特性
 
@@ -58,7 +49,7 @@ GLM-5.3-Flash 是 Z.AI 于 2026 年 8 月 26 日发布的开放权重原生多�
 
 **Credits 结算：** B.AI 按照 `1 USD = 1,000,000 Credits` 换算，并从账户余额中扣除 Credits。
 
-**标准价格生效时间：** 上述价格自 2026 年 9 月 10 日 00:00（UTC+8）起生效。本次标准价格调整不影响当前活动；活动期间仍按活动规则结算，活动结束后按上述标准参考价结算。
+**标准价格生效时间：** 上述价格自 2026 年 9 月 10 日 00:00（UTC+8）起生效。
 
 :::info 价格说明
 文档中的模型价格以模型提供方官方原价为基准，作为 B.AI 平台的标准参考价。平台可能在此基础上提供折扣或限时活动，相关优惠将在[活动与调整公告](../promotions-and-pricing-notices.md)及网站的折扣分组中展示。具体适用价格、优惠规则及最终费用，以平台页面展示和实际账单为准。

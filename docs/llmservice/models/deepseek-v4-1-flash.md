@@ -1,33 +1,29 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # DeepSeek-V4.1-Flash
 
 ## Overview
 
-DeepSeek-V4.1-Flash is a native multimodal Mixture-of-Experts model released by DeepSeek on September 10, 2026. It combines a 552-billion-parameter backbone, a 1M-token context window, and a Causal Encoder-Decoder design that activates 8 billion parameters per token during prefill and 16 billion during decoding. On B.AI, use the model name `DeepSeek-V4.1-Flash`.
+DeepSeek-V4.1-Flash is a native multimodal Mixture-of-Experts model released by DeepSeek on September 10, 2026. It combines a 552-billion-parameter backbone, a 1M-token context window, and a Causal Encoder-Decoder design that activates 8 billion parameters per token during prefill and 16 billion during decoding.
 
 :::info B.AI model routing
 B.AI will progressively route requests made using the `DeepSeek-V4-Flash` and `DeepSeek-V4-Flash-Vision-Exp` model names to DeepSeek-V4.1-Flash. After routing takes effect, these requests are billed at the applicable DeepSeek-V4.1-Flash price.
 :::
 
-<ActivityCard
-  variant="discount"
-  title="DeepSeek-V4.1-Flash"
-  status="Limited-Time Discount"
-  detail="50% OFF"
->
+## Versions and Pricing {#versions-and-pricing}
 
-During the promotion, input, output, cache writes, and cache reads are billed at 50% of the applicable Off-Peak or Peak standard reference price. Promotional prices change in step with DeepSeek's time-based pricing.
+| Model version | API model ID |
+| :--- | :--- |
+| DeepSeek-V4.1-Flash-1017 | `deepseek-v4.1-flash` |
+| DeepSeek-V4.1-Flash-1214 | `deepseek-v4.1-flash-1214` |
 
-The promotional prices below are in USD per 1 million tokens.
+<ModelDiscount model="deepseek-v4-1-flash" />
 
-| Billing Period | Input | Cache Write | Cache Read | Output |
-| :--- | ---: | ---: | ---: | ---: |
-| Off-Peak | `$0.075` | `$0.075` | `$0.0015` | `$0.30` |
-| Peak | `$0.15` | `$0.15` | `$0.003` | `$0.60` |
+## DeepSeek-V4.1-Flash-1214
 
-The pricing table below continues to show standard reference prices. Actual settlement and final billing are subject to the platform display.
-</ActivityCard>
+DeepSeek released the 1214 update on December 14, 2026. It improves long-running agent tasks, can run independent tool calls in parallel to reduce wait time, and can build complete projects with less prompting. With a compatible agent framework and the required permissions, it can read the screen and carry out multi-step tasks in desktop apps. See the [DeepSeek release notes](https://api-docs.deepseek.com/news/news261214/).
+
+See the [B.AI model catalog](https://chat.b.ai/key) for current prices.
 
 ## Key Features
 
@@ -75,7 +71,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 **Credits settlement:** B.AI converts charges at `1 USD = 1,000,000 Credits` and deducts Credits from the account balance.
 
 :::info Pricing note
-The table shows the time-based standard reference price for DeepSeek-V4.1-Flash. Off-Peak prices are half of Peak prices. In Beijing Time (UTC+8), 09:00-12:00 and 14:00-18:00, Monday through Friday (excluding Chinese public holidays), are Peak periods; all other times, including weekends and Chinese public holidays, are Off-Peak periods. DeepSeek-V4.1-Flash usage in B.AI Chat is billed at Off-Peak rates.
+The table shows standard rates for both 1017 and 1214 before any discounts. Off-Peak prices are half of Peak prices. In Beijing Time (UTC+8), 09:00-12:00 and 14:00-18:00, Monday through Friday (excluding Chinese public holidays), are Peak periods; all other times, including weekends and Chinese public holidays, are Off-Peak periods. DeepSeek-V4.1-Flash usage in B.AI Chat is billed at Off-Peak rates.
 
 Model prices in the documentation are based on the model providers' official list prices and serve as B.AI standard reference prices. B.AI may offer discounts or limited-time promotions on this basis; offer details are shown in [Promotions and Pricing Updates](../promotions-and-pricing-notices.md) and the website's discount groups. Applicable prices, offer terms, and final charges are subject to the platform display and actual billing records.
 :::

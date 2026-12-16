@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # GLM-5.3
 
@@ -6,20 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 GLM-5.3 is a text foundation model released by Z.AI on August 14, 2026 for complex coding, long-horizon agent tasks, and cybersecurity work. It uses the same base model as GLM-5.2; Z.AI attributes the update's gains to scaled post-training across more environments, more diverse tasks, and longer trajectories.
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.3"
-  status="Limited-Time Discount"
-  detail="90% of Standard Price"
->
-Offer starts August 14, 2026.
-
-**Eligibility:** This offer applies to GLM-5.3 requests made through the B.AI API and B.AI web app.
-
-For a limited time, eligible requests are billed at 90% of the standard reference price. The promotional prices per 1 million tokens are: Input `$1.26`, Cache Write `$1.26`, Cache Read `$0.252`, and Output `$3.96`.
-
-This page continues to show standard reference prices. Offer end time, eligibility, actual settlement prices, and final billing are subject to the platform display.
-</ActivityCard>
+<ModelDiscount model="glm-5-3" />
 
 ## Key Features
 

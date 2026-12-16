@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # DeepSeek-V4-Flash-Vision-Exp
 
@@ -6,18 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 B.AI 将逐步把使用 `DeepSeek-V4-Flash` 和 `DeepSeek-V4-Flash-Vision-Exp` 模型名称发起的请求路由至 [DeepSeek-V4.1-Flash](./deepseek-v4-1-flash.md)。路由生效后，相关请求将统一按照 DeepSeek-V4.1-Flash 的适用价格计费。
 :::
 
-<ActivityCard
-  variant="discount"
-  title="DeepSeek-V4-Flash-Vision-Exp"
-  status="API 限时折扣"
-  detail="标准价 5 折"
->
-DeepSeek-V4-Flash-Vision-Exp 5 折活动于 2026 年 9 月 3 日 17:00（UTC+8）正式生效。
-
-自生效时间起，符合条件的 `deepseek-v4-flash-vision-exp` API 使用按对应空闲时段或高峰时段标准价的 50% 结算。活动价格随 DeepSeek 分时计费时段同步变化，各时段均保持 5 折。
-
-下方价格表继续展示标准参考价，实际结算价格及最终账单以平台页面展示为准。
-</ActivityCard>
+<ModelDiscount model="deepseek-v4-flash-vision-exp" />
 
 ## 概述
 

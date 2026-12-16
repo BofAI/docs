@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # Qwen3.8-Flash
 
@@ -6,18 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 Qwen3.8-Flash 是阿里巴巴 Qwen 团队于 2026 年 8 月 26 日发布的托管多模态模型。该模型是基于 Qwen3.8-Flash-Next 构建的生产版本，提供默认 100 万 Token 上下文窗口和托管工具，面向成本敏感的编程、Agent 与视觉知识工作场景。
 
-<ActivityCard
-  variant="discount"
-  title="Qwen3.8-Flash"
-  status="限时折扣"
-  detail="10 月 22 日 17:00 起 8 折"
->
-活动于 2026 年 10 月 22 日 17:00（北京时间，UTC+8）起生效。
-
-自生效时间起，Qwen3.8-Flash 在 B.AI API 和 Chat 中的使用按标准参考价的 80% 结算；生效前仍按现行活动规则结算。
-
-下方价格表继续展示标准参考价。
-</ActivityCard>
+<ModelDiscount model="qwen3-8-flash" />
 
 ## 核心特性
 
