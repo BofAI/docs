@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # GLM-5.3
 
@@ -6,20 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 GLM-5.3 是 Z.AI 于 2026 年 8 月 14 日发布的文本基础模型，面向复杂编码、长周期 Agent 任务和网络安全工作。它与 GLM-5.2 使用相同的基础模型；Z.AI 将本次更新的能力提升归因于在更多环境、更丰富任务和更长轨迹上扩展后训练。
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.3"
-  status="限时折扣"
-  detail="标准价 9 折"
->
-活动开始时间：2026 年 8 月 14 日。
-
-**适用范围：** 本活动适用于通过 B.AI API 和 B.AI 网页端发起的 GLM-5.3 调用。
-
-限时活动期间，符合条件的调用按标准参考价的 90% 结算。每 100 万 Token 的活动价格为：输入 `$1.26`、缓存写入 `$1.26`、缓存读取 `$0.252`、输出 `$3.96`。
-
-本页价格表继续展示标准参考价；活动结束时间、适用规则、实际结算价格及最终账单以平台页面展示为准。
-</ActivityCard>
+<ModelDiscount model="glm-5-3" />
 
 ## 核心特性
 

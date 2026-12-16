@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # DeepSeek-V4-Flash-Vision-Exp
 
@@ -6,18 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 B.AI will progressively route requests made using the `DeepSeek-V4-Flash` and `DeepSeek-V4-Flash-Vision-Exp` model names to [DeepSeek-V4.1-Flash](./deepseek-v4-1-flash.md). After routing takes effect, these requests are billed at the applicable DeepSeek-V4.1-Flash price.
 :::
 
-<ActivityCard
-  variant="discount"
-  title="DeepSeek-V4-Flash-Vision-Exp"
-  status="Limited-Time API Discount"
-  detail="50% of Standard Price"
->
-The DeepSeek-V4-Flash-Vision-Exp 50% offer takes effect at 17:00 on September 3, 2026 (UTC+8).
-
-From the effective time, eligible `deepseek-v4-flash-vision-exp` API usage is billed at 50% of the standard price for the applicable Off-Peak or Peak period. The discounted price changes in step with DeepSeek's time-based pricing and remains at 50% in either period.
-
-The pricing table below continues to show standard reference prices. Actual settlement and final billing are subject to the platform display.
-</ActivityCard>
+<ModelDiscount model="deepseek-v4-flash-vision-exp" />
 
 ## Overview
 

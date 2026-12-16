@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # DeepSeek-V4-Flash
 
@@ -10,18 +10,7 @@ B.AI 将逐步把使用 `DeepSeek-V4-Flash` 和 `DeepSeek-V4-Flash-Vision-Exp` �
 
 DeepSeek-V4-Flash 是 DeepSeek 于 2026 年 4 月 24 日与 V4-Pro 同步发布的高效率开源大语言模型，采用 MIT License。该模型总参数量为 284B，但每次前向仅激活 13B 参数，以约为 V4-Pro 三分之一的标准输入和输出价格提供接近旗舰模型的性能，是当前极具性价比的模型之一。
 
-<ActivityCard
-  variant="discount"
-  title="DeepSeek-V4-Flash"
-  status="API 限时折扣"
-  detail="标准价 5 折"
->
-DeepSeek-V4-Flash 5 折活动于 2026 年 9 月 3 日 17:00（UTC+8）正式生效。
-
-自生效时间起，符合条件的 DeepSeek-V4-Flash API 使用按对应空闲时段或高峰时段标准价的 50% 结算。活动价格随 DeepSeek 空闲时段与高峰时段同步变化，各时段均保持 5 折。
-
-下方价格表继续展示标准参考价，实际结算价格及最终账单以平台页面展示为准。
-</ActivityCard>
+<ModelDiscount model="deepseek-v4-flash" />
 
 ## 核心特性
 
@@ -67,7 +56,7 @@ DeepSeek-V4-Flash 5 折活动于 2026 年 9 月 3 日 17:00（UTC+8）正式生�
 **Credits 结算：** B.AI 按照 `1 USD = 1,000,000 Credits` 换算，并从账户余额中扣除 Credits。
 
 :::info 价格说明
-上述标准参考价自 2026 年 9 月 10 日 12:00（北京时间，UTC+8）起生效。本表展示 DeepSeek-V4-Flash 的分时标准参考价。空闲时段价格为高峰时段价格的一半。北京时间（UTC+8）周一至周五（不含中国法定节假日）09:00-12:00、14:00-18:00 为高峰时段；其余时段，包括周末及中国法定节假日全天，均为空闲时段。B.AI Chat 中的 DeepSeek-V4-Flash 按空闲时段价格计费。自 2026 年 9 月 3 日 17:00（UTC+8）起，符合条件的 API 使用按调用发生时对应空闲时段或高峰时段标准价的 50% 结算。
+上述标准参考价自 2026 年 9 月 10 日 12:00（北京时间，UTC+8）起生效。本表展示 DeepSeek-V4-Flash 的分时标准参考价。空闲时段价格为高峰时段价格的一半。北京时间（UTC+8）周一至周五（不含中国法定节假日）09:00-12:00、14:00-18:00 为高峰时段；其余时段，包括周末及中国法定节假日全天，均为空闲时段。B.AI Chat 中的 DeepSeek-V4-Flash 按空闲时段价格计费。
 
 文档中的模型价格以模型提供方官方原价为基准，作为 B.AI 平台的标准参考价。平台可能在此基础上提供折扣或限时活动，相关优惠将在[活动与调整公告](../promotions-and-pricing-notices.md)及网站的折扣分组中展示。具体适用价格、优惠规则及最终费用，以平台页面展示和实际账单为准。
 :::

@@ -1,8 +1,12 @@
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
+
 # GLM-5.4
 
 ## 概述
 
 GLM-5.4 是智谱 AI（Z.AI）于 2026 年 11 月 23 日发布的旗舰模型，面向复杂软件工程和多步推理。它是智谱首款采用 Loop Transformer 架构的模型，可结合视觉输入完成编程任务。详见[官方发布公告](https://z.ai/blog/glm-5.4)。
+
+<ModelDiscount model="glm-5-4" />
 
 ## 核心特性
 

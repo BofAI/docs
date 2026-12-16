@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # Hy4
 
@@ -6,25 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 [Hy4](https://intl.cloud.tencent.com/zh/document/product/1300/80695) 是腾讯混元面向多步骤 Agent 工作流和长时间生产力任务推出的语言模型。该模型为 Hy4 系列加入视觉理解能力，支持文本和图像输入，并提供 1M Token 上下文窗口。在 B.AI 上使用时，模型 ID 为 `hy4`。
 
-<ActivityCard
-  variant="discount"
-  title="Hy4"
-  status="限时折扣"
-  detail="5 折"
->
-Hy4 的 Token 计费项按标准参考价的 50% 结算，包括输入、输出、缓存写入和缓存读取。本次活动仅适用于 `hy4`，不包含 `hy4-preview`。
-
-| 计费项 | 活动价格（USD / 1M Tokens） |
-| :--- | ---: |
-| 输入 | `$0.4170` |
-| 缓存写入 | `$0.4170` |
-| 缓存读取 | `$0.0210` |
-| 输出 | `$1.2505` |
-
-活动价格按对应官方原价的 50% 计算，统一保留四位小数。
-
-下方标准价格表继续展示原价。活动信息详见[活动与调整公告](../promotions-and-pricing-notices.md)，活动周期、实际结算价格及最终账单以平台页面展示为准。
-</ActivityCard>
+<ModelDiscount model="hy4" />
 
 ## 核心特性
 

@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # Qwen3.8-Flash
 
@@ -6,18 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 Qwen3.8-Flash is a hosted multimodal model from Alibaba's Qwen team, announced on August 26, 2026. It is the production version based on Qwen3.8-Flash-Next, adding a default 1M-token context window and hosted tools for cost-sensitive coding, agentic, and visual knowledge-work applications.
 
-<ActivityCard
-  variant="discount"
-  title="Qwen3.8-Flash"
-  status="Limited-Time Discount"
-  detail="80% of standard price from Oct 22, 17:00 UTC+8"
->
-The offer takes effect at 17:00 on October 22, 2026 (Beijing Time, UTC+8).
-
-From that time, Qwen3.8-Flash usage through B.AI API and Chat is billed at 80% of the standard reference price. Until then, current promotion rules continue to apply.
-
-The pricing table below continues to show standard reference prices.
-</ActivityCard>
+<ModelDiscount model="qwen3-8-flash" />
 
 ## Key Features
 

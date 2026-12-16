@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # GLM-5.3-Flash
 
@@ -6,16 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 GLM-5.3-Flash is an open-weight, natively multimodal model released by Z.AI on August 26, 2026 as the Flash-tier member of the GLM-5 family. It combines 320 billion total parameters with 18 billion activated parameters, a 1M-token context window, and a hybrid sparse-and-linear-attention architecture for coding, agentic, and visual knowledge-work workloads.
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.3-Flash"
-  status="Limited-Time Discount"
-  detail="40% OFF"
->
-Eligible GLM-5.3-Flash usage through B.AI API and Chat is billed at 60% of the standard reference price.
-
-The pricing table below continues to show standard reference prices.
-</ActivityCard>
+<ModelDiscount model="glm-5-3-flash" />
 
 ## Key Features
 
@@ -58,7 +49,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 
 **Credits settlement:** B.AI converts charges at `1 USD = 1,000,000 Credits` and deducts Credits from the account balance.
 
-**Standard price effective date:** The prices above take effect at 00:00 on September 10, 2026 (UTC+8). This standard price update does not affect current promotions. During a promotion, billing follows the applicable promotion rules; after it ends, the standard reference prices above apply.
+**Standard price effective date:** The prices above take effect at 00:00 on September 10, 2026 (UTC+8).
 
 :::info Pricing note
 Model prices in the documentation are based on the model providers' official list prices and serve as B.AI standard reference prices. B.AI may offer discounts or limited-time promotions on this basis; offer details are shown in [Promotions and Pricing Updates](../promotions-and-pricing-notices.md) and the website's discount groups. Applicable prices, offer terms, and final charges are subject to the platform display and actual billing records.
