@@ -4,7 +4,7 @@ TRON MCP Server 提供 **97 个工具**、**6 个提示词模板**和 **1 个资
 
 ## 先了解两个概念
 
-在浏览工具列表之前，有两件事需要知道：
+下方示例中的 `TXyz...`、`abc123...` 等是占位符。使用时请替换为所选网络上的完整地址或 64 位十六进制交易 ID。
 
 :::info 读取 vs 写入
 每个工具都标记了**模式**——"读取"或"写入"：
@@ -16,7 +16,7 @@ TRON MCP Server 提供 **97 个工具**、**6 个提示词模板**和 **1 个资
 :::
 
 :::info 源码 v1.1.11 输入限制
-全部工具参数中的数组元素与对象键**合计最多 10,000 个**，在 schema 校验前检查；较大的 ABI 与 multicall 参数也计入此限制。HTTP 入口另外只接受 **1 MiB** 以内的未压缩 JSON。这些限制针对源码 v1.1.11；截至 2026-11-12，npm `latest` 仍为 1.1.7。
+全部工具参数中的数组元素与对象键**合计最多 10,000 个**，在 schema 校验前检查；较大的 ABI 与 multicall 参数也计入此限制。HTTP 入口另外只接受 **1 MiB** 以内的未压缩 JSON。这些限制针对源码 v1.1.11；截至 2026-12-17，npm `latest` 仍为 1.1.7。
 :::
 
 :::tip network 参数
@@ -34,9 +34,9 @@ TRON MCP Server 提供 **97 个工具**、**6 个提示词模板**和 **1 个资
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
 | `get_wallet_address` | 获取当前已配置钱包的地址（Base58 和 Hex 格式） | - | 读取 |
-| `list_wallets` | 列出所有可用钱包的 ID 和地址（[Agent Wallet](../../../Agent-Wallet/Intro.md) 模式） | - | 读取 |
-| `select_wallet` | 切换当前服务进程内所有客户端共用的活跃钱包（[Agent Wallet](../../../Agent-Wallet/Intro.md) 模式） | `walletId` | 写入 |
-| `sign_message` | 使用已配置的钱包对任意消息进行签名 | `message` | 写入 |
+| `list_wallets` | 逐个读取已配置钱包的地址。任一钱包加载失败都可能导致整个查询失败。通过环境变量提供密钥时，可用钱包的 ID 为 `single`。 | - | 读取 |
+| `select_wallet` | 切换当前进程所有客户端共用的活跃钱包，并将选择保存在钱包目录中。通过环境变量提供密钥时无法切换钱包。[切换失败时的处理方法](./FAQ.md#wallet-switch-error) | `walletId` | 写入 |
+| `sign_message` | 签署 `message` 的 UTF-8 文本。使用 Agent Wallet 2.4.0 的 TRON 适配器时，返回值虽标为 `personal_sign`，签名时却没有加上 TronWeb `signMessageV2` 使用的消息前缀。[TRON 适配器](https://github.com/BofAI/agent-wallet/blob/v2.4.0/packages/typescript/src/core/adapters/tron.ts) | `message` | 写入 |
 | `convert_address` | 在 Base58（`T...`）与 TRON 十六进制（`41...`）间转换。输入带 `0x` 前缀的 20 字节地址时，工具可以算出 Base58 地址，但 `hex` 原样返回输入，`isValid` 为 `false`。将得到的 Base58 地址再传入一次，即可得到 `41...` 格式。 | `address` | 读取 |
 
 **试试这样说：** "我配置的钱包地址是什么？" · "把地址 41eca9bc828a3005b9a3b909f2cc5c2a54794de05f 转换成 Base58 格式" · "列出我所有可用的钱包"
@@ -50,7 +50,7 @@ TRON MCP Server 提供 **97 个工具**、**6 个提示词模板**和 **1 个资
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
 | `get_chain_info` | 返回区块高度（十进制字符串）、RPC 地址和服务端映射的链 ID。 | `network` | 读取 |
-| `get_chain_parameters` | 查询能量和带宽单价，以及 `all_parameters` 中的完整链参数。 | `network` | 读取 |
+| `get_chain_parameters` | 读取 `energy_price_sun`、`bandwidth_price_sun` 和 `all_parameters`。若节点没有返回 `chainParameter`，工具会给出空列表并省略两个单价字段。此时无法确定单价。 | `network` | 读取 |
 | `get_supported_networks` | 列出所有支持的 TRON 网络 | - | 读取 |
 
 `get_chain_info` 的 `chainId` 由服务端按传入的网络名称映射。例如，`nile` 返回 `20191029`，别名 `testnet` 同样连接 Nile，但该字段返回 `0`。配置 x402 支付时请使用 [x402 网络标识](/zh-Hans/x402/core-concepts/network-and-token-support/)。
@@ -68,7 +68,7 @@ TRON MCP Server 提供 **97 个工具**、**6 个提示词模板**和 **1 个资
 | `get_block` | 按高度查询时传十进制字符串，按 ID 查询时传不带 `0x` 的 64 位十六进制值。只含数字的 ID 可能被当作高度，请核对返回的 `blockID`。 | `blockIdentifier`, `network` | 读取 |
 | `get_latest_block` | 获取最新区块信息 | `network` | 读取 |
 
-**试试这样说：** "查看 TRON 区块 65000000 的详情" · "最新的 TRON 区块里有什么？"
+**试试这样说：** "查看 TRON 区块 3000000 的详情" · "最新的 TRON 区块里有什么？"
 
 ---
 
@@ -94,6 +94,8 @@ TRON MCP Server 提供 **97 个工具**、**6 个提示词模板**和 **1 个资
 | `get_balance` | 查询已固化的 TRX 余额。返回零时，核对账户记录中的地址及节点错误。[账户查询说明](./FAQ.md#账户不存在或账户未激活) | `address`, `network` | 读取 |
 | `get_token_balance` | 查询 TRC20 余额。精确金额使用整数字符串 `balance.raw` 和精度 `balance.decimals` 计算。展示字段 `balance.formatted` 在数值较大时可能舍入。 | `address`, `tokenAddress`, `network` | 读取 |
 
+`get_token_balance` 依次调用 `balanceOf`、`decimals` 和 `symbol`。即使已读到余额，后两项中任一调用失败，工具也会返回错误。要单独读取原始余额，请在同一网络调用 `read_contract`，将 `contractAddress` 设为代币合约地址，`functionName` 设为 `"balanceOf"`，`args` 数组中只填持币地址。如果节点没有提供 ABI，请传入该函数的 ABI。若 ABI 中唯一的 `uint256` 返回值没有名称，读取 `result`。若有名称，读取 `result[0]`。两者都是以代币最小单位表示的整数字符串，换算前请确认代币精度。
+
 TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSON 数字返回，`get_balance` 在生成字符串 `balance.sun` 之前就可能丢失精度。需要逐 SUN 对账时，用能保留 64 位整数的 JSON 解析器读取 `walletsolidity/getaccount` 的原始响应。[TRON 已固化账户查询](https://developers.tron.network/reference/walletsolidity-getaccount)
 
 **试试这样说：** "查一下 TXyz... 的 TRX 余额" · "地址 TXyz... 在 TRON 主网上持有多少 USDT（TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t）？"
@@ -106,6 +108,8 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 | :--- | :--- | :--- | :--- |
 | `transfer_trx` | 发送 TRX。例如，转 1.5 TRX 时传 `amount: "1.5"`。 | `to`, `amount`, `network` | 写入 |
 | `transfer_trc20` | 按代币最小单位发送 TRC-20。例如，代币为 6 位小数时，转 1.5 枚传 `amount: "1500000"`。 | `tokenAddress`, `to`, `amount`, `network` | 写入 |
+
+`transfer_trc20` 的入参 `amount` 是以最小单位表示的整数字符串。读取到代币元数据后，返回的 `amount` 是换算后的展示金额，可能有舍入。精确核对时请保留原始入参。
 
 **npm 1.1.7 和源码 v1.1.11。** `transfer_trc20` 先广播，再读取代币符号和精度。即使节点已经接受交易，后续读取失败仍可使工具返回 `isError: true`，且不带 `txHash`。再次转账前，请在同一网络的付款地址历史中按代币、收款地址和最小单位金额查找原交易，再核对回执。
 
@@ -127,21 +131,29 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 | :--- | :--- | :--- | :--- |
 | `read_contract` | 调用智能合约的只读（`view`/`pure`）函数 | `contractAddress`, `functionName`, `args`, `abi`, `network` | 读取 |
 | `write_contract` | 调用修改合约状态的函数。随调用转入 TRX 时，`value` 以 SUN 为单位。 | `contractAddress`, `functionName`, `args`, `abi`, `value`, `network` | 写入 |
-| `deploy_contract` | 部署合约，可选的 `feeLimit` 以 SUN 为单位。 | `abi`, `bytecode`, `args`, `name`, `network`, `feeLimit` | 写入 |
+| `deploy_contract` | 部署合约。`feeLimit` 传以 SUN 为单位的正整数。省略或传 `0` 时，上限均为 1,000,000,000 SUN（1,000 TRX）。成功时返回 `txID` 和 `contractAddress`。 | `abi`, `bytecode`, `args`, `name`, `network`, `feeLimit` | 写入 |
 | `estimate_energy` | 以指定调用方模拟合约调用，估算能量。 | `address`, `functionName`, `args`, `abi`, `ownerAddress`, `network` | 读取 |
 | `multicall` | 读取多个合约函数，并逐项返回结果。 | `calls`, `multicallAddress`, `version`, `allowFailure`, `network` | 读取 |
-| `get_contract` | 获取合约原始元数据（ABI 和字节码） | `contractAddress`, `network` | 读取 |
-| `get_contract_info` | 获取合约高级信息（ABI、函数列表） | `contractAddress`, `network` | 读取 |
+| `get_contract` | 读取节点返回的合约元数据，包括字节码和已保存的 ABI。 | `contractAddress`, `network` | 读取 |
+| `get_contract_info` | 查询合约元数据。工具整理的 `abi` 和 `functions` 列表可能为空。可用 `fetch_contract_abi` 单独查询 ABI。 | `contractAddress`, `network` | 读取 |
 | `fetch_contract_abi` | 从全节点读取合约链上元数据中保存的 ABI 条目。 | `contractAddress`, `network` | 读取 |
-| `update_contract_setting` | 更新合约的 `consume_user_resource_percent`（仅创建者） | `contractAddress`, `consumeUserResourcePercent`, `network` | 写入 |
-| `update_energy_limit` | 更新合约的 `originEnergyLimit`（仅创建者） | `contractAddress`, `originEnergyLimit`, `network` | 写入 |
+| `update_contract_setting` | 合约创建者设置调用方承担的能量比例，传入 0 至 100 的整数百分比。[能量分摊规则](https://developers.tron.network/docs/set-feelimit) | `contractAddress`, `consumeUserResourcePercent`, `network` | 写入 |
+| `update_energy_limit` | 合约创建者设置每次调用最多承担的能量，单位为能量点。 | `contractAddress`, `originEnergyLimit`, `network` | 写入 |
 | `clear_abi` | 清除合约的链上 ABI 元数据（仅创建者） | `contractAddress`, `network` | 写入 |
+
+调用 `write_contract` 时，`functionName` 填函数名，`abi` 数组只传目标函数的条目。服务端会选取第一个名称匹配且 `type: "function"` 的条目，即使同名重载的参数个数不同也如此。若 `fetch_contract_abi` 返回 `type: "Function"`，请在传入的条目中将该字段改为小写，保留原函数名和输入类型。
 
 `estimate_energy` 使用 `ownerAddress` 作为模拟调用方。省略时，服务端使用固定的只读地址 `T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb`。估算受余额或权限影响的调用时，请传入实际发送方的公共地址。若 ABI 里有同名、参数个数也相同的重载，只传目标函数的 ABI 条目，`functionName` 填函数名。
 
 模拟的总能量看 `energyUsed`，其中已包含罚能量 `energyPenalty`。MCP 的 `totalEnergy` 会把罚能量再加一次。这个工具模拟时随调用转入的 TRX 为零。如果实际调用要附带 TRX，请在同一网络用 `wallet/triggerconstantcontract` 模拟，将 `call_value` 设为实际金额（SUN）。同时检查原始响应的 `transaction.ret[0].ret` 是否为 `FAILED`。模拟执行失败但节点未附错误消息时，工具仍可能给出能量数值。[TRON 合约模拟接口](https://developers.tron.network/reference/triggerconstantcontract)
 
-`multicall` 的每个子调用都需要 `address`、`functionName` 和 `abi`。省略 `multicallAddress` 时，服务端并行发出独立的只读请求，可能读到不同区块的状态。提供已部署的 Multicall 地址时，服务端先尝试一次合约聚合调用，版本默认为 `"3"`。聚合调用抛错时会退回独立读取，即使设置了 `allowFailure: false`。按输入顺序检查 `results` 中每项的 `success`，失败原因在该项的 `error` 字段中。
+使用 `deploy_contract` 传入构造参数时，请使用编译器生成的 ABI，确保构造函数条目为小写的 `type: "constructor"`，并包含 `inputs` 和 `stateMutability`。若写成 `"Constructor"`，即使结果中的 `constructorArgs` 回显了参数，TronWeb 6.5.2 也可能没有把参数编码到部署字节码中。
+
+广播后，`deploy_contract` 最多轮询 30 次回执。如果提示 `Transaction <id> not confirmed after 60000ms`，请先将报错中的交易 ID 作为 `txHash` 传给同一网络的 `get_transaction_info`，核对结果后再决定是否重新部署。
+
+`multicall` 的每个子调用都需要 `address`、`functionName` 和 `abi`。省略 `multicallAddress` 时，服务端并行发出独立的只读请求，可能读到不同区块的状态。提供已部署的 Multicall 地址时，服务端会先尝试聚合调用。每项请传入目标函数的 ABI，并使用小写的 `type: "function"`。聚合调用会选取首个同名的函数条目。如果只有大写开头的 `"Function"` 条目，服务端会退回独立读取。
+
+默认版本 `"3"` 允许子调用单独设置 `allowFailure`，覆盖顶层的设置（默认 `true`）。版本 `"2"` 只使用顶层设置。聚合调用抛错时，即使设置了 `allowFailure: false`，服务端也会退回独立读取。按输入顺序检查 `results` 中每项的 `success`，失败原因在该项的 `error` 字段中。
 
 **试试这样说：** "调用合约 TXyz... 的 `balanceOf` 函数" · "获取合约 TXyz... 的 ABI" · "预估调用 `transfer` 函数需要多少能量" · "把这个合约部署到 Nile 测试网"
 
@@ -163,7 +175,7 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 | `validate_address` | 验证 TRON 地址并检测其格式 | `address` | 读取 |
 | `create_account` | 激活新地址。签名账户支付账户创建费，并承担该交易的带宽成本。[TRON 账户激活费用](https://developers.tron.network/docs/account#activating-an-account) | `address`, `network` | 写入 |
 | `update_account` | 设置签名账户的名称。目标网络的链参数 `getAllowUpdateAccountName` 为 `0` 时，名称必须唯一，且只能设置一次。值为 `1` 时，账户可以改名。[TRON 账户名称更新规则](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#accountupdatecontract) | `accountName`, `network` | 写入 |
-| `account_permission_update` | 更新账户权限（多签配置） | `ownerPermission`, `activePermissions`, `witnessPermission`, `network` | 写入 |
+| `account_permission_update` | 整体替换签名账户的权限。提交 `ownerPermission` 和需要保留的全部 `activePermissions`。已注册为见证人的账户还必须传 `witnessPermission`，其他账户须省略该字段。[节点校验规则](https://github.com/tronprotocol/java-tron/blob/develop/actuator/src/main/java/org/tron/core/actuator/AccountPermissionUpdateActuator.java) | `ownerPermission`, `activePermissions`, `witnessPermission`, `network` | 写入 |
 
 **试试这样说：** "查看地址 TXyz... 的完整账户详情" · "这个地址有多少能量和带宽？" · "帮我生成一个新的 TRON 地址" · "验证一下这个地址是否合法"
 
@@ -185,14 +197,14 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 
 若要查智能合约调用随附的 TRX，用 `get_transaction` 读取 `raw_data.contract[0].parameter.value.call_value`（SUN）。已回滚的调用也可能显示 `confirmed: true`，缺少费用数据时 `fee_trx` 会显示为零。用同一交易 ID 调用 `get_transaction_info`，核对 `receipt.result` 和实际手续费 `fee`（SUN）。
 
-账户和合约的内部交易工具都可能返回一条记录，其中交易 ID、地址和 `callValueInfo` 均为空，即使索引已记录资产转移。需要这些字段时，直接查询对应的 TronGrid 接口，读取 `tx_id`（父交易 ID）、`internal_tx_id`、`from_address`、`to_address` 和 `data.call_value`。[账户接口](https://developers.tron.network/reference/get-internal-transactions-by-address) · [合约接口](https://developers.tron.network/reference/get-internal-transactions-by-contract-address)
+两个内部交易工具都请求 `/v1/accounts/{address}/internal-transactions`，传入合约地址时也一样。如果交易 ID、地址或 `callValueInfo` 为空，请在[账户接口](https://developers.tron.network/reference/get-internal-transactions-by-address)的原始响应中核对 `tx_id`（父交易 ID）、`internal_tx_id`、`from_address`、`to_address` 和 `data.call_value`。TronGrid 另有独立的[合约接口](https://developers.tron.network/reference/get-internal-transactions-by-contract-address)。
 
 统计某种 TRC20 代币的转账额时，用 `contractAddress` 指定代币合约，只计入 `type` 为 `Transfer` 的记录。`Approval` 表示授权额度。将 `value_raw` 作为整数按最小单位求和。索引缺少代币精度时，工具把 `token_decimals` 填为 `0`，`value` 会显示原始整数。此时请先查询合约的 `decimals()`，再换算成代币数量。[TronGrid 交易历史说明](https://developers.tron.network/docs/get-trc20-transaction-history)
 
 **试试这样说：** "显示地址 TXyz... 最近的交易" · "这个地址持有哪些 TRC20 代币？" · "查看这个地址的 USDT 转账历史"
 
 :::info 分页
-查询账户或合约交易记录时，保持筛选条件一致，将上一页的 `fingerprint` 传入下一次请求。TRC20 余额列表支持 `onlyConfirmed`，一次响应返回 `balances` 和 `count`。
+查询交易历史时，`onlyConfirmed: true` 和 `onlyUnconfirmed: true` 只能选一个。要查询两种状态的交易，省略这两个参数。时间戳使用 Unix 毫秒。翻页时传入上一页的 `fingerprint`，保持筛选条件和 `limit` 不变。TRC20 余额列表支持 `onlyConfirmed`，返回 `balances` 和 `count`，没有分页游标。
 :::
 
 ---
@@ -204,7 +216,7 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
 | `get_contract_transactions` | 获取合约的交易历史 | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | 读取 |
-| `get_contract_internal_transactions` | 获取合约的内部交易历史 | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | 读取 |
+| `get_contract_internal_transactions` | 按合约地址查询内部交易，与 `get_account_internal_transactions` 共用账户接口。 | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | 读取 |
 | `get_trc20_token_holders` | 分页查询持有者。要查余额最高的五个地址，传入 `orderBy: "balance,desc"` 和 `limit: 5`。`count` 表示本页记录数。翻页时传入返回的 `fingerprint`，保留相同的筛选条件和每页条数。[TronGrid 持有者查询](https://developers.tron.network/reference/get-trc20-token-holder-balances) | `address`, `limit`, `fingerprint`, `orderBy`, `network` | 读取 |
 
 **试试这样说：** "这个 TRC20 代币的前几大持有者是谁？" · "显示这个合约的最近交易"
@@ -217,11 +229,13 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
-| `delegate_resource` | 委托能量或带宽。`amount` 为质押金额（SUN），可选的 `lockPeriod` 以区块数计。 | `receiverAddress`, `amount`, `resource`, `lock`, `lockPeriod`, `network` | 写入 |
-| `undelegate_resource` | 按质押金额（SUN）撤回已委托的资源。 | `receiverAddress`, `amount`, `resource`, `network` | 写入 |
+| `delegate_resource` | 向另一个已激活的非合约账户委托 `ENERGY` 或 `BANDWIDTH`。可委托的质押金额至少为 1 TRX。`amount` 传以 SUN 为单位的数字，例如 500 TRX 传 `500000000`。 | `receiverAddress`, `amount`, `resource`, `lock`, `lockPeriod`, `network` | 写入 |
+| `undelegate_resource` | 撤回委托。指定 `ENERGY` 或 `BANDWIDTH`，`amount` 传以 SUN 为单位的数字。 | `receiverAddress`, `amount`, `resource`, `network` | 写入 |
 | `get_can_delegated_max_size` | 查询最多可委托的质押金额，`maxSizeSun` 以 SUN 为单位。 | `address`, `resource`, `network` | 读取 |
 | `get_delegated_resource_v2` | 获取两个地址之间的委托资源详情 | `fromAddress`, `toAddress`, `network` | 读取 |
 | `get_delegated_resource_account_index_v2` | 获取委托资源账户索引 | `address`, `network` | 读取 |
+
+委托默认不锁定。设置 `lock: true` 时，`lockPeriod` 以区块数计。省略或传 `0` 时，即使工具回显 `lockPeriod: 0`，节点也会按默认的 86,400 个区块锁定。[TRON 委托规则](https://developers.tron.network/docs/delegation)
 
 上表两个返回委托列表的 `_v2` 工具可能将节点的 `Error` 转成空数组。核对两个地址间的委托时，在同一网络调用 `get_delegated_resource`，检查响应中的 `Error`。核对账户索引时，`get_delegated_resource_account_index_v2` 读取节点最新状态，`get_delegated_resource_index` 读取已固化状态并保留节点错误。新委托可能稍后才出现在已固化索引里。
 
@@ -235,17 +249,17 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
-| `freeze_balance_v2` | 质押 TRX 获取能量或带宽，金额以 SUN 为单位。 | `amount`, `resource`, `network` | 写入 |
-| `unfreeze_balance_v2` | 解除质押，金额以 SUN 为单位。 | `amount`, `resource`, `network` | 写入 |
+| `freeze_balance_v2` | 质押 TRX。例如，质押 1000 TRX 获取能量，传入以 SUN 计的 `amount: "1000000000"` 和 `resource: "ENERGY"`。省略 `resource` 时默认为 `BANDWIDTH`。 | `amount`, `resource`, `network` | 写入 |
+| `unfreeze_balance_v2` | 按 SUN 金额解除质押。解除能量质押时传入 `resource: "ENERGY"`，默认值为 `BANDWIDTH`。若剩余投票权不足以维持已有票数，网络会按比例削减投票。[解质押规则](https://developers.tron.network/docs/unstaking) | `amount`, `resource`, `network` | 写入 |
 | `withdraw_expire_unfreeze` | 将已到期的解冻余额提取回可用 TRX | `network` | 写入 |
-| `cancel_all_unfreeze_v2` | 等待期内的金额重新质押，已到期的金额自动转回账户余额。回执分别记录在 `cancel_unfreezeV2_amount` 和 `withdraw_expire_amount`。[TRON 取消解质押规则](https://developers.tron.network/reference/cancelallunfreezev2) | `network` | 写入 |
+| `cancel_all_unfreeze_v2` | 工具已注册，但配合 TronWeb 6.5.2 使用时会在签名前报错。详见[取消解质押失败](./FAQ.md#cancel-unfreeze-error)。 | `network` | 写入 |
 | `get_available_unfreeze_count` | 获取剩余解冻操作次数（最多同时 32 个） | `address`, `network` | 读取 |
 | `get_can_withdraw_unfreeze_amount` | 查询已到期金额。`timestampMs` 接受十进制字符串，单位为 Unix 毫秒。省略时使用 MCP 服务器当前时间，传 `"0"` 时使用节点最新区块的时间。 | `address`, `timestampMs`, `network` | 读取 |
 
 **试试这样说：** "质押 1000 TRX 换取能量" · "解除 500 TRX 的带宽质押" · "我有已到期可提取的解冻余额吗？"
 
 :::info 关于 Stake 2.0
-解质押等待期可在 `get_chain_parameters` 中查看 `getUnfreezeDelayDays`。可提取金额、剩余解质押次数或可委托金额为零时，节点可能返回 `{}`。缺少对应的 `amount`、`count` 或 `max_size` 字段时，MCP 1.1.7 会报 `Unexpected response`。遇到此错误，先核对账户与网络，再查看节点原始响应。[可提取金额](https://developers.tron.network/reference/getcanwithdrawunfreezeamount-1) · [剩余次数](https://developers.tron.network/reference/getavailableunfreezecount-1) · [可委托金额](https://developers.tron.network/reference/getcandelegatedmaxsize)
+解质押等待期可在 `get_chain_parameters` 中查看 `getUnfreezeDelayDays`。可提取金额、剩余解质押次数或可委托金额为零时，节点可能返回 `{}`。缺少对应的 `amount`、`count` 或 `max_size` 字段时，这些工具会报 `Unexpected response`。遇到此错误，先核对账户与网络，再查看节点原始响应。[可提取金额](https://developers.tron.network/reference/getcanwithdrawunfreezeamount-1) · [剩余次数](https://developers.tron.network/reference/getavailableunfreezecount-1) · [可委托金额](https://developers.tron.network/reference/getcandelegatedmaxsize)
 :::
 
 ---
@@ -259,30 +273,30 @@ TRX 余额超过 9,007,199,254,740,991 SUN 时，如果节点将余额作为 JSO
 | `list_witnesses` | 列出所有已注册的候选人。筛选 `isJobs: true` 的记录即可得到当前负责出块的超级代表。[TRON 见证人列表](https://developers.tron.network/reference/listwitnesses) | `network` | 读取 |
 | `get_paginated_witnesses` | 按 `offset` 和 `limit` 从完整见证人列表中取一页，列表包含候选人。 | `offset`, `limit`, `network` | 读取 |
 | `get_next_maintenance_time` | 查询计划维护时间。返回字段的单位见表后说明。 | `network` | 读取 |
-| `get_reward` | 查询地址的未领取投票奖励 | `address`, `network` | 读取 |
-| `get_brokerage` | 查询超级代表的佣金比例 | `witnessAddress`, `network` | 读取 |
+| `get_reward` | 查询已固化状态下可提取的奖励，`reward` 以 SUN 计。[奖励单位](https://developers.tron.network/reference/wallet-getreward) | `address`, `network` | 读取 |
+| `get_brokerage` | 查询代表保留的奖励百分比，其余部分由投票人分享。 | `witnessAddress`, `network` | 读取 |
 | `create_witness` | 申请成为超级代表候选人。注册费用以目标网络的链参数 `getAccountUpgradeCost` 为准，单位为 SUN。 | `url`, `network` | 写入 |
 | `update_witness` | 更新超级代表的网站 URL | `url`, `network` | 写入 |
-| `vote_witness` | 使用冻结的 TRX 为超级代表投票 | `votes`, `network` | 写入 |
-| `withdraw_balance` | 提取累积的超级代表投票奖励 | `network` | 写入 |
-| `update_brokerage` | 更新超级代表佣金比例 | `brokerage`, `network` | 写入 |
+| `vote_witness` | 投票成功后会**替换原有的全部投票分配**。在 `votes` 数组中列出所有要保留的候选人，每项包含 `address` 和正整数 `voteCount`。同一地址重复出现时，服务端只使用最后一次填写的票数。[TRON 投票规则](https://developers.tron.network/docs/voting-for-srs) | `votes`, `network` | 写入 |
+| `withdraw_balance` | 将奖励提取到签名账户的可用余额。两次提取至少间隔 24 小时。[奖励提取规则](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/sr/) | `network` | 写入 |
+| `update_brokerage` | 设置代表保留的奖励百分比，`brokerage` 传入 0 至 100 的整数。 | `brokerage`, `network` | 写入 |
 
 在使用 TronWeb 6.5.2 的源码 v1.1.11 中，`nextMaintenanceTime.secondsUntilNextMaintenance` 实际返回计划维护时刻的 Unix 时间戳，单位为**秒**。服务把该值当作剩余时长，加到当前时间来计算 `nextMaintenanceTimestamp` 和 `nextMaintenanceDate`，因此后两个字段的时间有误。若需要**毫秒**时间戳，请读取节点直接返回的 `num`。[TRON 维护时间接口](https://developers.tron.network/reference/getnextmaintenancetime)
 
-**试试这样说：** "按 `isJobs` 字段列出 TRON 主网当前负责出块的超级代表" · "我有多少未领取的投票奖励？" · "给超级代表 TXyz... 投 1000 票"
+**试试这样说：** "按 `isJobs` 字段列出 TRON 主网当前负责出块的超级代表" · "我有多少未领取的投票奖励？" · "先查我在 Nile 的现有投票，再列出给候选人 TXyz... 分配 1000 票后的完整方案，等我确认。"
 
 ---
 
 ### 提案
 
-TRON 的链上治理机制——超级代表可以创建和投票表决网络参数变更提案。
+可以通过提案修改 TRON 的网络参数。
 
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
-| `list_proposals` | 列出所有治理提案 | `network` | 读取 |
+| `list_proposals` | 查询治理提案。节点未返回 `proposals` 时，工具也会返回空数组。可检查 `wallet/listproposals` 的原始响应中是否有错误。 | `network` | 读取 |
 | `get_proposal` | 按 ID 获取提案详情 | `proposalId`, `network` | 读取 |
-| `create_proposal` | 创建治理提案（仅超级代表） | `parameters`, `network` | 写入 |
-| `approve_proposal` | 传入 `approve: true` 为签名代表投赞成票。传入 `false` 撤回该代表此前投的赞成票。[TRON 提案投票规则](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#proposalapprovecontract) | `proposalId`, `approve`, `network` | 写入 |
+| `create_proposal` | 超级代表、超级代表合伙人和已注册的超级代表候选人均可发起提案。`parameters` 对象以链参数编号的字符串为键，以提议的数值为值。[TRON 治理规则](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/sr/) | `parameters`, `network` | 写入 |
+| `approve_proposal` | 传入 `approve: true` 表示赞成，传入 `false` 撤回已有的赞成票。提案到期结算时，只计算当选的 27 名超级代表的赞成票。[TRON 提案投票规则](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/sr/) | `proposalId`, `approve`, `network` | 写入 |
 | `delete_proposal` | 提案人可在提案到期前取消待表决的提案。取消后仍可用 `get_proposal` 查询，状态为 `CANCELED`。[TRON 提案取消规则](https://github.com/tronprotocol/java-tron/blob/develop/actuator/src/main/java/org/tron/core/actuator/ProposalDeleteActuator.java) | `proposalId`, `network` | 写入 |
 
 **试试这样说：** "显示所有 TRON 活跃治理提案" · "提案 #42 的详细内容是什么？"
@@ -315,8 +329,8 @@ TRON 的链上治理机制——超级代表可以创建和投票表决网络参
 | 工具名称 | 描述 | 关键参数 | 模式 |
 | :--- | :--- | :--- | :--- |
 | `get_pending_transactions` | 获取内存池中的待处理交易 ID | `network` | 读取 |
-| `get_transaction_from_pending` | 获取内存池中的特定交易详情 | `txId`, `network` | 读取 |
-| `get_pending_size` | MCP 1.1.7 读取 `pendingTransactionSize`，节点返回的字段是 `pendingSize`，因此有待处理交易时也可能显示 0。查询节点的队列长度，请读取 `wallet/getpendingsize` 的 `pendingSize`。[TRON 待处理交易计数](https://developers.tron.network/reference/getpendingsize) | `network` | 读取 |
+| `get_transaction_from_pending` | 查询待处理交易。`txId` 须传完整的 64 位十六进制交易 ID，省略 `0x` 前缀。 | `txId`, `network` | 读取 |
+| `get_pending_size` | npm 1.1.7、v1.1.11 和已核对的 `main` 构建均读取 `pendingTransactionSize`，节点返回的字段是 `pendingSize`，因此有待处理交易时也可能显示 0。查询节点的队列长度，请读取 `wallet/getpendingsize` 的 `pendingSize`。[TRON 待处理交易计数](https://developers.tron.network/reference/getpendingsize) | `network` | 读取 |
 
 `get_pending_transactions` 的 `pendingCount` 是本次返回的交易 ID 个数。每次查询只反映该节点当时的内存池。若 `get_transaction_from_pending` 返回 `{}`，用同一交易 ID 调用 `get_transaction` 查询是否已打包，再用 `get_transaction_info` 查询已固化回执。[TRON 待处理交易查询](https://developers.tron.network/reference/gettransactionfrompending)
 
@@ -343,7 +357,7 @@ TRON 的链上治理机制——超级代表可以创建和投票表决网络参
 | :--- | :--- | :--- | :--- |
 | `get_block_by_num` | 按区块高度查询区块 | `num`, `network` | 读取 |
 | `get_block_by_id` | 传入不带 `0x` 的 64 位十六进制区块 ID。带前缀或只含数字的 ID 都可能被当作高度查询，请核对返回的 `blockID`。 | `value`, `network` | 读取 |
-| `get_block_by_latest_num` | 从全节点查询最近 1 至 99 个区块，结果可能包含尚未固化的区块。[FullNode 接口](https://developers.tron.network/reference/wallet-getblockbylatestnum) | `num`, `network` | 读取 |
+| `get_block_by_latest_num` | 查询最近 1 至 99 个区块。MCP 参数校验也允许 `num: 100`，但此时[全节点接口](https://developers.tron.network/reference/wallet-getblockbylatestnum)返回 `{}`。`block` 数组按高度升序排列，可能包含尚未固化的区块。 | `num`, `network` | 读取 |
 | `get_block_by_limit_next` | 每次读取 `[startNum, endNum)` 内的 1–100 个区块。查询高度 500 至 599 时，传 `startNum: 500` 和 `endNum: 600`。 | `startNum`, `endNum`, `network` | 读取 |
 | `get_now_block` | 获取当前最新区块 | `network` | 读取 |
 | `get_transaction_by_id` | 按哈希查询交易 | `value`, `network` | 读取 |
@@ -390,7 +404,7 @@ TRON 的链上治理机制——超级代表可以创建和投票表决网络参
 | `analyze_wallet` | 查询 TRX 余额，以及 `tokens` 中指定的 TRC20 合约余额。多个合约地址用逗号分隔。交易活动需另查账户交易历史。 | `address`, `network`, `tokens` | 两种模式 |
 | `check_network_status` | 检查当前网络健康状况、出块情况和资源价格 | `network` | 两种模式 |
 
-准备 TRC20 转账时，请将代币合约地址传给 `prepare_transfer` 的 `tokenAddress`。省略该参数也能取得提示词，但其中会出现 `tokenAddress=undefined`。调用 `transfer_trc20` 时，把提示词的 `recipient` 填入工具的 `to`，沿用同一 `network`，并将显示金额换算为代币最小单位。
+`prepare_transfer` 的 `tokenType` 只接受小写的 `"trx"` 或 `"trc20"`。准备 TRC20 转账时，请将代币合约地址传给 `prepare_transfer` 的 `tokenAddress`。省略该参数也能取得提示词，但其中会出现 `tokenAddress=undefined`。调用 `transfer_trc20` 时，把提示词的 `recipient` 填入工具的 `to`，沿用同一 `network`，并将显示金额换算为代币最小单位。
 
 `interact_with_contract` 会按每个逗号拆分 `args` 字符串，例如 `[1,2]` 会被拆成两个字符串。函数只有一个 `uint256[]` 参数时，向工具传结构化参数 `args: [[1, 2]]`。含逗号的一段文本也应完整放在一个数组元素中。若合约调用附带 TRX，先将提示词里的金额换算为 SUN，再填入 `write_contract.value`（1 TRX = 1,000,000 SUN）。
 

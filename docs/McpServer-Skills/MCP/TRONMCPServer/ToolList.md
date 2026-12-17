@@ -4,7 +4,7 @@ TRON MCP Server provides **97 tools**, **6 prompts**, and **1 resource** for int
 
 ## Understand Two Key Concepts First
 
-Before exploring the tool list, there are two important things you should know:
+In the examples below, replace shortened addresses such as `TXyz...` and transaction IDs such as `abc123...` with complete values from the selected network. For a transaction ID, use all 64 hexadecimal characters.
 
 :::info Read vs Write
 Each tool is labeled with a **mode** — "read" or "write":
@@ -16,7 +16,7 @@ In **read-only mode** (the official cloud service or a local server started with
 :::
 
 :::info Source v1.1.11 input limits
-Across all tool arguments, array elements and object keys have a combined limit of **10,000**, checked before schema validation. Large ABI and multicall inputs count toward this limit. The HTTP transport also accepts only uncompressed JSON bodies up to **1 MiB**. These limits describe source v1.1.11; npm `latest` is still 1.1.7 as of 2026-11-12.
+Across all tool arguments, array elements and object keys have a combined limit of **10,000**, checked before schema validation. Large ABI and multicall inputs count toward this limit. The HTTP transport also accepts only uncompressed JSON bodies up to **1 MiB**. These limits describe source v1.1.11; npm `latest` is still 1.1.7 as of 2026-12-17.
 :::
 
 :::tip `network` parameter
@@ -33,9 +33,9 @@ During testing, it is recommended to explicitly set `nile` each time to avoid un
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
 | `get_wallet_address` | Get the address (Base58 & Hex) of the currently configured wallet. | - | Read |
-| `list_wallets` | List all available wallets with IDs and addresses ([Agent Wallet](../../../Agent-Wallet/Intro.md) mode). | - | Read |
-| `select_wallet` | Switch the active wallet for every client connected to this server process ([Agent Wallet](../../../Agent-Wallet/Intro.md) mode). | `walletId` | Write |
-| `sign_message` | Sign an arbitrary message using the configured wallet. | `message` | Write |
+| `list_wallets` | Reads each configured wallet’s address. If any wallet fails to load, the entire call can fail. A working environment-only wallet has ID `single`. | - | Read |
+| `select_wallet` | Switch the active wallet for all clients of this process and save the selection in the wallet directory. The single-wallet environment provider cannot switch wallets. [Handle a failed switch](./FAQ.md#wallet-switch-error) | `walletId` | Write |
+| `sign_message` | Sign the UTF-8 text of `message`. With Agent Wallet 2.4.0’s TRON adapter, the result is labeled `personal_sign` but lacks the prefix used by TronWeb `signMessageV2`. [TRON adapter](https://github.com/BofAI/agent-wallet/blob/v2.4.0/packages/typescript/src/core/adapters/tron.ts) | `message` | Write |
 | `convert_address` | Convert between Base58 (`T...`) and TRON hex (`41...`). A 20-byte `0x...` input can produce a Base58 address while `hex` echoes the input and `isValid` is `false`. To get canonical TRON hex, pass the resulting Base58 address back to this tool. | `address` | Read |
 
 **Example prompts:**
@@ -50,7 +50,7 @@ During testing, it is recommended to explicitly set `nile` each time to avoid un
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
 | `get_chain_info` | Get the block height (a decimal string), RPC URL and server-mapped chain ID. | `network` | Read |
-| `get_chain_parameters` | Read the Energy and Bandwidth unit prices and the full list in `all_parameters`. | `network` | Read |
+| `get_chain_parameters` | Read `energy_price_sun`, `bandwidth_price_sun` and `all_parameters`. If the node omits `chainParameter`, the tool returns an empty list and omits both prices. Treat those prices as unknown. | `network` | Read |
 | `get_supported_networks` | List all supported TRON networks. | - | Read |
 
 The `chainId` field in `get_chain_info` comes from a local mapping keyed by the exact network name. For example, `nile` returns `20191029`, while its alias `testnet` reaches Nile and returns `0` for this field. To configure an x402 payment, use the [x402 network identifiers](/x402/core-concepts/network-and-token-support/).
@@ -70,7 +70,7 @@ The `chainId` field in `get_chain_info` comes from a local mapping keyed by the 
 | `get_latest_block` | Get the latest block info. | `network` | Read |
 
 **Example prompts:**
-- "Show me the details of TRON block 65000000"
+- "Show me the details of TRON block 3000000"
 - "What's in the latest TRON block?"
 
 ---
@@ -95,6 +95,8 @@ The `chainId` field in `get_chain_info` comes from a local mapping keyed by the 
 | `get_balance` | Read the solidified TRX balance. If the tool returns zero, check the account record for the address and any node error. [Account lookup](./FAQ.md#account-not-found-or-account-not-activated) | `address`, `network` | Read |
 | `get_token_balance` | Read a TRC20 balance. Use the integer string `balance.raw` and `balance.decimals` for exact amounts. The display field `balance.formatted` can round large values. | `address`, `tokenAddress`, `network` | Read |
 
+`get_token_balance` calls `balanceOf`, `decimals` and `symbol`. If a metadata call fails, the tool returns an error even when `balanceOf` succeeded. To read the raw balance, use `read_contract` on the same network with the token’s `contractAddress`, `functionName: "balanceOf"` and the holder’s address as the only element of `args`. Supply the function ABI if the node lacks it. Read `result` for an unnamed `uint256` output or `result[0]` if the ABI names that output. Both give an integer string in the token’s smallest unit. Verify the decimals before converting it.
+
 For TRX balances above 9,007,199,254,740,991 SUN, a numeric node response can lose precision before `get_balance` converts it to the string `balance.sun`. For exact reconciliation, read the raw `walletsolidity/getaccount` response with a JSON parser that preserves 64-bit integers. [TRON solidified account query](https://developers.tron.network/reference/walletsolidity-getaccount)
 
 **Example prompts:**
@@ -109,6 +111,8 @@ For TRX balances above 9,007,199,254,740,991 SUN, a numeric node response can lo
 | :--- | :--- | :--- | :--- |
 | `transfer_trx` | Send TRX. For 1.5 TRX, pass `amount: "1.5"`. | `to`, `amount`, `network` | Write |
 | `transfer_trc20` | Send TRC-20 tokens. For 1.5 tokens with 6 decimals, pass `amount: "1500000"`. | `tokenAddress`, `to`, `amount`, `network` | Write |
+
+For `transfer_trc20`, the input `amount` is an integer string in the smallest unit. When metadata is available, the returned `amount` is a display string in token units and can be rounded. Keep the original input for exact comparisons.
 
 **npm 1.1.7 and source v1.1.11.** `transfer_trc20` reads the token symbol and decimals after broadcasting. If that read fails after the node accepts the transaction, the tool can return `isError: true` with no `txHash`. Before sending again, check the sender’s history on the same network for a transfer matching the token, recipient and raw amount, then check its receipt.
 
@@ -130,21 +134,29 @@ A direct call to `transfer_trx` or `transfer_trc20` can sign and broadcast immed
 | :--- | :--- | :--- | :--- |
 | `read_contract` | Call read-only (`view`/`pure`) functions on a smart contract. | `contractAddress`, `functionName`, `args`, `abi`, `network` | Read |
 | `write_contract` | Call a state-changing contract function. Specify any attached TRX in SUN using `value`. | `contractAddress`, `functionName`, `args`, `abi`, `value`, `network` | Write |
-| `deploy_contract` | Deploy a contract. Specify the optional `feeLimit` in SUN. | `abi`, `bytecode`, `args`, `name`, `network`, `feeLimit` | Write |
+| `deploy_contract` | Deploy a contract. Pass a positive `feeLimit` in SUN. Omitting it or passing `0` sets the limit to 1,000,000,000 SUN (1,000 TRX). Success returns `txID` and `contractAddress`. | `abi`, `bytecode`, `args`, `name`, `network`, `feeLimit` | Write |
 | `estimate_energy` | Simulate a contract call to estimate Energy for the specified caller. | `address`, `functionName`, `args`, `abi`, `ownerAddress`, `network` | Read |
 | `multicall` | Read multiple contract functions and return a result for each. | `calls`, `multicallAddress`, `version`, `allowFailure`, `network` | Read |
-| `get_contract` | Get raw contract metadata (ABI and bytecode). | `contractAddress`, `network` | Read |
-| `get_contract_info` | Get high-level contract information (ABI, function list). | `contractAddress`, `network` | Read |
+| `get_contract` | Read the node’s contract metadata, including bytecode and any stored ABI. | `contractAddress`, `network` | Read |
+| `get_contract_info` | Read contract metadata. The derived `abi` and `functions` lists can be empty. To retrieve the ABI separately, use `fetch_contract_abi`. | `contractAddress`, `network` | Read |
 | `fetch_contract_abi` | Read the ABI entries when the full node has ABI metadata for the contract. | `contractAddress`, `network` | Read |
-| `update_contract_setting` | Update contract `consume_user_resource_percent` (creator only). | `contractAddress`, `consumeUserResourcePercent`, `network` | Write |
-| `update_energy_limit` | Update contract `originEnergyLimit` (creator only). | `contractAddress`, `originEnergyLimit`, `network` | Write |
+| `update_contract_setting` | The creator sets the caller’s share of Energy costs as an integer percentage (0–100). [Energy sharing](https://developers.tron.network/docs/set-feelimit) | `contractAddress`, `consumeUserResourcePercent`, `network` | Write |
+| `update_energy_limit` | The creator sets the maximum Energy they contribute per call, measured in Energy units. | `contractAddress`, `originEnergyLimit`, `network` | Write |
 | `clear_abi` | Clear the on-chain ABI metadata of a contract (creator only). | `contractAddress`, `network` | Write |
+
+For `write_contract`, pass the bare function name and an `abi` array containing the intended function entry. The server selects the first matching name with lowercase `type: "function"`, even for overloads with different argument counts. If `fetch_contract_abi` returns `type: "Function"`, change that field to lowercase in the entry you pass. Keep the function name and input types unchanged.
 
 `estimate_energy` uses `ownerAddress` as the caller for the simulation. When omitted, it uses the server’s fixed read-only address, `T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb`. Pass the actual sender’s public address when balances or permissions affect the call. For ABI overloads with the same name and argument count, supply only the intended ABI entry and use the bare function name in `functionName`.
 
 Use `energyUsed` for the simulation’s total Energy. It already includes `energyPenalty`. The MCP field `totalEnergy` adds the penalty a second time. The tool simulates with zero attached TRX. If the call attaches TRX, simulate it on the same network with `wallet/triggerconstantcontract`, setting `call_value` in SUN. Also check the raw response’s `transaction.ret[0].ret` for `FAILED`. A failed simulation with no node error message can still produce an Energy estimate. [TRON contract simulation](https://developers.tron.network/reference/triggerconstantcontract)
 
-Each `multicall` entry needs `address`, `functionName` and `abi`. Without `multicallAddress`, the server runs independent contract reads in parallel. They can observe different blocks. With a deployed Multicall address, it first attempts one aggregate call (default version `"3"`). If the aggregate call throws, it falls back to individual reads even with `allowFailure: false`. Check `success` on each entry in `results`, in input order. A failed entry includes `error`.
+For `deploy_contract` with constructor arguments, use the compiled ABI with lowercase `type: "constructor"` and its `inputs` and `stateMutability`. With TronWeb 6.5.2, an entry labeled `"Constructor"` can leave the arguments out of the deployment bytecode even when the result echoes them in `constructorArgs`.
+
+After broadcasting, `deploy_contract` polls for a receipt up to 30 times. If it reports `Transaction <id> not confirmed after 60000ms`, pass that ID as `txHash` to `get_transaction_info` on the same network before considering another deployment.
+
+Each `multicall` entry needs `address`, `functionName` and `abi`. Without `multicallAddress`, the server runs independent reads in parallel. They can observe different blocks. With a deployed Multicall address, the server tries an aggregate call. For each entry, supply the intended function’s ABI with lowercase `type: "function"`. The aggregate call uses the first matching name. A capitalized `"Function"` alone triggers a fallback to individual reads.
+
+Version `"3"` (default) lets each call override the top-level `allowFailure` setting, which defaults to `true`. Version `"2"` uses only the top-level setting. If the aggregate call throws, the server retries as individual reads even with `allowFailure: false`. Check `success` on each entry in `results`, in input order. A failed entry includes `error`.
 
 **Example prompts:**
 - "Call the `balanceOf` function of contract TXyz... with my address"
@@ -168,7 +180,7 @@ Each `multicall` entry needs `address`, `functionName` and `abi`. Without `multi
 | `validate_address` | Validate a TRON address and detect its format. | `address` | Read |
 | `create_account` | Activate a new address. The signing account pays the account creation fee and covers the transaction’s Bandwidth cost. [TRON activation fees](https://developers.tron.network/docs/account#activating-an-account) | `address`, `network` | Write |
 | `update_account` | Set the signing account’s name. Check `getAllowUpdateAccountName` in the target network’s chain parameters. With `0`, the name must be unique and can only be set once. With `1`, the account can be renamed. [TRON account update rules](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#accountupdatecontract) | `accountName`, `network` | Write |
-| `account_permission_update` | Update account permissions (multi-signature configuration). | `ownerPermission`, `activePermissions`, `witnessPermission`, `network` | Write |
+| `account_permission_update` | Replace the signing account’s permissions. Include `ownerPermission` and all `activePermissions` to keep. Accounts marked as witnesses must also include `witnessPermission`. Other accounts must omit it. [Node validation](https://github.com/tronprotocol/java-tron/blob/develop/actuator/src/main/java/org/tron/core/actuator/AccountPermissionUpdateActuator.java) | `ownerPermission`, `activePermissions`, `witnessPermission`, `network` | Write |
 
 **Example prompts:**
 - "Show the full account details for address TXyz..."
@@ -194,7 +206,7 @@ In `get_account_transactions` and `get_contract_transactions`, check `type` befo
 
 For TRX attached to a smart contract call, read `raw_data.contract[0].parameter.value.call_value` in SUN from `get_transaction`. A reverted call can have `confirmed: true`, and missing cost data appears as zero in `fee_trx`. Use the same transaction ID with `get_transaction_info` to check `receipt.result` and the actual `fee` in SUN.
 
-Both internal transaction tools can return a row with empty IDs, addresses and `callValueInfo` even when the index recorded a transfer. To recover those fields, query the corresponding TronGrid endpoint directly. Its rows contain `tx_id` (parent transaction), `internal_tx_id`, `from_address`, `to_address` and `data.call_value`. [Account endpoint](https://developers.tron.network/reference/get-internal-transactions-by-address) · [Contract endpoint](https://developers.tron.network/reference/get-internal-transactions-by-contract-address)
+Both internal transaction tools call `/v1/accounts/{address}/internal-transactions`, even for a contract address. If IDs, addresses or `callValueInfo` are empty, check the raw [account response](https://developers.tron.network/reference/get-internal-transactions-by-address) for `tx_id` (parent transaction), `internal_tx_id`, `from_address`, `to_address` and `data.call_value`. TronGrid also offers a separate [contract endpoint](https://developers.tron.network/reference/get-internal-transactions-by-contract-address).
 
 For a TRC20 transfer total, set `contractAddress` to the token contract and keep only rows whose `type` is `Transfer`. `Approval` rows record allowances. Sum `value_raw` as integers in the token’s smallest units. If the index omits the token precision, the tool sets `token_decimals` to `0` and returns the raw digits in `value`. In that case, check the contract’s `decimals()` before displaying the total in tokens. [TronGrid transaction history](https://developers.tron.network/docs/get-trc20-transaction-history)
 
@@ -204,7 +216,7 @@ For a TRC20 transfer total, set `contractAddress` to the token contract and keep
 - "Show the USDT transfer history for this address"
 
 :::info Pagination
-For account and contract transaction pages, pass the previous response’s `fingerprint` with the same filters to fetch the next page. The TRC20 balance list accepts `onlyConfirmed` and returns `balances` and `count` in one response.
+For transaction history, use `onlyConfirmed: true` or `onlyUnconfirmed: true`, or omit both to include both states. Pass timestamps in Unix milliseconds. For the next page, pass the returned `fingerprint` with the same filters and limit. The TRC20 balance list accepts `onlyConfirmed` and returns `balances` and `count` without a cursor.
 :::
 
 ---
@@ -214,7 +226,7 @@ For account and contract transaction pages, pass the previous response’s `fing
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
 | `get_contract_transactions` | Get transaction history for a contract. | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | Read |
-| `get_contract_internal_transactions` | Get internal transactions for a contract. | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | Read |
+| `get_contract_internal_transactions` | Query internal transactions for a contract address using the same account endpoint as `get_account_internal_transactions`. | `address`, `limit`, `fingerprint`, `onlyConfirmed`, `onlyUnconfirmed`, `orderBy`, `minTimestamp`, `maxTimestamp`, `network` | Read |
 | `get_trc20_token_holders` | Return one page of holders. For the five largest balances, set `orderBy: "balance,desc"` and `limit: 5`. `count` is the number of rows on this page. To continue, pass the returned `fingerprint` with the same filters and limit. [TronGrid holder query](https://developers.tron.network/reference/get-trc20-token-holder-balances) | `address`, `limit`, `fingerprint`, `orderBy`, `network` | Read |
 
 **Example prompts:**
@@ -227,11 +239,13 @@ For account and contract transaction pages, pass the previous response’s `fing
 
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
-| `delegate_resource` | Delegate Energy or Bandwidth. Specify the staked amount in SUN and the optional lock period in blocks. | `receiverAddress`, `amount`, `resource`, `lock`, `lockPeriod`, `network` | Write |
-| `undelegate_resource` | Revoke a delegation for the specified staked amount in SUN. | `receiverAddress`, `amount`, `resource`, `network` | Write |
+| `delegate_resource` | Delegate `ENERGY` or `BANDWIDTH` to another activated, non-contract account. Supply at least 1 TRX of eligible stake in SUN, e.g. `amount: 500000000` for 500 TRX. | `receiverAddress`, `amount`, `resource`, `lock`, `lockPeriod`, `network` | Write |
+| `undelegate_resource` | Revoke a delegation. Specify `ENERGY` or `BANDWIDTH` and pass `amount` as a number in SUN. | `receiverAddress`, `amount`, `resource`, `network` | Write |
 | `get_can_delegated_max_size` | Get the maximum delegatable stake in SUN (`maxSizeSun`). | `address`, `resource`, `network` | Read |
 | `get_delegated_resource_v2` | Get delegated resource details between two addresses. | `fromAddress`, `toAddress`, `network` | Read |
 | `get_delegated_resource_account_index_v2` | Get delegated resource account index. | `address`, `network` | Read |
+
+Delegations are unlocked by default. With `lock: true`, specify `lockPeriod` in blocks. Omitting it or setting it to `0` selects the network default of 86,400 blocks, even if the tool echoes `lockPeriod: 0`. [TRON delegation rules](https://developers.tron.network/docs/delegation)
 
 The two `_v2` tools above that list delegations can turn a node response containing `Error` into empty arrays. To check a pair, use `get_delegated_resource` on the same network and inspect the response for `Error`. For an account’s index, `get_delegated_resource_account_index_v2` reads the latest node state, while `get_delegated_resource_index` returns the solidified index and preserves node errors. A recent delegation may take time to appear in the solidified index.
 
@@ -246,10 +260,10 @@ The two `_v2` tools above that list delegations can turn a node response contain
 
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
-| `freeze_balance_v2` | Stake TRX for Energy or Bandwidth. Specify the amount in SUN. | `amount`, `resource`, `network` | Write |
-| `unfreeze_balance_v2` | Unstake the specified amount in SUN. | `amount`, `resource`, `network` | Write |
+| `freeze_balance_v2` | Stake TRX. For 1,000 TRX of Energy stake, use `amount: "1000000000"` in SUN and `resource: "ENERGY"`. Omitting `resource` selects `BANDWIDTH`. | `amount`, `resource`, `network` | Write |
+| `unfreeze_balance_v2` | Unstake an amount in SUN. Set `resource: "ENERGY"` for Energy. The default is `BANDWIDTH`. If the remaining TRON Power cannot cover existing votes, the network reduces them proportionally. [Unstaking rules](https://developers.tron.network/docs/unstaking) | `amount`, `resource`, `network` | Write |
 | `withdraw_expire_unfreeze` | Withdraw expired unfrozen balance back to available TRX. | `network` | Write |
-| `cancel_all_unfreeze_v2` | Re-stake amounts still in the waiting period and withdraw matured amounts to the account balance. The receipt records these separately in `cancel_unfreezeV2_amount` and `withdraw_expire_amount`. [TRON cancellation rules](https://developers.tron.network/reference/cancelallunfreezev2) | `network` | Write |
+| `cancel_all_unfreeze_v2` | Registered but fails before signing with TronWeb 6.5.2. See the [cancellation error](./FAQ.md#cancel-unfreeze-error). | `network` | Write |
 | `get_available_unfreeze_count` | Get remaining unfreeze operations count (max 32 concurrent). | `address`, `network` | Read |
 | `get_can_withdraw_unfreeze_amount` | Read the matured amount. Pass `timestampMs` as a decimal string in Unix milliseconds. Omitting it uses the MCP server’s clock. Passing `"0"` selects the node’s latest block time. | `address`, `timestampMs`, `network` | Read |
 
@@ -259,7 +273,7 @@ The two `_v2` tools above that list delegations can turn a node response contain
 - "Do I have any expired unfreezes I can withdraw?"
 
 :::info About Stake 2.0
-For the unstaking delay, find `getUnfreezeDelayDays` in `get_chain_parameters`. The node can return `{}` for zero withdrawable SUN, zero remaining unstake slots or zero delegatable SUN. MCP 1.1.7 reports `Unexpected response` when the corresponding `amount`, `count` or `max_size` field is absent. Check the account and network, then inspect the raw response before interpreting the error. [Withdrawable amount](https://developers.tron.network/reference/getcanwithdrawunfreezeamount-1) · [Remaining slots](https://developers.tron.network/reference/getavailableunfreezecount-1) · [Delegatable stake](https://developers.tron.network/reference/getcandelegatedmaxsize)
+For the unstaking delay, find `getUnfreezeDelayDays` in `get_chain_parameters`. The node can return `{}` for zero withdrawable SUN, zero remaining unstake slots or zero delegatable SUN. The tools report `Unexpected response` when the corresponding `amount`, `count` or `max_size` field is absent. Check the account and network, then inspect the raw response before interpreting the error. [Withdrawable amount](https://developers.tron.network/reference/getcanwithdrawunfreezeamount-1) · [Remaining slots](https://developers.tron.network/reference/getavailableunfreezecount-1) · [Delegatable stake](https://developers.tron.network/reference/getcandelegatedmaxsize)
 :::
 
 ---
@@ -271,20 +285,20 @@ For the unstaking delay, find `getUnfreezeDelayDays` in `get_chain_parameters`. 
 | `list_witnesses` | List all registered candidates. To find the active block producers, keep entries with `isJobs: true`. [TRON witness list](https://developers.tron.network/reference/listwitnesses) | `network` | Read |
 | `get_paginated_witnesses` | Return a slice of the full witness list using `offset` and `limit`. The list includes candidates. | `offset`, `limit`, `network` | Read |
 | `get_next_maintenance_time` | Read the scheduled maintenance time. See the timestamp units below. | `network` | Read |
-| `get_reward` | Query unclaimed voting reward for an address. | `address`, `network` | Read |
-| `get_brokerage` | Query SR brokerage ratio (reward split with voters). | `witnessAddress`, `network` | Read |
+| `get_reward` | Read the solidified account’s withdrawable `reward` in SUN. [Reward units](https://developers.tron.network/reference/wallet-getreward) | `address`, `network` | Read |
+| `get_brokerage` | Read the percentage of rewards retained by the representative. Voters share the remainder. | `witnessAddress`, `network` | Read |
 | `create_witness` | Register an SR candidate. Check `getAccountUpgradeCost` (SUN) in the target network’s chain parameters for the registration fee. | `url`, `network` | Write |
 | `update_witness` | Update Super Representative website URL. | `url`, `network` | Write |
-| `vote_witness` | Vote for Super Representatives with frozen TRX. | `votes`, `network` | Write |
-| `withdraw_balance` | Withdraw accumulated SR voting rewards. | `network` | Write |
-| `update_brokerage` | Update SR brokerage ratio. | `brokerage`, `network` | Write |
+| `vote_witness` | Each successful vote **replaces the entire allocation**. Include every candidate you want to keep in `votes`, each with an `address` and positive integer `voteCount`. The server keeps only the last count for a repeated address. [TRON voting rules](https://developers.tron.network/docs/voting-for-srs) | `votes`, `network` | Write |
+| `withdraw_balance` | Withdraw rewards to the signing account’s available balance. Allow at least 24 hours between withdrawals. [Reward withdrawal](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/sr/) | `network` | Write |
+| `update_brokerage` | Set the percentage retained by the representative. Pass `brokerage` as an integer from 0 to 100. | `brokerage`, `network` | Write |
 
 In source v1.1.11 with TronWeb 6.5.2, `nextMaintenanceTime.secondsUntilNextMaintenance` contains the scheduled Unix time in **seconds**. The server treats those seconds as a duration and adds them to the current time when it computes `nextMaintenanceTimestamp` and `nextMaintenanceDate`, so both derived fields are incorrect. For the scheduled Unix time in **milliseconds**, read `num` from the node. [TRON maintenance time API](https://developers.tron.network/reference/getnextmaintenancetime)
 
 **Example prompts:**
 - "List the active Super Representatives on TRON mainnet using the `isJobs` field."
 - "How much unclaimed voting reward does my address have?"
-- "Vote for SR candidate TXyz... with 1000 votes"
+- "Check my current Nile votes. Show the full allocation with 1,000 votes for candidate TXyz... and wait for my confirmation."
 
 ---
 
@@ -292,10 +306,10 @@ In source v1.1.11 with TronWeb 6.5.2, `nextMaintenanceTime.secondsUntilNextMaint
 
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
-| `list_proposals` | List all governance proposals. | `network` | Read |
+| `list_proposals` | List governance proposals. An empty array can also mean that the node omitted `proposals`. Check the raw `wallet/listproposals` response for errors. | `network` | Read |
 | `get_proposal` | Get proposal details by ID. | `proposalId`, `network` | Read |
-| `create_proposal` | Create a governance proposal (SR only). | `parameters`, `network` | Write |
-| `approve_proposal` | Pass `approve: true` to add the signing representative’s approval. Pass `false` to withdraw that representative’s existing approval. [TRON approval rules](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/system-contracts/#proposalapprovecontract) | `proposalId`, `approve`, `network` | Write |
+| `create_proposal` | SRs, SR Partners and registered SR candidates can submit proposals. In `parameters`, use chain parameter IDs as string keys and proposed numbers as values. [TRON governance](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/sr/) | `parameters`, `network` | Write |
+| `approve_proposal` | Pass `approve: true` to add approval or `false` to withdraw an existing approval. Only approvals from the active 27 SRs count when the expired proposal is evaluated. [TRON approval rules](https://tronprotocol.github.io/documentation-en/mechanism-algorithm/sr/) | `proposalId`, `approve`, `network` | Write |
 | `delete_proposal` | The proposer can cancel a pending proposal before it expires. After cancellation, `get_proposal` still returns the proposal with state `CANCELED`. [TRON cancellation rules](https://github.com/tronprotocol/java-tron/blob/develop/actuator/src/main/java/org/tron/core/actuator/ProposalDeleteActuator.java) | `proposalId`, `network` | Write |
 
 **Example prompts:**
@@ -329,8 +343,8 @@ Several events can share a `transactionId`. The MCP result omits the event index
 | Tool Name | Description | Key Parameters | Mode |
 | :--- | :--- | :--- | :--- |
 | `get_pending_transactions` | Get pending transaction IDs in the mempool. | `network` | Read |
-| `get_transaction_from_pending` | Get a specific pending transaction by ID. | `txId`, `network` | Read |
-| `get_pending_size` | MCP 1.1.7 reads `pendingTransactionSize`, while the node returns `pendingSize`. A nonempty pool can therefore appear empty. For the node’s count, read `pendingSize` from `wallet/getpendingsize`. [TRON pending count](https://developers.tron.network/reference/getpendingsize) | `network` | Read |
+| `get_transaction_from_pending` | Look up a pending transaction. Pass the full 64 hexadecimal characters in `txId` without a `0x` prefix. | `txId`, `network` | Read |
+| `get_pending_size` | npm 1.1.7, v1.1.11 and the reviewed `main` build read `pendingTransactionSize`, while the node returns `pendingSize`. A nonempty pool can therefore appear empty. For the node’s count, read `pendingSize` from `wallet/getpendingsize`. [TRON pending count](https://developers.tron.network/reference/getpendingsize) | `network` | Read |
 
 `get_pending_transactions.pendingCount` counts the IDs in that list response. Each query describes one node’s pool at the time of the request. If `get_transaction_from_pending` returns `{}`, look up the same ID with `get_transaction` for inclusion and `get_transaction_info` for its solidified receipt. [TRON pending transaction lookup](https://developers.tron.network/reference/gettransactionfrompending)
 
@@ -357,7 +371,7 @@ The batch block queries read from the full node. The receipt lookup `get_transac
 | :--- | :--- | :--- | :--- |
 | `get_block_by_num` | Query block by block height. | `num`, `network` | Read |
 | `get_block_by_id` | Pass the 64-character hexadecimal block ID without `0x`. A prefixed or all-digit ID can be interpreted as a height. Check the returned `blockID` against the requested hash. | `value`, `network` | Read |
-| `get_block_by_latest_num` | Read 1–99 recent blocks from the full node. The result can include blocks awaiting solidification. [FullNode API](https://developers.tron.network/reference/wallet-getblockbylatestnum) | `num`, `network` | Read |
+| `get_block_by_latest_num` | Request 1–99 recent blocks. MCP also accepts `num: 100`, but the [FullNode API](https://developers.tron.network/reference/wallet-getblockbylatestnum) returns `{}` for 100. The `block` array is in ascending height order and can include blocks awaiting solidification. | `num`, `network` | Read |
 | `get_block_by_limit_next` | Read 1–100 blocks in `[startNum, endNum)`. For heights 500 through 599, pass `startNum: 500` and `endNum: 600`. | `startNum`, `endNum`, `network` | Read |
 | `get_now_block` | Get the current latest block. | `network` | Read |
 | `get_transaction_by_id` | Query transaction by hash. | `value`, `network` | Read |
@@ -404,7 +418,7 @@ Prompts return instructions for the assistant to follow. A server in write mode 
 | `analyze_wallet` | Review the TRX balance and balances of the TRC20 contracts supplied in `tokens` as a comma-separated string. For activity, query the account transaction history separately. | `address`, `network`, `tokens` | Both modes |
 | `check_network_status` | Check current network health, block production, and resource costs. | `network` | Both modes |
 
-For a TRC20 transfer, supply `tokenAddress` when requesting `prepare_transfer`. The template accepts an omitted address and then displays `tokenAddress=undefined`. When calling `transfer_trc20`, pass the prompt’s `recipient` as `to`, keep the same `network`, and convert the displayed amount to the token’s smallest unit.
+`prepare_transfer` accepts the lowercase `tokenType` values `"trx"` and `"trc20"`. For a TRC20 transfer, supply `tokenAddress` when requesting `prepare_transfer`. The template accepts an omitted address and then displays `tokenAddress=undefined`. When calling `transfer_trc20`, pass the prompt’s `recipient` as `to`, keep the same `network`, and convert the displayed amount to the token’s smallest unit.
 
 `interact_with_contract` splits its `args` string at every comma. For example, `[1,2]` becomes two strings. For a single array argument, supply a structured tool argument such as `args: [[1, 2]]` for a `uint256[]` parameter. Keep a string containing a comma in one array element. For payable calls, convert the prompt’s TRX amount to SUN before setting `write_contract.value` (1 TRX = 1,000,000 SUN).
 

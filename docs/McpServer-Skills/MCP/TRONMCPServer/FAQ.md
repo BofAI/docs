@@ -14,7 +14,7 @@ First check whether the client connects to the hosted service or launches a loca
 
 1. **Hosted service.** Select Streamable HTTP in the client and check the URL `https://tron-mcp-server.bankofai.io/mcp`. A direct URL connection requires no local Node.js process. [Official service access](./OfficialServerAccess.md).
 2. **Local stdio.** For npm 1.1.7, set `command` to `npx`. For read-only queries, use `["-y", "@bankofai/mcp-server-tron@1.1.7", "--readonly"]` for `args`. Check `node --version` and `npx --version` in the environment that launches the client. For a built v1.1.11 source checkout, use `node` with the absolute path to `build/index.js`. That tag requires Node.js 22.23.4+ (22.x) or 24.22.1+ (24.x). [Stdio configuration by client](./LocalPrivatizedDeployment.md#configuration-notes).
-3. **Project configuration.** Open the intended project in the client. Codex reads `.codex/config.toml` (TOML), Claude Code reads `.mcp.json` (JSON), and Cursor reads `.cursor/mcp.json` (JSON). For a remote server registered with `add-mcp`, run `npx --yes add-mcp@2.6.1 list -a codex` in that project to inspect the saved URL. Use `-a claude-code` for Claude Code or `-a cursor` for Cursor.
+3. **Project configuration.** Open the project where you ran `add-mcp`. [Codex](https://developers.openai.com/codex/config-reference/) skips `.codex/config.toml` in untrusted projects. For [Claude Code](https://code.claude.com/docs/en/mcp), check `claude mcp list` for pending approval of the `.mcp.json` entry. If pending, open `claude` interactively to review it. Cursor reads `.cursor/mcp.json`. To check the saved URL, run `npx --yes add-mcp@2.6.1 list -a codex` in the project. Substitute `claude-code` or `cursor` for other clients.
 4. Reconnect the server and call `get_supported_networks` from the client. If the connection fails, use the client’s MCP logs to check which executable it started or which URL it contacted.
 
 ### "Connection refused" in HTTP mode
@@ -33,9 +33,23 @@ MCP_HOST=127.0.0.1 MCP_PORT=3002 npx -y @bankofai/mcp-server-tron@1.1.7 --http -
 
 Use port `3002` in both the health check and the client URL. For a client on another machine, check the server’s listening interface, port and firewall. A client’s `127.0.0.1` points back to that client.
 
+### Why does one query return 404 after I connect? {#query-404}
+
+If `initialize` succeeds and a tool returns `isError: true` with `Request failed with status code 404`, the MCP server received the call. Check the selected `network` and the upstream API used by that tool. `/health` checks the MCP process, and `get_supported_networks` reads a built-in list. Neither checks the upstream API.
+
+On December 17, 2026, the hosted Mainnet service returned 404 for `get_chain_parameters`, `get_events_by_contract_address`, `get_transaction` and `get_contract_info`. On the same connection, `get_block`, `get_transaction_info` and `fetch_contract_abi` worked. For a receipt, pass the transaction ID as `txHash` to `get_transaction_info`. For an ABI, pass `contractAddress` to `fetch_contract_abi`.
+
+For indexed queries on a [self-hosted server](./LocalPrivatizedDeployment.md#mainnet-rpc-override-source-v1111), check that the RPC provider serves the required TronGrid-compatible `/v1` endpoints. For example, contract events use `/v1/contracts/{address}/events`.
+
 ### HTTP 413 / 415 or oversized tool arguments
 
 On source v1.1.11, **413** means the JSON body exceeds **1 MiB**; split the request. **415** means the body is compressed; send uncompressed JSON. The MCP SDK also rejects tool arguments exceeding a combined **10,000 array elements and object keys** before the tool handler runs. A large ABI or multicall batch can hit that limit; reduce the batch. These rejections occur before tool execution.
+
+### Why does `cancel_all_unfreeze_v2` fail before signing? {#cancel-unfreeze-error}
+
+With TronWeb 6.5.2, npm 1.1.7, tag `v1.1.11` and the reviewed `main` commit all return `tronWeb.transactionBuilder.cancelAllUnfreezeV2 is not a function` when a wallet is available. The [server](https://github.com/BofAI/mcp-server-tron/blob/510df91abad70b3ab7b68e265fcb66f00ffd1908/src/core/services/staking.ts) calls a method that the SDK exposes as [`cancelUnfreezeBalanceV2`](https://tronweb.network/docu/docs/API%20List/transactionBuilder/cancelUnfreezeBalanceV2/). This error occurs before signing or broadcasting. The pending unstake requests remain in place.
+
+The [TRON cancellation operation](https://developers.tron.network/docs/unstaking) re-stakes all pending amounts and withdraws matured amounts. It does not restore votes lost during unstaking. To withdraw only matured amounts, use `withdraw_expire_unfreeze`.
 
 ### Write tools appear but return a wallet error {#write-tools-wallet-error}
 
@@ -44,7 +58,7 @@ In write mode, the server registers transfer and staking tools even if a wallet 
 For signing, the server can read an existing key from the environment or use an Agent Wallet 2.x wallet. Configure the wallet source, restart the local MCP server and call `get_wallet_address` to verify the returned `base58` address. [Local private deployment](./LocalPrivatizedDeployment.md).
 
 :::info
-If you're connected via the official cloud service or using `--readonly` mode, write tools will not appear at all — this is expected behavior.
+The hosted service, `--readonly` and the default HTTP mode on the reviewed `main` commit all omit write tools. [Check the launch mode](./LocalPrivatizedDeployment.md#unreleased-http-write).
 :::
 
 ---
@@ -75,6 +89,10 @@ To resolve the first two:
    ```
    For a desktop client, supply the wallet directory and password in the server process environment. A saved runtime password in that directory takes precedence.
 3. Restart the local MCP server to reload its wallet configuration. If the client launches the server over stdio, restart that connection.
+
+### Why do the wallet ID and address disagree after a failed switch? {#wallet-switch-error}
+
+`select_wallet` saves the new ID before it loads the wallet. If loading fails, `get_wallet_address` can show the new `walletId` alongside the previous wallet’s cached `base58` address. Pause signing for every client of that process. Select a working wallet again, wait for a successful result and check both fields against the intended wallet before resuming.
 
 ### "MAC mismatch — wrong password or corrupted file" error
 
@@ -186,14 +204,16 @@ npx -y @bankofai/mcp-server-tron@1.1.7
 
 To follow npm’s release tag, use `@bankofai/mcp-server-tron@latest` as the package argument. After restarting the MCP server, read `result.serverInfo.version` in the `initialize` response. This works on the hosted service at `/mcp` too. If you connect directly to the self-hosted v1.1.11 HTTP server, `GET /` also returns its `version`.
 
-For the source deployment, fetch tags and select the reviewed tag (currently `v1.1.11`), then rebuild with its lockfile:
+For HTTP writes, follow the [pinned commit and launch instructions](./LocalPrivatizedDeployment.md#unreleased-http-write). The tag `v1.1.11` and the reviewed `main` build both report `1.1.11`. Switching a write-enabled service to this tag removes Bearer token verification.
+
+For a source deployment using stdio or read-only HTTP (`--readonly`), run these commands from the parent directory of `mcp-server-tron` to rebuild the reviewed tag.
 
 ```bash
-cd mcp-server-tron
-git fetch --tags origin
-git checkout v1.1.11
-npm ci
-npm run build
+cd mcp-server-tron &&
+  git fetch --tags origin &&
+  git checkout --detach refs/tags/v1.1.11 &&
+  npm ci --include=dev &&
+  npm run build
 ```
 
 ### What MCP protocol version is supported?

@@ -18,7 +18,7 @@ npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
 List the Codex servers again and show the saved name and URL.
 ```
 
-For Claude Code, replace `codex` with `claude-code` in the commands. For Cursor, use `cursor`. Run the commands in the project you will open with that client.
+For Claude Code, replace `codex` with `claude-code` in the commands. For Cursor, use `cursor`. Run the commands in the project you will open with that client. If the installer lists the server but the client does not, check [project trust and approval](./FAQ.md#failed-to-connect-to-mcp-server-in-your-mcp-client).
 
 ## Test It Out
 
@@ -42,11 +42,13 @@ Once connected, try a few more prompts to get a feel for what TRON MCP Server ca
 
 | Try saying | What it does |
 | :--- | :--- |
-| Get block 65000000 on mainnet and show its block ID. | Look up a block by height |
-| Show the mainnet Energy and Bandwidth unit prices. | Read chain parameters in SUN |
+| Get mainnet block 3000000 and show its block ID. | Call `get_block` with `blockIdentifier: "3000000"` and `network: "mainnet"`. Read `blockID`. |
+| Look up the receipt of the first transaction in that block. | Pass `transactions[0].txID` as `txHash` to `get_transaction_info` on mainnet. Check that the receipt’s `id` matches. |
 | Convert 41eca9bc828a3005b9a3b909f2cc5c2a54794de05f to Base58. | Returns the Nile USDT contract address `TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf` |
-| Show the five most recent confirmed Transfer events for mainnet USDT at TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t, newest first. | Query contract events with `eventName: "Transfer"`, `onlyConfirmed: true`, `limit: 5` and `orderBy: "block_timestamp,desc"`. |
-| If the list has an event, look up its transaction receipt on mainnet. | Pass the first event’s `transactionId` as `txHash` to `get_transaction_info`. |
+| Show the ABI of mainnet USDT at TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t. | Pass the address as `contractAddress` to `fetch_contract_abi` and inspect `abi`. |
+| Which networks does this server support? | Call `get_supported_networks` without arguments. |
+
+If a query returns `404` after you connect, see [Troubleshoot individual queries](./FAQ.md#query-404).
 
 These are just the tip of the iceberg. For the full list of 97 tools and 6 prompt templates (the read-only cloud service exposes the 68 read tools and 4 of the prompts), see [Full Capability List](./ToolList.md).
 

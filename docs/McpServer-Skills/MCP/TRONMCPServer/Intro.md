@@ -1,6 +1,6 @@
 # Introduction
 
-> **Version status (November 27, 2026).** npm `latest` is **1.1.7**. Source tag **v1.1.11** uses TronWeb 6.5.2 and includes the Mainnet RPC override, TronGrid credential restrictions, and tool input, HTTP, and Docker limits. On `main` after that tag, Streamable HTTP starts in read-only mode. Enabling writes requires `--allow-write`, a configured `MCP_HTTP_WRITE_TOKEN`, and a Bearer token on requests. [Tagged source deployment](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#option-b-clone-from-source) · [HTTP write configuration on main](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write).
+> **Version status (December 17, 2026).** npm `latest` is **1.1.7**. Source tag **v1.1.11** uses TronWeb 6.5.2 and includes the Mainnet RPC override, TronGrid credential restrictions, and tool input, HTTP, and Docker limits. On `main` after that tag, Streamable HTTP starts in read-only mode. Enabling writes requires `--allow-write`, a configured `MCP_HTTP_WRITE_TOKEN`, and a Bearer token on requests. [Tagged source deployment](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#option-b-clone-from-source) · [HTTP write configuration on main](/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write).
 
 ## What is TRON MCP Server?
 
@@ -25,7 +25,7 @@ Here is an overview of core capabilities — each one can be triggered via natur
 
 | Capability | Description | You can say |
 | :--- | :--- | :--- |
-| **Balance Queries** | Query TRX or any TRC20 token balance | "How much USDT does this address have?" |
+| **Balance Queries** | Query TRX and TRC20 balances | "How much USDT does this address have?" |
 | **Transfer Operations** | Send TRX or TRC20 tokens to specified addresses | "Transfer 100 TRX to TXyz..." |
 | **Smart Contracts** | Read, write, deploy, and debug smart contracts | "Call the balanceOf method of this contract" |
 | **Transaction Queries** | Look up transaction details, status, and resource consumption | "Check the status of this transaction hash" |
@@ -46,9 +46,9 @@ Once you understand what TRON MCP Server can do, you need to choose an access me
 
 **[Official Cloud Service](./OfficialServerAccess.md)** — Ideal for quick experimentation and data queries. No installation needed — just add one line in your AI client configuration to get started. However, the cloud service only provides **read-only** capabilities; it does not support transfers, contract writes, or other operations.
 
-**Local private deployment** can run in read-only mode. This is the HTTP default on `main`. To send a transfer, configure `MCP_HTTP_WRITE_TOKEN`, start with `--allow-write`, and send the matching Bearer token with each `POST /mcp`. The transfer tool also needs an Agent Wallet signer when called. [Local deployment and version-specific setup](./LocalPrivatizedDeployment.md#unreleased-http-write).
+**Local private deployment** supports transfers with a configured Agent Wallet signer. For stdio, leave out `--readonly`. For HTTP, use the [reviewed commit and write configuration](./LocalPrivatizedDeployment.md#unreleased-http-write). It requires `--allow-write`, `MCP_HTTP_WRITE_TOKEN` and a matching Bearer token on every `POST /mcp`. npm 1.1.7 and source tag v1.1.11 lack this token check.
 
-Agent Wallet 2.4.0 supports local and remote signing. With `local_secure` or an environment-supplied key, signing runs on the server machine. With `privy`, Privy signs the transaction digest.
+Agent Wallet 2.4.0 supports local and remote signing. With `local_secure` or an environment-supplied key, signing runs on the server machine. With a TRON wallet on Privy, Privy signs the transaction digest.
 
 | Comparison Item | Official Cloud Service | Local Private Deployment |
 | :--- | :--- | :--- |

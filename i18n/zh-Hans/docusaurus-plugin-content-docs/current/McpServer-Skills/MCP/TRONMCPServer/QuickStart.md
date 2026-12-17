@@ -18,7 +18,7 @@ npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
 安装后再列出 Codex 服务，展示保存的名称和 URL。
 ```
 
-如果使用 Claude Code，请在各条命令中将 `codex` 换成 `claude-code`；使用 Cursor 则换成 `cursor`。请在该客户端将要打开的项目目录内运行。
+如果使用 Claude Code，请在各条命令中将 `codex` 换成 `claude-code`；使用 Cursor 则换成 `cursor`。请在该客户端将要打开的项目目录内运行。如果安装工具已列出服务，客户端却没有显示，请[检查项目是否受信任、服务是否需要批准](./FAQ.md#你的-mcp-客户端提示无法连接到-mcp-服务器)。
 
 ## 试用一下
 
@@ -42,11 +42,13 @@ npx --yes add-mcp@2.6.1 https://tron-mcp-server.bankofai.io/mcp -a codex -y
 
 | 试试这样说 | 它会做什么 |
 | :--- | :--- |
-| 查询主网第 65000000 个区块，显示它的区块 ID。 | 按区块高度查询 |
-| 查询主网能量和带宽的单价。 | 读取以 SUN 为单位的链参数 |
+| 查询主网高度为 3000000 的区块，显示区块 ID。 | 调用 `get_block`，传入 `blockIdentifier: "3000000"` 和 `network: "mainnet"`，读取 `blockID`。 |
+| 查询上面区块中第一笔交易的回执。 | 将 `transactions[0].txID` 作为 `txHash` 传给主网的 `get_transaction_info`，核对回执的 `id`。 |
 | 把 41eca9bc828a3005b9a3b909f2cc5c2a54794de05f 转为 Base58。 | 返回 Nile USDT 合约地址 `TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf` |
-| 查询主网 USDT 合约 TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t 最近五条已确认的 Transfer 事件，最新的排在前面。 | 按合约查询，传入 `eventName: "Transfer"`、`onlyConfirmed: true`、`limit: 5` 和 `orderBy: "block_timestamp,desc"`。 |
-| 如果查到了事件，用第一条事件的交易 ID 在主网查询回执。 | 将该事件的 `transactionId` 作为 `txHash` 传给 `get_transaction_info`。 |
+| 查询主网 USDT 合约 TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t 的 ABI。 | 将该地址作为 `contractAddress` 传给 `fetch_contract_abi`，查看返回的 `abi`。 |
+| 这个服务支持哪些网络？ | 调用 `get_supported_networks`，无需参数。 |
+
+连接成功后，若个别查询返回 `404`，请参阅[单项查询排障](./FAQ.md#query-404)。
 
 这些只是冰山一角。完整的 97 个工具和 6 个提示词模板（只读云服务提供其中 68 个读取工具和 4 个提示词模板），请查阅 [完整能力清单](./ToolList.md)。
 

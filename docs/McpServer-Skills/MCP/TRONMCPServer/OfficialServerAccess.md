@@ -33,9 +33,9 @@ You don't need to worry about version numbers or manually run `npm install` or r
 
 **3. Covers the vast majority of real-world use cases**
 
-The most common daily operations — checking address balances, analyzing transaction details, reading contract state, viewing the Super Representative list, monitoring on-chain events — are all read-only queries, fully supported through the cloud service. Only when you need to actually move assets (transfers, staking, contract writes) do you need to switch to [Local Private Deployment](./LocalPrivatizedDeployment.md).
+Use the cloud service to look up a block, check a transaction receipt or fetch a contract ABI. The [Quick Start](./QuickStart.md) includes examples you can try without a wallet.
 
-> In short: **The official cloud service acts as a "read-only API gateway" for the TRON blockchain** — AI clients only need the service URL to query all public on-chain data.
+> `tools/list` shows which tools the service registers. A query also depends on the selected network’s RPC or indexer. [Troubleshoot a query that returns 404](./FAQ.md#query-404).
 
 :::warning Important
 The official cloud service only provides **read-only access**. It does **not support** transfers, contract writes, staking, or any other write operations. For full functionality, please use [Local Private Deployment](./LocalPrivatizedDeployment.md).
@@ -153,7 +153,7 @@ When you see output like this, TRON MCP Server has been successfully installed t
 └  Done!
 ```
 
-Once installation is complete, you can start interacting with the TRON blockchain via TRON MCP Server.
+The installer has saved the configuration. Reopen the project in your client, check [project trust and server approval](./FAQ.md#failed-to-connect-to-mcp-server-in-your-mcp-client), then test the connection below.
 
 ---
 
@@ -173,7 +173,7 @@ If you encounter issues, please check [FAQ](./FAQ.md) for troubleshooting.
 
 ## Available Capabilities
 
-When connected via the official cloud service, you can use all **read-only** tools, including but not limited to:
+The cloud service registers 68 read tools. The table groups them by purpose.
 
 | Category | Example Capabilities |
 | :--- | :--- |

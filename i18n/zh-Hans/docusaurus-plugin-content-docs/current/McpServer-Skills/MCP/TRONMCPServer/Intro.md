@@ -1,6 +1,6 @@
 # 简介
 
-> **版本状态（2026-11-27）**。npm `latest` 为 **1.1.7**。源码标签 **v1.1.11** 使用 TronWeb 6.5.2，包含主网 RPC 覆盖配置、TronGrid 凭据转发限制，以及工具输入、HTTP 和 Docker 的限制。该标签之后的 `main` 分支默认以只读模式启动 Streamable HTTP。开启 HTTP 写入须显式指定 `--allow-write`、配置 `MCP_HTTP_WRITE_TOKEN` 并随请求发送 Bearer 令牌。[标签版部署](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#方式-b从源码克隆) · [main 分支的 HTTP 写入配置](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write)。
+> **版本状态（2026-12-17）**。npm `latest` 为 **1.1.7**。源码标签 **v1.1.11** 使用 TronWeb 6.5.2，包含主网 RPC 覆盖配置、TronGrid 凭据转发限制，以及工具输入、HTTP 和 Docker 的限制。该标签之后的 `main` 分支默认以只读模式启动 Streamable HTTP。开启 HTTP 写入须显式指定 `--allow-write`、配置 `MCP_HTTP_WRITE_TOKEN` 并随请求发送 Bearer 令牌。[标签版部署](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#方式-b从源码克隆) · [main 分支的 HTTP 写入配置](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write)。
 
 ## TRON MCP Server 是什么？
 
@@ -25,7 +25,7 @@ TRON MCP Server 覆盖了 TRON 区块链上几乎所有常见操作，从只读�
 
 | 能力 | 描述 | 你可以这样说 |
 | :--- | :--- | :--- |
-| **余额查询** | 查询 TRX 或任意 TRC20 代币余额 | "这个地址有多少 USDT？" |
+| **余额查询** | 查询 TRX 和 TRC20 代币余额 | "这个地址有多少 USDT？" |
 | **转账操作** | 向指定地址发送 TRX 或 TRC20 代币 | "向 TXyz... 转 100 TRX" |
 | **智能合约** | 读取、写入、部署和调试智能合约 | "调用这个合约的 balanceOf 方法" |
 | **交易查询** | 查看交易详情、状态和资源消耗 | "查一下这个交易哈希的状态" |
@@ -46,9 +46,9 @@ TRON MCP Server 覆盖了 TRON 区块链上几乎所有常见操作，从只读�
 
 **[官方云服务](./OfficialServerAccess.md)** — 适合快速体验和数据查询。不需要安装任何东西，在 AI 客户端的配置中加一行服务地址就能开始使用。但云服务只提供**只读**能力，不支持转账、合约写入等操作。
 
-**本地私有化部署**可以只运行查询工具。使用 `main` 分支的 HTTP 服务时，查询是默认模式。要执行转账，请配置 `MCP_HTTP_WRITE_TOKEN`，以 `--allow-write` 启动，并在每次 `POST /mcp` 时发送匹配的 Bearer 令牌。转账工具执行时还需要可签名的 Agent Wallet 钱包。[本地部署与版本说明](./LocalPrivatizedDeployment.md#unreleased-http-write)。
+**本地私有化部署**支持使用已配置的 Agent Wallet 签名转账。使用 stdio 时，移除 `--readonly` 即可启用写工具。使用 HTTP 时，请按[指定提交和写入配置](./LocalPrivatizedDeployment.md#unreleased-http-write)启动服务。该版本要求设置 `MCP_HTTP_WRITE_TOKEN`、传入 `--allow-write`，并在每次 `POST /mcp` 时发送匹配的 Bearer 令牌。npm 1.1.7 和源码标签 v1.1.11 都不校验该令牌。
 
-本地部署使用的 Agent Wallet 2.4.0 支持本机和远程签名。使用 `local_secure` 或私钥环境变量时在本机签名。使用 `privy` 时，由 Privy 签署交易摘要。
+本地部署使用的 Agent Wallet 2.4.0 支持本机和远程签名。使用 `local_secure` 或私钥环境变量时在本机签名。使用 Privy 的 TRON 钱包时，由 Privy 签署交易摘要。
 
 | 对比项 | 官方云服务 | 本地私有化部署 |
 | :--- | :--- | :--- |

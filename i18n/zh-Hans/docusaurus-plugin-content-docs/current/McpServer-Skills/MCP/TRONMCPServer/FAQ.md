@@ -14,7 +14,7 @@
 
 1. **官方远程服务。** 在客户端选择 Streamable HTTP，核对地址 `https://tron-mcp-server.bankofai.io/mcp`。直接使用 URL 时无需本机运行 Node.js。[官方服务接入](./OfficialServerAccess.md)
 2. **本地 stdio。** 使用 npm 1.1.7 时，将 `command` 设为 `npx`，查询用的 `args` 为 `["-y", "@bankofai/mcp-server-tron@1.1.7", "--readonly"]`。在启动客户端的环境中运行 `node --version` 和 `npx --version`。若使用已构建的 v1.1.11 源码，命令为 `node`，参数是 `build/index.js` 的绝对路径。该标签要求 Node.js 22.23.4+（22.x）或 24.22.1+（24.x）。[按客户端配置 stdio](./LocalPrivatizedDeployment.md#配置说明)
-3. **项目配置。** 在客户端打开对应项目。Codex 读取 `.codex/config.toml`（TOML），Claude Code 读取 `.mcp.json`（JSON），Cursor 读取 `.cursor/mcp.json`（JSON）。若通过 `add-mcp` 添加远程服务，可在同一项目中运行 `npx --yes add-mcp@2.6.1 list -a codex` 查看已注册的 URL。Claude Code 使用 `-a claude-code`，Cursor 使用 `-a cursor`。
+3. **项目配置。** 打开运行 `add-mcp` 时所在的项目。[Codex](https://developers.openai.com/codex/config-reference/) 会跳过未受信任项目中的 `.codex/config.toml`。使用 [Claude Code](https://code.claude.com/docs/en/mcp) 时，运行 `claude mcp list` 检查 `.mcp.json` 中的服务是否在等待批准。若显示 `Pending approval`，请启动交互式 `claude` 审核该条目。Cursor 读取 `.cursor/mcp.json`。在项目内执行 `npx --yes add-mcp@2.6.1 list -a codex` 可核对已保存的 URL。其他客户端请将 `codex` 换成 `claude-code` 或 `cursor`。
 4. 重新连接服务，在客户端调用 `get_supported_networks`。如果连接失败，查看该客户端的 MCP 日志，核对它启动的命令或请求的 URL。
 
 ### HTTP 模式下"连接被拒绝"
@@ -33,9 +33,23 @@ MCP_HOST=127.0.0.1 MCP_PORT=3002 npx -y @bankofai/mcp-server-tron@1.1.7 --http -
 
 此时健康检查和客户端地址都应改用端口 `3002`。从另一台机器连接时，请检查服务实际监听的接口、端口和防火墙。客户端的 `127.0.0.1` 指向客户端自己。
 
+### 已经连上服务，为什么个别查询返回 404？ {#query-404}
+
+如果 `initialize` 成功，工具返回 `isError: true` 并提示 `Request failed with status code 404`，说明 MCP 服务已收到调用。请核对 `network` 和该工具使用的上游接口。`/health` 只检查 MCP 服务是否在线，`get_supported_networks` 读取内置网络列表，两者都不会检查上游接口。
+
+2026 年 12 月 17 日实测官方云服务的主网查询时，`get_chain_parameters`、`get_events_by_contract_address`、`get_transaction` 和 `get_contract_info` 返回了 404。同一连接下，`get_block`、`get_transaction_info` 和 `fetch_contract_abi` 可用。需要回执时，把交易 ID 作为 `txHash` 传给 `get_transaction_info`。需要 ABI 时，把 `contractAddress` 传给 `fetch_contract_abi`。
+
+使用[自建服务](./LocalPrivatizedDeployment.md#覆盖主网-rpc源码-v1111)查询索引数据时，确认 RPC 提供方支持所需的 TronGrid 兼容 `/v1` 接口。例如，合约事件查询使用 `/v1/contracts/{address}/events`。
+
 ### HTTP 413 / 415 或工具参数过大
 
 源码 v1.1.11 中，**413** 表示 JSON 请求体超过 **1 MiB**，请拆分请求；**415** 表示请求体被压缩，请发送未压缩 JSON。工具参数中的**数组元素与对象键合计超过 10,000 个**时，MCP SDK 也会在工具处理函数运行前拒绝。较大的 ABI 或 multicall 批次可能触发此限制，请缩小批次；这些拒绝发生在工具执行之前。
+
+### 为什么 `cancel_all_unfreeze_v2` 会在签名前报错？ {#cancel-unfreeze-error}
+
+配置好钱包后，npm 1.1.7、源码标签 `v1.1.11` 和已核对的 `main` 提交搭配 TronWeb 6.5.2 时，都会返回 `tronWeb.transactionBuilder.cancelAllUnfreezeV2 is not a function`。[服务端](https://github.com/BofAI/mcp-server-tron/blob/510df91abad70b3ab7b68e265fcb66f00ffd1908/src/core/services/staking.ts)调用的方法名和 SDK 实际提供的 [`cancelUnfreezeBalanceV2`](https://tronweb.network/docu/docs/API%20List/transactionBuilder/cancelUnfreezeBalanceV2/) 不一致。出现此错误时尚未签名或广播，原有解质押申请仍然有效。
+
+[TRON 的取消解质押操作](https://developers.tron.network/docs/unstaking)会把等待期内的金额全部重新质押，并提取已到期的金额。解质押时失去的投票不会自动恢复。如果只想提取已到期的金额，使用 `withdraw_expire_unfreeze`。
 
 ### 写入工具出现但返回钱包错误 {#write-tools-wallet-error}
 
@@ -44,7 +58,7 @@ MCP_HOST=127.0.0.1 MCP_PORT=3002 npx -y @bankofai/mcp-server-tron@1.1.7 --http -
 签名时，服务端可以读取已有私钥的环境变量，也可以使用 Agent Wallet 2.x 钱包。按部署指南配置密钥来源，重启本地 MCP 服务，再调用 `get_wallet_address` 核对返回的 `base58` 地址。[本地私有化部署](./LocalPrivatizedDeployment.md)
 
 :::info
-如果你通过官方云服务连接或使用 `--readonly` 模式，写入工具根本不会出现——这是预期行为。
+官方云服务、使用 `--readonly` 启动的实例，以及已核对的 `main` 提交默认启动的 HTTP 服务都不会注册写工具。[核对启动模式](./LocalPrivatizedDeployment.md#unreleased-http-write)。
 :::
 
 ---
@@ -76,6 +90,10 @@ Agent Wallet 2.4.0 从 `AGENT_WALLET_PRIVATE_KEY` 或其别名 `TRON_PRIVATE_KEY
    从图形客户端启动时，请通过服务进程的环境提供钱包目录和密码。如果该目录中已经保存了运行时密码，服务端会优先读取它。
 3. 重启本地 MCP 服务，使其重新读取钱包配置。若客户端通过 stdio 启动服务，请重新启动该连接。
 
+### 切换钱包失败后，为什么钱包 ID 和地址不一致？ {#wallet-switch-error}
+
+`select_wallet` 会先保存新钱包 ID，再加载钱包。如果加载失败，`get_wallet_address` 可能返回新的 `walletId` 和进程缓存的旧钱包 `base58` 地址。此时请暂停该进程上所有客户端的签名操作。重新选择可用钱包，确认切换成功，再核对 ID 和地址都与目标钱包一致后恢复签名。
+
 ### "MAC mismatch — wrong password or corrupted file" 错误
 
 先核对服务进程的 `AGENT_WALLET_DIR` 是否指向原来的 2.x 钱包目录，默认值为 `~/.agent-wallet`。Agent Wallet 2.4.0 优先读取该目录 `runtime_secrets.json` 中的非空密码，然后才读取 `AGENT_WALLET_PASSWORD`。如果已知正确密码，但文件里保存了旧值，可在原目录内临时重命名 `runtime_secrets.json`，按[上文的 Bash 示例](#wallet-error-messages)提供正确密码，重启服务并核对钱包地址。重命名后的文件仍含有明文密码。
@@ -102,7 +120,7 @@ Agent Wallet 2.4.0 从 `AGENT_WALLET_PRIVATE_KEY` 或其别名 `TRON_PRIVATE_KEY
 
 ### "带宽不足"
 
-先用 `get_account_resource` 查看发送地址在目标网络上的带宽额度和已用量，包括免费带宽、质押或受委托所得的带宽。可用带宽不足时还可能消耗 TRX。 在同一网络调用 `get_bandwidth_prices` 可查询带宽单价历史。
+先用 `get_account_resource` 查看发送地址在目标网络上的带宽额度和已用量，包括免费带宽、质押或受委托所得的带宽。可用带宽不足时还可能消耗 TRX。在同一网络调用 `get_bandwidth_prices` 可查询带宽单价历史。
 
 ### "能量不足"
 
@@ -186,14 +204,16 @@ npx -y @bankofai/mcp-server-tron@1.1.7
 
 如需跟随 npm 的发布标签，可将包参数换为 `@bankofai/mcp-server-tron@latest`。重启 MCP 服务后，读取 `initialize` 响应中的 `result.serverInfo.version`。官方托管服务的 `/mcp` 也支持此方法。直连自建的 v1.1.11 HTTP 服务时，还可读取 `GET /` 返回的 `version`。
 
-源码部署请拉取 tag，选择核对过的版本（目前为 `v1.1.11`），再使用其锁文件重新构建：
+使用 HTTP 写入时，请按[指定提交和启动步骤](./LocalPrivatizedDeployment.md#unreleased-http-write)部署。标签 `v1.1.11` 和已核对的 `main` 构建都显示 `1.1.11`。将 HTTP 写入服务切换到该标签会失去 Bearer 令牌校验。
+
+使用 stdio 或只读 HTTP（`--readonly`）时，在 `mcp-server-tron` 的上级目录一起运行以下命令，重新构建已核对的标签版本。
 
 ```bash
-cd mcp-server-tron
-git fetch --tags origin
-git checkout v1.1.11
-npm ci
-npm run build
+cd mcp-server-tron &&
+  git fetch --tags origin &&
+  git checkout --detach refs/tags/v1.1.11 &&
+  npm ci --include=dev &&
+  npm run build
 ```
 
 ### 支持哪个 MCP 协议版本？
