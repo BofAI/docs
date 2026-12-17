@@ -39,14 +39,14 @@ import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 [查看模型详情](./image-models/minimax-h3-image.md)
 </ModelDiscount>
 
-<ModelDiscount model="qwen3-8-flash">
-
-[查看模型详情](./models/qwen3-8-flash.md)
-</ModelDiscount>
-
 <ModelDiscount model="glm-5-4">
 
 [查看模型详情](./models/glm-5-4.md)
+</ModelDiscount>
+
+<ModelDiscount model="qwen3-8-flash">
+
+[查看模型详情](./models/qwen3-8-flash.md)
 </ModelDiscount>
 
 <ModelDiscount model="qwen4-max">
