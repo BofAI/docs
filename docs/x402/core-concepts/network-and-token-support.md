@@ -182,7 +182,7 @@ Base Commerce Payments supports authorization followed by capture, void, or refu
 
 On TRON, the payer signs a TIP-712 authorization to pay USDT or USDD from their GasFree account. The payer’s externally owned account (EOA) controls that account. The service provider submits the authorized transfer and pays the network fees, so the payer can pay without holding TRX or approving Permit2. [GasFree account and provider roles](https://docs.gasfree.io/).
 
-The TRON SDK includes GasFree contract addresses for Mainnet, Nile and Shasta. Standalone Facilitator v2.3.6 can register `exact_gasfree` on Mainnet and Nile when `exact` is enabled and the network’s relayer credentials are configured. It has no `/shasta` proxy route, including in self-hosted deployments.
+The TRON SDK includes GasFree contract addresses for Mainnet, Nile and Shasta. Standalone Facilitator v2.3.7 can register `exact_gasfree` on Mainnet and Nile when `exact` is enabled and the network’s relayer credentials are configured. It has no `/shasta` proxy route, including in self-hosted deployments.
 
 For Shasta, use a GasFree relayer or authenticated proxy that serves Shasta and a custom Facilitator built with the SDK. Register `exact_gasfree` for `TRON_SHASTA` on both sides. Set the `[TRON_SHASTA]` entry in the buyer’s `schemeOptions.apiBaseUrls` and the Facilitator’s `apiBaseUrls` to a base URL that serves the Shasta relayer API. The SDK appends `/api/v1/…` and sends no relayer credentials. If the upstream requires signed requests, point these settings at a proxy that adds the required authentication. The seller’s `HTTPFacilitatorClient.url` points to the x402 Facilitator. The buyer configures its relayer separately.
 

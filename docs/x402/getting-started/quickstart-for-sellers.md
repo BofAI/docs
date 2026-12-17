@@ -361,7 +361,7 @@ IFS= read -r -s -p 'Facilitator API key: ' FACILITATOR_API_KEY && export FACILIT
 Replace the `server` declaration in Step 3 with the following, then register the scheme for your network.
 
 ```typescript
-const apiKey = process.env.FACILITATOR_API_KEY;
+const apiKey = process.env.FACILITATOR_API_KEY?.trim();
 if (!apiKey) throw new Error("Set FACILITATOR_API_KEY before starting the server");
 
 const apiKeyHeaders = { "X-API-KEY": apiKey };
@@ -551,7 +551,9 @@ With the default Express route, the buyer can receive HTTP `402` even when the F
 
 When the Facilitator reports `settlement_pending` with a nonempty `transaction`, Core 2.32.0 calls `/settle` once more with the same signed payload. Each call has its own 120-second timeout in this example. Use the original nonce to correlate the calls. The buyer supplies one signature for both.
 
-The buyer receives the second result. If the standalone Facilitator sees that the Permit2 nonce has already been consumed on retry, the final receipt can report `permit2_nonce_consumed` with an empty `transaction`. Look up the first attempt by the original network and nonce in `/payments` or check the Facilitator’s settlement logs. Confirm the original transaction on-chain before asking the buyer to pay again.
+The buyer receives the second result. When standalone Facilitator v2.3.7 finds the original seller’s pending TRON transaction in the same process, it checks that receipt even if the Permit2 nonce has been consumed. Keep the original payment payload, settlement terms and seller identity. A retry routed to another process or sent after a restart can return `permit2_nonce_consumed` with an empty `transaction`. Look up the original network and nonce in `/payments` or check the settlement logs. Confirm the original transaction before asking the buyer to pay again.
+
+Core does not automatically retry `503 settlement_store_unavailable` from TRON `/settle`. Reconcile the original transaction and honor the Facilitator’s `Retry-After: 15`. An earlier attempt may have been broadcast even if this response has no transaction ID and the payment list has no new row. [Retry conditions](/x402/core-concepts/facilitator/#facilitator-237)
 
 ---
 
@@ -568,7 +570,7 @@ The Base example already uses mainnet.
 
 ### 2. Set a Reliable EVM RPC
 
-The standalone Facilitator reads its RPC endpoints from `src/network.ts`. To use a private RPC endpoint, change the network registry and rebuild the service. The deployment YAML selects the networks and schemes. On BSC Mainnet it uses `bsc-dataseed.bnbchain.org` as the primary node and `bsc-dataseed-public.bnbchain.org` as a fallback for receipt reads. On Base Mainnet it uses `mainnet.base.org`. If you build your own signer, configure the RPC transport on that signer. [Facilitator v2.3.6 network registry](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/network.ts)
+The standalone Facilitator reads its RPC endpoints from `src/network.ts`. To use a private RPC endpoint, change the network registry and rebuild the service. The deployment YAML selects the networks and schemes. On BSC Mainnet it uses `bsc-dataseed.bnbchain.org` as the primary node and `bsc-dataseed-public.bnbchain.org` as a fallback for receipt reads. On Base Mainnet it uses `mainnet.base.org`. If you build your own signer, configure the RPC transport on that signer. [Facilitator v2.3.7 network registry](https://github.com/BofAI/x402-facilitator/blob/v2.3.7/src/network.ts)
 
 ### 3. (Self-Hosted) Switch the Facilitator to Mainnet
 
@@ -591,13 +593,15 @@ The Step 3 routes charge **1 USDT on TRON or 1 USDC on Base**. After testing the
 
 #### Pin the quote in the buyer {#small-payment-policy}
 
-The automatic payment client makes a fresh request to `/credit`. In the buyer process, set `X402_EXPECTED_PAY_TO` to the seller’s payout address configured in Step 3. If you use the TRON buyer quickstart, keep its existing policy. Set `network` to `TRON_MAINNET`, `expectedAsset` to the mainnet USDT address below and `expectedAmount` to `"1000"` for this test. In a client without a quote policy, add the following after creating `client` and before calling `fetchWithPay`.
+The automatic payment client makes a fresh request to `/credit`. In the buyer process, set `X402_EXPECTED_PAY_TO` to the seller’s payout address configured in Step 3. If you use the TRON buyer quickstart, keep its existing policy. Set `network` to `TRON_MAINNET`, `expectedAsset` to the mainnet USDT address below and `expectedAmount` to `"1000"` for this test. If your client has no quote policy, put the `import` at the top of the file. Add the rest of the snippet after creating `client` and before calling `fetchWithPay`.
 
 This example uses TRON Mainnet USDT. For Base Mainnet USDC, change `expectedNetwork` to `eip155:8453`, change `expectedAsset` to `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, and set `X402_EXPECTED_PAY_TO` to the Base route’s payout address. The policy accepts the SDK default when the transfer method is omitted. For these two assets the defaults are Permit2 for TRON USDT and EIP-3009 for Base USDC. An explicit transfer method must match the selected route. For Base Mainnet USDC, the buyer also checks the EIP-712 domain in the offer. It requires `extra.name` to be `"USD Coin"` and `extra.version` to be the string `"2"`. The SDK uses these values to sign the authorization.
 
 This test uses the default `authorization` flow from Step 3, so the buyer accepts an omitted flow or an explicit `authorization`. A Base `upfront` offer would settle before the handler runs. The buyer accepts authorization windows of 30 to 300 seconds to allow time for signing and delivery while limiting how long the authorization can be used.
 
 ```typescript
+import { PaymentRequiredV2Schema } from "@x402/core/schemas";
+
 const expectedNetwork = "tron:728126428";
 const minAuthorizationSeconds = 30;
 const maxAuthorizationSeconds = 300;
@@ -613,6 +617,11 @@ function sameAddress(value: unknown, expected: string): boolean {
     : value === expected;
 }
 
+client.onBeforePaymentCreation(async ({ paymentRequired }) => {
+  if (!PaymentRequiredV2Schema.safeParse(paymentRequired).success) {
+    return { abort: true, reason: "Invalid v2 PAYMENT-REQUIRED header" };
+  }
+});
 client.registerPolicy((_version, offers) => offers.filter(offer =>
   offer.scheme === "exact" &&
   offer.network === expectedNetwork &&

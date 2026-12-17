@@ -113,13 +113,14 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 ## 第三步：编写并运行客户端代码
 
-将下面的 Node.js 客户端保存为 `src/index.ts`，按需创建 `src` 目录。客户端收到 HTTP `402` 后先核对报价，再签署付款授权并重新请求 `/credit`。首次响应已带结算回执时，客户端会在签名前停止，即使状态码为 `402` 且同时附有新报价。它使用 `redirect: "manual"`，以便直接读取重定向响应中可能附带的结算回执。
+将下面的 Node.js 客户端保存为 `src/index.ts`，按需创建 `src` 目录。客户端收到 HTTP `402` 后先检查 v2 报价格式并核对支付条件，再签署付款授权并重新请求 `/credit`。首次响应已带结算回执时，客户端会在签名前停止，即使状态码为 `402` 且同时附有新报价。它使用 `redirect: "manual"`，以便直接读取重定向响应中可能附带的结算回执。
 
 本例买家只选择显式指定 Permit2 或省略转账方式的 Nile USDT 报价。省略时，SDK 按代币注册表使用 Permit2。买家接受的 `maxTimeoutSeconds` 为 30 至 300 秒，示例服务端默认为 300 秒。TRON SDK 在构建 Permit2 授权时就确定了截止时间。如果首次付款需要先在链上授权 USDT，等待确认的时间也计入有效期。客户端在发送已签名的付款请求前检查有效期是否还剩至少 6 秒。Facilitator 收到请求后也会核对这个截止时间。
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
 import { x402Client } from "@x402/core/client";
+import { PaymentRequiredV2Schema } from "@x402/core/schemas";
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, decodePaymentSignatureHeader } from "@x402/core/http";
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { createClientTronSigner, normalizeAddressForSigning, tronNetworksEqual, TRON_NILE } from "@bankofai/x402-tron";
@@ -181,6 +182,11 @@ async function main() {
   });
   const client = new x402Client();
   client.register(network, new ExactTronScheme(signer));
+  client.onBeforePaymentCreation(async ({ paymentRequired }) => {
+    if (!PaymentRequiredV2Schema.safeParse(paymentRequired).success) {
+      return { abort: true, reason: "Invalid v2 PAYMENT-REQUIRED header" };
+    }
+  });
   client.registerPolicy((_version, offers) => offers.filter(offer =>
     offer.scheme === "exact" && offer.network === network &&
     (offer.extra?.paymentFlow === undefined || offer.extra.paymentFlow === "authorization") &&
@@ -401,6 +407,7 @@ client.setSpendControls({ maxAmountPerPayment: "$5" });
 | `Settlement receipt reports success` | 端点返回了成功结算回执，但资源请求失败、正文无法解析为 JSON，或返回的 `credit` 字段与约定不符。 | 保留原交易 ID，联系服务方补交付。 |
 | `HTTP 402 (api_key_auth_unavailable)` | 卖家的 Express 路由收到 Facilitator 的 API Key 缓存错误。 | 卖家应保留 API Key 并检查 Facilitator。若客户端已签名，请把错误信息里的查询路径交给卖家。Facilitator 遇到此缓存错误时，会在写入结算记录前返回。 |
 | `HTTP 402 (settlement_pending)` | 结算交易已广播，正在等待确认。 | 用报错中的交易 ID 在所示网络查询原交易。确认原交易结果后，再决定是否需要重新付款。 |
+| `HTTP 402 (permit2_nonce_consumed)` 或 `HTTP 402 (settlement_store_unavailable)` | 原授权已使用，或 Facilitator 暂时无法处理结算。 | 将报错中的 `/payments` 查询条件和已有交易 ID 提供给卖家。[核对原结算](/zh-Hans/x402/core-concepts/facilitator/#facilitator-237)后再决定是否重新付款。 |
 | `insufficient_funds` | Nile 钱包中报价所需的测试 USDT 不足 | 核对当前地址的 Nile USDT 余额和报价金额。 |
 | `No network/scheme registered for x402 version: 2 …` | 服务端的报价与客户端已注册的方案和网络不匹配。 | 确认 `accepts` 包含配置的 `network` 上的 `exact` 方案，并核对客户端是否注册了相同的网络和方案。 |
 | `HTTP 412 (permit2_allowance_required)` | Facilitator 核验时，代币授予 Permit2 的额度不足以支付本次报价。 | 在报价指定的网络上，核对付款钱包对该代币授予 Permit2 的链上额度。本指南的 Nile 自付资源示例还需核对授权交易回执及可用的能量、带宽或测试 TRX。 |

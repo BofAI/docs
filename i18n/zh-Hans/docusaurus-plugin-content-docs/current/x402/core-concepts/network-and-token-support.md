@@ -165,7 +165,7 @@ Base Commerce Payments 支持先授权，再扣款、撤销或退款。`@x402/ev
 
 在 TRON 上，付款人签署 TIP-712 授权，从自己的 GasFree 账户支付 USDT 或 USDD。该账户的权限由付款人的外部账户（EOA）控制。服务商提交已获授权的转账并支付网络费用，因此付款人无需持有 TRX 或授权 Permit2。详见 [GasFree 账户与服务商的职责](https://docs.gasfree.io/)。
 
-TRON SDK 内置主网、Nile 和 Shasta 的 GasFree 合约地址。独立版 Facilitator v2.3.6 在主网和 Nile 上启用 `exact` 并配置对应网络的中继凭据后，才会注册 `exact_gasfree`。该版本没有 `/shasta` 代理路由，自建部署也是如此。
+TRON SDK 内置主网、Nile 和 Shasta 的 GasFree 合约地址。独立版 Facilitator v2.3.7 在主网和 Nile 上启用 `exact` 并配置对应网络的中继凭据后，才会注册 `exact_gasfree`。该版本没有 `/shasta` 代理路由，自建部署也是如此。
 
 要在 Shasta 使用 GasFree，需要可用的 Shasta 中继或代为认证的代理，以及用 SDK 注册 `exact_gasfree` 的自定义 Facilitator。买家和 Facilitator 均应注册 `TRON_SHASTA`。在买家的 `schemeOptions.apiBaseUrls` 和 Facilitator 的 `apiBaseUrls` 中，分别把 `[TRON_SHASTA]` 指向提供 Shasta 中继 API 的基础地址。SDK 会追加 `/api/v1/…`，请求中不携带中继凭据。若上游要求签名认证，请填写能代为认证的代理地址。卖家的 `HTTPFacilitatorClient.url` 指向 x402 Facilitator，买家使用的中继地址需要单独配置。
 

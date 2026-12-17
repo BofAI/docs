@@ -57,7 +57,7 @@ To call the Official Facilitator, you only need to configure the official **Faci
 
 Use `GET https://facilitator.bankofai.io/health` to check that the API process is responding. It returns HTTP `200` and `{"status":"ok"}` even while resource sponsoring is recovering. For Nile approval sponsoring, check `GET /sponsoring/ready?network=tron:3448148188` on the same host. It returns `200` when ready and `503` otherwise.
 
-To check which build served your request, run `curl -si https://facilitator.bankofai.io/health` and inspect the headers. An instance running v2.3.6 returns `X-Facilitator-Version` and, when a valid build revision is available, `X-Facilitator-Revision`.
+To check which build served your request, run `curl -si https://facilitator.bankofai.io/health` and inspect the headers. An instance running v2.3.7 returns `X-Facilitator-Version` and, when a valid build revision is available, `X-Facilitator-Revision`.
 
 Official Facilitator supports **two calling modes**.
 
@@ -270,7 +270,7 @@ For `POST /verify` and `POST /settle`, use the decimal TRON network ID from the 
 
 `/supported` lists two extensions:
 
-- `erc20ApprovalGasSponsoring` is registered for BSC and Base. With the v2.3.6 implementation, the Facilitator broadcasts the buyer’s signed approval and then submits settlement from its own wallet. Each sender pays gas for its transaction.
+- `erc20ApprovalGasSponsoring` is registered for BSC and Base. With the v2.3.7 implementation, the Facilitator broadcasts the buyer’s signed approval and then submits settlement from its own wallet. Each sender pays gas for its transaction.
 - `trc20ApprovalResourceSponsoring` — TRON approval resource sponsoring is enabled **on Nile only**, for the configured asset (Nile USDT), and **requires an API Key**. An anonymous request that carries the extension is rejected with `sponsor_auth_required`; an authenticated request for TRON Mainnet is rejected with `sponsor_network_disabled`. `GET /sponsoring/ready` reports whether the sponsoring runtime is ready.
 
 To offer approval sponsorship to SDK clients, declare the corresponding extension on the route. The client discovers it in `PAYMENT-REQUIRED`. The Facilitator checks the submitted sponsorship request against its own configuration.
@@ -278,6 +278,8 @@ To offer approval sponsorship to SDK clients, declare the corresponding extensio
 ### Payment Record Query
 
 Only `/settle` writes payment records. A recorded attempt has `status: "success"` or `status: "failed"`. If the SDK returns `settlement_pending`, the row has `status: "failed"` and `errorReason: "settlement_pending"`.
+
+From v2.3.7, the original seller can resume a pending TRON settlement on the process holding the record using the same payload and settlement terms. A rotated key for the same seller works. Keep anonymous retries anonymous. If `/settle` returns HTTP `503` with `settlement_store_unavailable` or `wallet_cli_busy`, honor `Retry-After: 15`. Check any original transaction or GasFree trace ID before retrying. [Retry and recording rules](/x402/core-concepts/facilitator/#facilitator-237)
 
 Some requests return before a record is written. For example, a Permit2 preflight rejection with `permit2_nonce_consumed` and an empty transaction returns HTTP `200` without adding a row. If saving a settlement result fails, `/settle` still returns that result. The hash lookup can return `404` and the seller feed can omit a successful payment. If the receipt includes a transaction ID, check it on the payment network before retrying.
 

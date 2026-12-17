@@ -5,7 +5,7 @@ description: "Set up agent payments through wallet-cli."
 
 # Quickstart for AI Agents
 
-This quickstart uses the built-in `x402 pay` command in **wallet-cli 4.16.0**. wallet-cli manages the account and signing, while the agent selects commands, previews payments, and interprets results. For the 5.0.0 source build, check the x402 plugin first. [Wallet CLI versions](/wallet-cli/#wallet-cli-5-plugins).
+This quickstart uses the built-in `x402 pay` command in **wallet-cli 4.16.0**. wallet-cli manages the account and signing, while the agent selects commands, previews payments, and interprets results. With **wallet-cli 5.0.0**, install `@bankofai/wallet-cli-x402-plugin@1.0.0` first and check that `wallet-cli plugin list -o json` reports `state: "ok"` for `x402`. [Wallet CLI versions](/wallet-cli/#wallet-cli-5-plugins).
 
 1. Follow the [Wallet CLI quick start](/wallet-cli/quickstart/), configure an account locally, and verify its address.
 2. If using a Skill, follow the [Skills quick start](/McpServer-Skills/SKILLS/QuickStart/) and match its dependency version to the CLI.

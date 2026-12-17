@@ -8,6 +8,19 @@ description: 'BANK OF AI 各产品的更新与公告——全部产品，按时�
 BANK OF AI 各产品的更新与公告。
 
 <div className="changelog-entry">
+<div className="changelog-date">2026-12-14</div>
+<div className="changelog-body">
+
+### Facilitator 2.3.7 发布
+
+<div className="changelog-tags"><span className="changelog-tag">新版本</span><span className="changelog-tag">x402</span></div>
+
+TRON 待确认结算可由原卖家在同一进程内恢复，即使 Permit2 nonce 已消耗也可核对原回执。新增结算并发限制、Wallet CLI 排队上限和日志轮转。[版本详情](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">2026-12-03</div>
 <div className="changelog-body">
 

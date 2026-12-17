@@ -5,7 +5,7 @@ description: "使用 wallet-cli 配置 Agent 的支付入口。"
 
 # AI Agent 支付快速入门
 
-本教程使用 **wallet-cli 4.16.0** 内置的 `x402 pay`。钱包配置与签名由 wallet-cli 管理，Agent 负责选择命令、预览支付并解释结果。如果使用 5.0.0 源码版，请先检查 x402 插件。[Wallet CLI 版本说明](/zh-Hans/wallet-cli/#wallet-cli-5-plugins)。
+本教程使用 **wallet-cli 4.16.0** 内置的 `x402 pay`。钱包配置与签名由 wallet-cli 管理，Agent 负责选择命令、预览支付并解释结果。如果使用 **wallet-cli 5.0.0**，请先安装 `@bankofai/wallet-cli-x402-plugin@1.0.0`，运行 `wallet-cli plugin list -o json` 确认 `x402` 的 `state` 为 `"ok"`。[Wallet CLI 版本说明](/zh-Hans/wallet-cli/#wallet-cli-5-plugins)。
 
 1. 按 [Wallet CLI 快速入门](/zh-Hans/wallet-cli/quickstart/)安装 CLI，在本地配置账户并核对地址。
 2. 如需 Skill，按 [Skills 快速入门](/zh-Hans/McpServer-Skills/SKILLS/QuickStart/)选择安装；核对 Skill 的依赖版本与 CLI 一致。

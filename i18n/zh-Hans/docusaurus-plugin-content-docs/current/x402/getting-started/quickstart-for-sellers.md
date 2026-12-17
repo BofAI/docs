@@ -361,7 +361,7 @@ IFS= read -r -s -p 'Facilitator API key: ' FACILITATOR_API_KEY && export FACILIT
 将第三步创建 `server` 的代码替换为以下内容，再注册对应网络的方案。
 
 ```typescript
-const apiKey = process.env.FACILITATOR_API_KEY;
+const apiKey = process.env.FACILITATOR_API_KEY?.trim();
 if (!apiKey) throw new Error("Set FACILITATOR_API_KEY before starting the server");
 
 const apiKeyHeaders = { "X-API-KEY": apiKey };
@@ -551,7 +551,9 @@ Nile 路由可以直接使用[买家快速入门](./quickstart-for-human.md)中�
 
 若 Facilitator 的结算结果为 `settlement_pending` 且带有非空 `transaction`，Core 2.32.0 会用同一份已签载荷再调用一次 `/settle`。两次调用各有自己的 120 秒超时。排查时可用原 nonce 关联两次调用；买家无需为这次重试重新签名。
 
-买家收到的是第二次调用的结果。如果独立部署的 Facilitator 在重试时发现 Permit2 nonce 已被使用，最终回执可能返回 `permit2_nonce_consumed`，且 `transaction` 为空。请用原付款的网络和 nonce 在 `/payments` 中查找第一次结算记录，或从 Facilitator 的结算日志中查找原交易。先核对原交易的链上结果，再决定是否请买家重新付款。
+买家收到第二次调用的结果。独立版 Facilitator v2.3.7 在同一进程内找到原卖家的 TRON 待确认交易后，即使 Permit2 nonce 已消耗，也只核对原交易回执。请保留原付款载荷、结算条件和卖家身份。若重试落到其他进程或原进程已重启，可能收到 `permit2_nonce_consumed` 和空 `transaction`。用原网络和 nonce 查询 `/payments`，或查结算日志。核对原交易后再决定是否请买家重新付款。
+
+TRON `/settle` 若返回 `503 settlement_store_unavailable`，Core 不会自动重试该错误。先核对原交易并遵循 Facilitator 的 `Retry-After: 15`。即使本次响应没有交易 ID、付款列表也未新增记录，之前的尝试仍可能已广播。[重试条件](/zh-Hans/x402/core-concepts/facilitator/#facilitator-237)
 
 ---
 
@@ -568,7 +570,7 @@ Base 示例已经使用主网。
 
 ### 2. 设置可靠的 EVM RPC
 
-独立 Facilitator 从 `src/network.ts` 读取 RPC 端点。要使用私有 RPC 节点，请修改该网络配置表并重新构建服务。部署 YAML 用于选择网络和支付方案。BSC 主网使用 `bsc-dataseed.bnbchain.org` 作为主节点，查询回执时可回退至 `bsc-dataseed-public.bnbchain.org`。Base 主网使用 `mainnet.base.org`。如果自行构建 signer，请在该 signer 上配置 RPC 连接。[Facilitator v2.3.6 网络配置表](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/network.ts)
+独立 Facilitator 从 `src/network.ts` 读取 RPC 端点。要使用私有 RPC 节点，请修改该网络配置表并重新构建服务。部署 YAML 用于选择网络和支付方案。BSC 主网使用 `bsc-dataseed.bnbchain.org` 作为主节点，查询回执时可回退至 `bsc-dataseed-public.bnbchain.org`。Base 主网使用 `mainnet.base.org`。如果自行构建 signer，请在该 signer 上配置 RPC 连接。[Facilitator v2.3.7 网络配置表](https://github.com/BofAI/x402-facilitator/blob/v2.3.7/src/network.ts)
 
 ### 3.（自托管）将 Facilitator 切换到主网
 
@@ -591,13 +593,15 @@ Base 示例已经使用主网。
 
 #### 在买家端限定本次报价 {#small-payment-policy}
 
-自动付款客户端会重新请求 `/credit`。在买家进程里将 `X402_EXPECTED_PAY_TO` 设为第三步配置的卖家收款地址。使用 TRON 买家快速入门时，沿用已有的策略，将 `network` 改为 `TRON_MAINNET`、`expectedAsset` 改为下方的主网 USDT 地址，并将本次测试的 `expectedAmount` 设为 `"1000"`。如果客户端还没有报价策略，在创建 `client` 后、调用 `fetchWithPay` 前加入以下代码。
+自动付款客户端会重新请求 `/credit`。在买家进程里将 `X402_EXPECTED_PAY_TO` 设为第三步配置的卖家收款地址。使用 TRON 买家快速入门时，沿用已有的策略，将 `network` 改为 `TRON_MAINNET`、`expectedAsset` 改为下方的主网 USDT 地址，并将本次测试的 `expectedAmount` 设为 `"1000"`。如果客户端还没有报价策略，将下面的 `import` 放在文件顶部，其余代码放在创建 `client` 之后、调用 `fetchWithPay` 之前。
 
 示例使用 TRON 主网 USDT。测试 Base 主网 USDC 时，将 `expectedNetwork` 改为 `eip155:8453`，`expectedAsset` 改为 `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`，并将 `X402_EXPECTED_PAY_TO` 设为 Base 路由的收款地址。这两种资产在 SDK 中的默认转账方式分别是 TRON USDT 的 Permit2 和 Base USDC 的 EIP-3009。报价可省略转账方式，显式指定时必须与所选路由一致。对于 Base 主网 USDC，买家还要核对报价中的 EIP-712 签名域。`extra.name` 必须为 `"USD Coin"`，`extra.version` 必须为字符串 `"2"`。SDK 会使用这两个值签署授权。
 
 本次测试使用第 3 步的默认 `authorization` 流程，买家只接受未指定流程或显式指定该流程的报价。Base 的 `upfront` 报价会在业务处理前结算。买家接受的授权时长为 30 至 300 秒，既为签名和网络传输预留时间，也限制授权的有效期。
 
 ```typescript
+import { PaymentRequiredV2Schema } from "@x402/core/schemas";
+
 const expectedNetwork = "tron:728126428";
 const minAuthorizationSeconds = 30;
 const maxAuthorizationSeconds = 300;
@@ -613,6 +617,11 @@ function sameAddress(value: unknown, expected: string): boolean {
     : value === expected;
 }
 
+client.onBeforePaymentCreation(async ({ paymentRequired }) => {
+  if (!PaymentRequiredV2Schema.safeParse(paymentRequired).success) {
+    return { abort: true, reason: "Invalid v2 PAYMENT-REQUIRED header" };
+  }
+});
 client.registerPolicy((_version, offers) => offers.filter(offer =>
   offer.scheme === "exact" &&
   offer.network === expectedNetwork &&

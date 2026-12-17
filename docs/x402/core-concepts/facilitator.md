@@ -78,11 +78,11 @@ Quick usage examples can be found in [OfficialFacilitator](./OfficialFacilitator
 
 If you need full control over the settlement wallet, RPC endpoints, energy management, or which networks and schemes are registered — or you have specific privacy or compliance requirements — you can deploy your own Facilitator service.
 
-Deploy from the **v2.3.6** tag. Source installations require Node.js **24.22.1+ (24.x) or 26.12.1+**. Docker and CI use 24.22.2. The installation overrides pin Zod to **4.6.7**. [v2.3.6 deployment instructions](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/README.md).
+Deploy from the **v2.3.7** tag or use the `bankofai/x402-tron-facilitator:v2.3.7` image. Source installations require Node.js **24.22.1+ (24.x) or 26.12.1+**. Docker and CI use 24.22.2. The installation overrides pin Zod to **4.6.7**. [v2.3.7 deployment instructions](https://github.com/BofAI/x402-facilitator/blob/v2.3.7/README.md).
 
 Applications can upgrade independently to TRON SDK 2.1.6 and official Core 2.32.0. When connecting to an existing facilitator, check its `/supported` response for the target network and scheme. [SDK version matrix](/x402/sdk-features/#tron-sdk-2-1-6).
 
-The v2.3.6 lockfile resolves TronWeb to **6.5.2**, Axios to **1.21.1**, follow-redirects to **1.16.3**, and Hono Node Server to **2.1.6**. Preserve the installation overrides when updating dependencies.
+The v2.3.7 lockfile resolves TronWeb to **6.5.2**, Axios to **1.21.1**, follow-redirects to **1.16.3**, and Hono Node Server to **2.1.6**. Preserve the installation overrides when updating dependencies.
 
 This deployment section describes the complete `BofAI/x402-facilitator` service. The minimal SDK example at `examples/typescript/facilitator/basic` exposes only `/verify`, `/settle`, and `/supported` and does not require a database; the database and DevCenter requirements below apply to the complete service.
 
@@ -100,6 +100,19 @@ To persist the file on the host, mount a writable directory at the parent of the
 In a custom YAML, each network’s `schemes` list accepts `exact`, `upto` and `batch-settlement`. Omitting the list enables all three. To advertise `exact_gasfree`, enable `exact` on Nile or TRON Mainnet and provide both the GasFree relayer key and secret for that network. Adding `exact_gasfree` directly to `schemes` fails startup validation. After startup, check `kinds` in `GET /supported` for the network and scheme your route needs.
 
 For `exact_gasfree`, the service calls its own proxy on `127.0.0.1` at the configured API port. The listener must accept IPv4 loopback connections even when the resource server connects over a private network. With the image’s default port, request `GET http://127.0.0.1:8001/nile/api/v1/config/provider/all` from inside the container to check connectivity to the Nile relayer. On mainnet, use `/mainnet/api/v1/config/provider/all`.
+
+### Changes in v2.3.7 {#facilitator-237}
+
+**Resume a pending TRON settlement.** Retry `POST /settle` with the original `paymentPayload` and `paymentRequirements`, including the actual charge for `upto`. Route the retry to the process holding the pending record. After rotating an API key, wait until the service recognizes the new key as belonging to the original seller before retrying. Anonymous submissions require anonymous retries. Even after a TRON Permit2 nonce is consumed, a matching retry checks the original receipt without signing or broadcasting again. If no original transaction matches, the service still returns HTTP `200` with `success: false` and `permit2_nonce_consumed`.
+
+Within each process, the schemes on each TRON network share 2,048 slots and allow up to 64 concurrent settlement or reconciliation attempts. A pending record holds its slot and the original transaction ID or GasFree trace ID. When slots are full, the service rejects new payments before submission. Existing records can still be reconciled within the concurrency limit. Pending records are lost on process exit. Monitor `tron_settlement_slots_used` and `tron_settlement_admission_rejections_total`.
+
+**Handle HTTP `503`.** The following responses include `Retry-After: 15`. Wait at least 15 seconds before retrying the original operation. If a previous payment is unresolved, reconcile it first.
+
+- For `settlement_store_unavailable` on TRON `/settle`, check `transaction` and `extra.gasfreeTraceId`. If both are empty or absent, this call adds no payment record. If either is present, the service attempts to save the result. Use the identifier to check the original submission.
+- EVM `batch-settlement` authorizer requests, including refunds, can return `wallet_cli_busy` when the Wallet CLI queue is full or the wait expires. All networks and signers in a process share one queue. By default one operation runs at a time and up to four more can wait for 30 seconds each. Adjust concurrency with `wallet_cli.max_concurrent`. Monitor `wallet_cli_active_operations`, `wallet_cli_queued_operations` and `wallet_cli_admission_rejections_total`.
+
+**Log rotation.** With file logging enabled, the default is to rotate before the next line would take the file over 50 MiB and keep five archives. Set `logging.max_file_bytes` and `logging.max_archives` to change these limits. Each output queue is limited to 1 MiB. Monitor `logging_dropped_lines_total` for lost lines. [Release notes](https://github.com/BofAI/x402-facilitator/blob/v2.3.7/CHANGELOG.md)
 
 ### Changes in v2.3.6 {#facilitator-236}
 
@@ -121,12 +134,12 @@ Tag `v2.3.4` points to commit `46c07d9`. It pins the TRON mechanism and resource
 
 - **EVM `exact` authorizations.** Both `/verify` and `/settle` accept `0x`-prefixed hexadecimal uint256 strings for EIP-3009 `value`, `validAfter`, and `validBefore`, and for Permit2 `nonce`, `deadline`, `permitted.amount`, and `witness.validAfter`. Lookup by nonce supports submitted strings of up to 80 characters. [Payment record queries](#payment-record-queries)
 - **Verification and settlement errors.** When the SDK returns `invalid_exact_evm_payload`, the service returns `invalid_payload` in `invalidReason` on `/verify` or `errorReason` on `/settle`. A recorded settlement failure uses the same `invalid_payload` reason.
-- **Permit2 settlement preflight.** When the authorization is busy, storage is unavailable, or the nonce check is unavailable, `/settle` returns HTTP `503` with `Retry-After: 15`. An invalid authorization returns `400`. A consumed nonce returns `200` with `success: false`. These preflight failures create no settlement record when there is no transaction hash.
+- **Permit2 settlement preflight.** When the authorization is busy, storage is unavailable, or the nonce check is unavailable, `/settle` returns HTTP `503` with `Retry-After: 15`. An invalid authorization returns `400`. In v2.3.4 a consumed nonce returns `200` with `success: false`. See [v2.3.7](#facilitator-237) for the pending TRON transaction exception. These preflight failures create no settlement record when there is no transaction hash.
 - **Settlement records.** If optional metadata such as `asset` or `payer` exceeds its database column limit, that field is stored as SQL `NULL` and the rest of the settlement can still be recorded. Batch settlements have a `NULL` nonce. The service stores the SDK’s `payer` value, including an empty string (`""`). If the SDK omits it, the service tries to extract the payer from the payment payload and stores SQL `NULL` if none is available.
 
 The Debian 13 Distroless runtime runs as a non-root user and uses Node.js’s built-in OpenSSL for TLS.
 
-The image sets `SERVER_PORT=8001`, which takes precedence over a mounted YAML file’s `server.port`. To expose the API on host port 8080 for a local test, publish `127.0.0.1:8080:8001`. To change the port **inside** the container, set `SERVER_PORT` to the desired port and publish that container port. The built-in probe checks `/health` on `SERVER_PORT`. Both bundled configurations set `monitoring.port` to `9001`. With the default API port of `8001`, metrics have a separate listener. If you set `SERVER_PORT=9001`, the API and `/metrics` share that listener. [Release Dockerfile](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/Dockerfile)
+The image sets `SERVER_PORT=8001`, which takes precedence over a mounted YAML file’s `server.port`. To expose the API on host port 8080 for a local test, publish `127.0.0.1:8080:8001`. To change the port **inside** the container, set `SERVER_PORT` to the desired port and publish that container port. The built-in probe checks `/health` on `SERVER_PORT`. Both bundled configurations set `monitoring.port` to `9001`. With the default API port of `8001`, metrics have a separate listener. If you set `SERVER_PORT=9001`, the API and `/metrics` share that listener. [Release Dockerfile](https://github.com/BofAI/x402-facilitator/blob/v2.3.7/Dockerfile)
 
 ### Runtime secrets
 
@@ -201,21 +214,21 @@ For payment errors, read `invalidReason` on `/verify` and `errorReason` on `/set
 
 | HTTP status | Reason returned by the Facilitator |
 | --- | --- |
-| `200` | A consumed Permit2 nonce returns `permit2_nonce_consumed` on `/settle` before broadcast. Sponsored approvals can return `approval_transaction_reused` if the signed approval was already used for another payment, `sponsor_approval_lifetime_exceeded` if its lifetime exceeds 630 seconds, or `sponsor_existing_delegation` on `/settle`. |
+| `200` | A consumed Permit2 nonce returns `permit2_nonce_consumed` on `/settle` unless it matches a pending TRON transaction for the original seller. Sponsored approvals can return `approval_transaction_reused` if the signed approval was already used for another payment, `sponsor_approval_lifetime_exceeded` if its lifetime exceeds 630 seconds, or `sponsor_existing_delegation` on `/settle`. |
 | `400` | `invalid_json` for unreadable JSON, `missing_parameters` for a body that fails schema validation, or `permit2_invalid_authorization` for a malformed Permit2 authorization on `/settle`. |
 | `403` | A request carrying `trc20ApprovalResourceSponsoring` can return `sponsor_auth_required`, `sponsor_network_disabled`, or `sponsor_pay_to_invalid`. |
-| `503` | `sponsor_owner_busy`, `sponsor_recovery_in_progress`, and `sponsor_storage_unavailable` carry `Retry-After: 15`. On `/settle`, so do `permit2_authorization_busy`, `permit2_storage_unavailable`, and `permit2_nonce_check_unavailable`. A stale API key cache returns `api_key_auth_unavailable` for keyed requests without a retry header. |
+| `503` | `sponsor_owner_busy`, `sponsor_recovery_in_progress`, and `sponsor_storage_unavailable` carry `Retry-After: 15`. On `/settle`, so do `permit2_authorization_busy`, `permit2_storage_unavailable`, and `permit2_nonce_check_unavailable`. In [v2.3.7](#facilitator-237), `settlement_store_unavailable` and `wallet_cli_busy` also carry this header. A stale API key cache returns `api_key_auth_unavailable` for keyed requests without a retry header. |
 | `500` | An unexpected verification or settlement error returns `internal_error`. |
 
 For a sponsorship refusal at the access check, `/settle` includes `Retry-After: 15` even on HTTP `403`. Read `errorReason` and correct the key, network or recipient before retrying. The corresponding `403` from `/verify` omits this header.
 
-In the GasFree paths, replace `{profile}` with `mainnet` or `nile`. For example, a successful `GET /nile/api/v1/config/provider/all` returns the upstream HTTP `200` with the list in `data.providers`. Once initialized, the proxy returns HTTP `404` and `{"error":"route_not_found","message":"Unsupported GasFree method or path"}` for an unsupported method/path pair. An upstream redirect returns `502 bad_gateway`. Connection failures, timeouts, unreadable responses and responses over 16 MiB also return `502`. Readable upstream errors within the size limit retain their status, including `429`. Missing proxy settings or credentials for the selected network return `503` with a `detail` field. [Proxy implementation](https://github.com/BofAI/x402-facilitator/blob/v2.3.6/src/gasfree-proxy.ts).
+In the GasFree paths, replace `{profile}` with `mainnet` or `nile`. For example, a successful `GET /nile/api/v1/config/provider/all` returns the upstream HTTP `200` with the list in `data.providers`. Once initialized, the proxy returns HTTP `404` and `{"error":"route_not_found","message":"Unsupported GasFree method or path"}` for an unsupported method/path pair. An upstream redirect returns `502 bad_gateway`. Connection failures, timeouts, unreadable responses and responses over 16 MiB also return `502`. Readable upstream errors within the size limit retain their status, including `429`. Missing proxy settings or credentials for the selected network return `503` with a `detail` field. [Proxy implementation](https://github.com/BofAI/x402-facilitator/blob/v2.3.7/src/gasfree-proxy.ts).
 
 > There is **no** `/fee/quote` endpoint, and the schemes carry no facilitator fee at all. See [Payment Record Queries](#payment-record-queries) for the lookup parameters.
 
 ### TRON `exact` errors {#tron-exact-errors}
 
-These TRON `exact` checks apply to Facilitator 2.3.3 through 2.3.6. The SDK errors below use HTTP `200`. A `/verify` response includes `isValid: false` and `invalidReason`. A `/settle` response includes `success: false` and `errorReason`. If the payment is rejected before broadcast, `transaction` is an empty string.
+These TRON `exact` checks apply to Facilitator 2.3.3 through 2.3.7. The SDK errors below use HTTP `200`. A `/verify` response includes `isValid: false` and `invalidReason`. A `/settle` response includes `success: false` and `errorReason`. If the payment is rejected before broadcast, `transaction` is an empty string.
 
 | Reason | Trigger |
 |--------|---------|
@@ -323,7 +336,7 @@ Settlement tx hashes are public on-chain data. A `network` + `nonce` lookup can 
 
 ## Fees
 
-The schemes registered by standalone Facilitator 2.3.3 through 2.3.6 charge no service fee. With an official client, an `exact` payment uses the quoted amount. With `upto`, the payer signs a maximum and the resource server sets the final charge based on usage. It can be below the maximum. On TRON, after verification, a zero-usage settlement returns success with `amount: "0"` and an empty `transaction`. [TRON upto settlement implementation](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/upto/facilitator/permit2.ts).
+The schemes registered by standalone Facilitator 2.3.3 through 2.3.7 charge no service fee. With an official client, an `exact` payment uses the quoted amount. With `upto`, the payer signs a maximum and the resource server sets the final charge based on usage. It can be below the maximum. On TRON, after verification, a zero-usage settlement returns success with `amount: "0"` and an empty `transaction`. [TRON upto settlement implementation](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/upto/facilitator/permit2.ts).
 
 The costs that do exist:
 

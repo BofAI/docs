@@ -81,7 +81,7 @@ Core 2.32.0 读取结算回执时优先使用非空的 `PAYMENT-RESPONSE`，也�
 </TabItem>
 <TabItem value="BSC" label="BSC">
 
-服务端通过 `@x402/extensions` 的 `declareErc20ApprovalGasSponsoringExtension()` 在路由上声明扩展。下例中的 `schema` 描述买家在现有额度不足时可附带的预签名代币授权交易。独立版 Facilitator v2.3.6 广播这笔交易，链上发送方是买家。在 BSC 测试网上，买家需要测试 BNB 支付授权交易的 gas，后续结算交易的 gas 由 Facilitator 支付。
+服务端通过 `@x402/extensions` 的 `declareErc20ApprovalGasSponsoringExtension()` 在路由上声明扩展。下例中的 `schema` 描述买家在现有额度不足时可附带的预签名代币授权交易。独立版 Facilitator v2.3.7 广播这笔交易，链上发送方是买家。在 BSC 测试网上，买家需要测试 BNB 支付授权交易的 gas，后续结算交易的 gas 由 Facilitator 支付。
 
 买家须将此 BSC 测试网 USDT 合约加入 `spendControls.allowedAssets` 才能选中该报价。若单笔限额为 0.0001 USDT，请将该条目的 `maxAmountPerPayment` 设为 `"100000000000000"`（18 位小数）。
 

@@ -244,15 +244,28 @@ In `.env-batch`, set `TRON_ADDRESS` to the seller’s Nile payout address. For t
 
 Save the buyer below as `buyer.mts` in `examples/typescript/clients/batch-settlement`. Configure the buyer’s Nile wallet in that shell and run `pnpm exec tsx buyer.mts` there after setting the following variables. Set `X402_EXPECTED_PAY_TO` to the seller’s Nile payout address. For this example server, set `X402_EXPECTED_RECEIVER_AUTHORIZER` to the exact `extra.receiverAuthorizer` value in your trusted Facilitator’s `GET /supported` entry for `batch-settlement` on `tron:3448148188`. The buyer checks both addresses, the 900-second withdrawal delay and the Permit2 deposit method before signing. Changing the authorizer or withdrawal delay creates a different channel ID and can require another deposit.
 
-With the multiplier below, the first deposit covers five quotes. This is 0.005 USDT for weather or 0.50 USDT at the inference quote. At the fixed 0.10 USDT inference quote, a multiplier of 50 gives the 5 USDT initial deposit in Section 6.3. Set `client.setSpendControls({ maxAmountPerPayment: "$5" })` to allow that deposit. To enforce the task budget, reserve the deposit against the remaining budget before signing. In `depositStrategy`, throw when a top-up would exceed it. Returning `false` lets the SDK sign a voucher without adding funds.
+The first deposit covers five quotes (0.005 USDT for weather or 0.50 USDT for inference). To deposit 5 USDT up front as in Section 6.3, set `depositMultiplier` to `50` and call `client.setSpendControls({ maxAmountPerPayment: "$5" })` after creating the client. This SDK limit applies per payment, including any deposit for that call.
+
+For weather, leave `CHANNEL_SALT` unset to use the SDK’s default channel. For metered inference, the example requires an explicit `CHANNEL_SALT` to keep tasks separate. Before running `buyer.mts`, run the following command **once per new task** in the buyer’s shell and save the printed value with the task.
+
+```bash
+CHANNEL_SALT=$(node -p '"0x" + require("node:crypto").randomBytes(32).toString("hex")') && export CHANNEL_SALT
+printf '%s\n' "$CHANNEL_SALT"
+```
+
+When resuming a task, export its saved `CHANNEL_SALT`. If the task used the SDK’s default channel in an earlier version of this example, set `CHANNEL_SALT` to `0x` followed by 64 zeros. Generating a new value switches channels and can trigger another deposit.
+
+The buyer rejects any deposit that would raise the channel balance above 5 USDT. It throws in `depositStrategy` because returning `false` would still let the SDK sign a voucher. The buyer also checks the cumulative cap before signing each voucher, even when the channel already has funds. After 50 charges of 0.10 USDT, the next request stops before signing. A task spanning multiple channels or processes needs a shared budget ledger.
 
 The buyer accepts quotes with an integer `maxTimeoutSeconds` from 30 to 300. For the first deposit or a top-up, the SDK uses this duration to set the Permit2 deposit authorization deadline. The buyer rechecks the signed deadline after any allowance approval and sends the deposit only if at least 6 seconds remain. When the channel balance covers the payment, the buyer signs only the voucher’s channel ID and cumulative cap. That voucher has no signed expiry, so the 30–300 second window does not limit when it can be claimed.
 
 If an allowance approval is needed, the wallet signs that transaction before the SDK sends the deposit request. If the approval broadcast or confirmation is interrupted, use the approval ID in the error to check its Nile receipt and the wallet’s USDT allowance for Permit2.
 
-If a receipt includes `totalClaimed`, it must be at least the last known on-chain claim total for that channel and at most the new cumulative charge. For a top-up, the receipt balance must cover the previous channel balance plus the signed deposit. A channel with 1.10 USDT that receives another 0.50 USDT should show at least 1.60 USDT. If the RPC still reports the old balance, check the original deposit transaction on Nile and reconcile the channel with the seller before signing again.
+If a receipt includes `totalClaimed`, it must be at least the last known on-chain claim total for that channel and at most the new cumulative charge. This example assumes one buyer making sequential requests with no concurrent deposits, refunds or withdrawals. An off-chain voucher updates the cumulative charge and leaves `balance` unchanged. A deposit increases `balance` by the deposited amount. For example, 1.10 USDT plus a 0.50 USDT top-up should give 1.60 USDT. If the balance differs, check the channel on Nile and reconcile it with the seller before signing again.
 
-Reuse the buyer’s `BatchSettlementTronScheme` across calls. On the same channel, wait for each receipt and result to be checked before starting the next call. Overlapping requests can sign vouchers against the same cumulative charge. Its default storage is in memory. To resume the same channel across process restarts, pass persistent `storage` to the scheme. With an empty store, the SDK starts from the total already claimed on-chain. For example, if the seller has charged 0.042 USDT and claimed nothing yet, the buyer reads zero. The seller can return a corrective HTTP 402 with the prior signed voucher. The example validates the corrective v2 quote and checks its first batch option against the original channel terms. After successful recovery, `wrapFetchWithPayment` signs again and retries once. If a previous response was lost after the seller recorded the charge, starting a new paid fetch can run the same service and charge it again. Give the seller the channel ID and signed cap to check the original charge and retrieve its result before making another paid call.
+Reuse the buyer’s `BatchSettlementTronScheme` across calls. On the same channel, wait for each receipt and result to be checked before starting the next call. Overlapping requests can sign vouchers against the same cumulative charge. Its default storage is in memory. To resume the same channel across process restarts, pass persistent `storage` to the scheme. With an empty store, the SDK starts from the total already claimed on-chain. For example, if the seller has charged 0.042 USDT and claimed nothing yet, the buyer reads zero. The seller can return a corrective HTTP 402 with the prior signed voucher. The example checks the v2 format of both the initial and corrective quotes. For a correction, it also checks the first batch option against the original channel terms. After successful recovery, `wrapFetchWithPayment` signs again and retries once. If a previous response was lost after the seller recorded the charge, starting a new paid fetch can run the same service and charge it again. Give the seller the channel ID and signed cap to check the original charge and retrieve its result before making another paid call.
+
+If a signed request or approval needs reconciliation, `payForResource()` blocks further calls in this process. Check the original payment and recover any missing result before resuming. The pause is held in memory. Persist unresolved requests separately if the buyer can restart.
 
 ```ts
 import { resolveWallet, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
@@ -280,10 +293,31 @@ function transactionId(value: unknown): string | undefined {
   return /^[0-9a-f]{64}$/.test(hash) && !/^0+$/.test(hash) ? hash : undefined;
 }
 
+const resource = { url: "http://localhost:4041/weather", quoteAmount: "1000", metered: false };
+const inferenceBudget = 5_000_000n; // Nile USDT, in atomic units
+function isChannelSalt(value: string): value is `0x${string}` {
+  return /^0x[0-9a-fA-F]{64}$/.test(value);
+}
+const salt = process.env.CHANNEL_SALT?.trim() || undefined;
+if (salt !== undefined && !isChannelSalt(salt)) {
+  throw new Error("CHANNEL_SALT must be 0x followed by 64 hex digits");
+}
+if (resource.metered && !salt) {
+  throw new Error("Set CHANNEL_SALT for this inference task");
+}
+
 let approvalTxId: string | undefined;
 const signer = await createClientTronSigner({
   getAddress: () => wallet.getAddress(),
-  signTypedData: data => wallet.signTypedData(data),
+  signTypedData(data) {
+    if (resource.metered && data.primaryType === "Voucher") {
+      const cap = data.message.maxClaimableAmount;
+      if (typeof cap !== "bigint" || cap > inferenceBudget) {
+        throw new Error("Invalid voucher cap or inference budget exceeded");
+      }
+    }
+    return wallet.signTypedData(data);
+  },
   async signTransaction(transaction) {
     const signed = await wallet.signTransaction(transaction);
     if (signed.family === "tron") approvalTxId = transactionId(signed.transaction.txID);
@@ -296,9 +330,15 @@ const client = new x402Client();
 const channelStorage = new InMemoryClientChannelStorage();
 client.register(TRON_NILE, new BatchSettlementTronScheme(signer, {
   storage: channelStorage,
+  salt,
   depositPolicy: { depositMultiplier: 5 },
+  depositStrategy({ currentBalance, depositAmount }) {
+    if (resource.metered && BigInt(currentBalance) + BigInt(depositAmount) > inferenceBudget) {
+      throw new Error("Deposit would exceed the inference budget");
+    }
+    return depositAmount;
+  },
 }));
-const resource = { url: "http://localhost:4041/weather", quoteAmount: "1000", metered: false };
 const minAuthorizationSeconds = 30;
 const maxAuthorizationSeconds = 300;
 function acceptsQuote(offer: PaymentRequirements) {
@@ -312,6 +352,11 @@ function acceptsQuote(offer: PaymentRequirements) {
     offer.extra?.receiverAuthorizer === receiverAuthorizer &&
     offer.extra?.withdrawDelay === 900 && offer.extra?.assetTransferMethod === "permit2";
 }
+client.onBeforePaymentCreation(async ({ paymentRequired }) => {
+  if (!PaymentRequiredV2Schema.safeParse(paymentRequired).success) {
+    return { abort: true, reason: "Invalid v2 PAYMENT-REQUIRED header" };
+  }
+});
 client.registerPolicy((_version, offers) => offers.filter(acceptsQuote));
 
 function matchesPayer(payer: unknown, expected: string): boolean {
@@ -362,12 +407,11 @@ async function sendResourceRequest(request: Request, remember: (reference: strin
     throw new Error("Expected a signed deposit or voucher");
   }
   const channel = await channelStorage.get(payload.voucher.channelId.toLowerCase());
-  let minimumBalanceAfterDeposit = 0n;
+  if (channel?.balance === undefined) {
+    throw new Error("Missing channel balance. Check the channel before sending the payment.");
+  }
+  const expectedBalance = BigInt(channel.balance) + (isDeposit ? BigInt(payload.deposit.amount) : 0n);
   if (isDeposit) {
-    if (channel?.balance === undefined) {
-      throw new Error("Missing pre-deposit channel balance. Check the channel before sending the deposit.");
-    }
-    minimumBalanceAfterDeposit = BigInt(channel.balance) + BigInt(payload.deposit.amount);
     const permit = payload.deposit.authorization.permit2Authorization;
     if (!permit) throw new Error("Expected a Permit2 deposit. This deposit request was not sent.");
     if (BigInt(permit.deadline) < BigInt(Math.floor(Date.now() / 1000) + 6)) {
@@ -444,13 +488,13 @@ async function sendResourceRequest(request: Request, remember: (reference: strin
   const balance = "balance" in state ? state.balance : undefined;
   if (typeof balance !== "string" || !/^[0-9]{1,39}$/.test(balance) ||
       BigInt(balance) >= 2n ** 128n || BigInt(balance) < expectedTotal ||
-      BigInt(balance) < minimumBalanceAfterDeposit) {
-    throw new Error("Invalid channel balance in receipt");
+      BigInt(balance) !== expectedBalance) {
+    throw new Error("Unexpected channel balance in receipt. Reconcile the channel before paying again.");
   }
   if ("totalClaimed" in state) {
     const claimed = state.totalClaimed;
     if (typeof claimed !== "string" || !/^[0-9]{1,39}$/.test(claimed) ||
-        BigInt(claimed) < BigInt(channel?.totalClaimed ?? "0") || BigInt(claimed) > expectedTotal) {
+        BigInt(claimed) < BigInt(channel.totalClaimed ?? "0") || BigInt(claimed) > expectedTotal) {
       throw new Error("Invalid on-chain claim total in receipt");
     }
   }
@@ -480,11 +524,13 @@ async function fetchSettledResource(paidFetch: typeof fetch) {
 }
 
 let requestInFlight = false;
+let needsReview = false;
 async function payForResource() {
+  if (needsReview) throw new Error("Reconcile the previous payment before resuming this channel");
   if (requestInFlight) throw new Error("Wait for the previous Nile channel request to finish");
   requestInFlight = true;
+  let signedReference: string | undefined;
   try {
-    let signedReference: string | undefined;
     const paidFetch = wrapFetchWithPayment((input, init) =>
       sendResourceRequest(new Request(input, init), reference => { signedReference = reference; }), client);
     const { response, receipt } = await fetchSettledResource(paidFetch).catch((cause: unknown) => {
@@ -526,6 +572,9 @@ async function payForResource() {
       }
       console.log(body.report);
     }
+  } catch (cause) {
+    if (signedReference || approvalTxId) needsReview = true;
+    throw cause;
   } finally {
     approvalTxId = undefined;
     requestInFlight = false;

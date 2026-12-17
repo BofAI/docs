@@ -113,13 +113,14 @@ IFS= read -r -s -p 'TronGrid API key: ' TRON_GRID_API_KEY && export TRON_GRID_AP
 
 ## Step Three: Write and Run the Client Code
 
-Save the following Node.js client as `src/index.ts`, creating `src` if needed. After an HTTP `402`, it checks the quote before signing and retrying `/credit`. If the initial response already carries a settlement receipt, the client stops before signing, even when the status is `402` and a new offer is present. It uses `redirect: "manual"` so it can read a settlement receipt on the redirect response itself.
+Save the following Node.js client as `src/index.ts`, creating `src` if needed. After an HTTP `402`, it checks the v2 header format and the payment terms before signing and retrying `/credit`. If the initial response already carries a settlement receipt, the client stops before signing, even when the status is `402` and a new offer is present. It uses `redirect: "manual"` so it can read a settlement receipt on the redirect response itself.
 
 The buyer selects a Nile USDT offer that specifies Permit2 or leaves the transfer method to the token registry. It accepts a `maxTimeoutSeconds` of 30 to 300 seconds. The example server defaults to 300 seconds. The TRON SDK sets the deadline when it builds the Permit2 authorization. Waiting for the first USDT approval, signing the payment, and sending it all use part of that window. Before sending the signed request, the client checks that at least 6 seconds remain. The Facilitator checks the same deadline when the request arrives.
 
 ```typescript
 import { EnvWalletProvider, type Wallet, type Eip712Capable } from "@bankofai/agent-wallet";
 import { x402Client } from "@x402/core/client";
+import { PaymentRequiredV2Schema } from "@x402/core/schemas";
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, decodePaymentSignatureHeader } from "@x402/core/http";
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { createClientTronSigner, normalizeAddressForSigning, tronNetworksEqual, TRON_NILE } from "@bankofai/x402-tron";
@@ -181,6 +182,11 @@ async function main() {
   });
   const client = new x402Client();
   client.register(network, new ExactTronScheme(signer));
+  client.onBeforePaymentCreation(async ({ paymentRequired }) => {
+    if (!PaymentRequiredV2Schema.safeParse(paymentRequired).success) {
+      return { abort: true, reason: "Invalid v2 PAYMENT-REQUIRED header" };
+    }
+  });
   client.registerPolicy((_version, offers) => offers.filter(offer =>
     offer.scheme === "exact" && offer.network === network &&
     (offer.extra?.paymentFlow === undefined || offer.extra.paymentFlow === "authorization") &&
@@ -401,6 +407,7 @@ To pay a non-default token such as Nile USDD, add its network and contract addre
 | `Settlement receipt reports success` | The endpoint returned a successful receipt, but the resource request failed, the body was invalid JSON, or the expected credit field was missing or incorrect. | Keep the original transaction ID and ask the provider for the resource. |
 | `HTTP 402 (api_key_auth_unavailable)` | The seller’s Express route received a Facilitator authentication-cache error. | The seller should keep the API key and check the Facilitator. If the client already signed, give the seller the lookup path printed in the error. The Facilitator rejects a request with this cache error before writing a settlement record. |
 | `HTTP 402 (settlement_pending)` | The settlement transaction was broadcast and confirmation is pending. | Look up the transaction ID from the error on the indicated network. Wait for the original transaction’s outcome before making another payment. |
+| `HTTP 402 (permit2_nonce_consumed)` or `HTTP 402 (settlement_store_unavailable)` | The authorization has been used or the Facilitator cannot process settlement at this time. | Give the seller the `/payments` lookup from the error and any transaction ID. [Reconcile the original settlement](/x402/core-concepts/facilitator/#facilitator-237) before paying again. |
 | `insufficient_funds` | The Nile wallet has too little test USDT for the quote | Check the active address, its Nile USDT balance, and the quoted amount. |
 | `No network/scheme registered for x402 version: 2 …` | The client has no registered scheme matching an offer from the server. | Check that `accepts` includes `exact` on the configured `network` and that the client registers that pair. |
 | `HTTP 412 (permit2_allowance_required)` | The facilitator found that the token allowance to Permit2 does not cover the quote. | Check the paying wallet’s allowance for the quoted token on the quoted network. On the self-funded Nile route in this guide, check the approval receipt and available Energy, Bandwidth or test TRX. |

@@ -8,6 +8,19 @@ description: 'Product updates and announcements for BANK OF AI — all products,
 Product updates and announcements for BANK OF AI.
 
 <div className="changelog-entry">
+<div className="changelog-date">Dec 14, 2026</div>
+<div className="changelog-body">
+
+### Facilitator 2.3.7 released
+
+<div className="changelog-tags"><span className="changelog-tag">New Release</span><span className="changelog-tag">x402</span></div>
+
+The original seller can reconcile a pending TRON transaction in the same process even after its Permit2 nonce is consumed. This release also limits concurrent settlements and queued Wallet CLI operations and adds log rotation. [Release details](./x402/)
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">Dec 3, 2026</div>
 <div className="changelog-body">
 

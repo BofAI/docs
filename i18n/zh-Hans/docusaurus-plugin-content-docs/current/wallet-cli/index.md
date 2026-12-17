@@ -16,18 +16,18 @@ description: "使用 wallet-cli 进行 x402 支付。"
 
 钱包由 wallet-cli 配置和选择，原有 agent-wallet 配置不会自动变成 wallet-cli 账户。CLI 网络参数使用十进制 CAIP-2 标识，例如 Nile `tron:3448148188`、TRON 主网 `tron:728126428`、BSC `eip155:56`、Base `eip155:8453`。
 
-## 5.0.0 源码版的支付插件 {#wallet-cli-5-plugins}
+## wallet-cli 5.0.0 的支付插件 {#wallet-cli-5-plugins}
 
-5.0.0 源码版需要 Node.js 24.x（至少 24.22.1）或 26.12.1 及以上版本。首次安装后，按用途安装对应的预发布插件即可使用支付或充值命令。
+`@tron-walletcli/wallet-cli@5.0.0` 需要 Node.js 24.x（至少 24.22.1）或 26.12.1 及以上版本。该版本需要按用途安装对应的支付或充值插件。插件与钱包具有相同的运行权限，请只安装可信的包。
 
 ```bash
 # 使用 x402 支付
-wallet-cli plugin install @bankofai/wallet-cli-x402-plugin@0.1.0-next.6
+wallet-cli plugin install @bankofai/wallet-cli-x402-plugin@1.0.0
 # 使用 B.AI 充值
-wallet-cli plugin install @bankofai/wallet-cli-bai-plugin@0.1.0-next.5
+wallet-cli plugin install @bankofai/wallet-cli-bai-plugin@1.0.0
 ```
 
-运行 `wallet-cli plugin list -o json`，确认所装插件的 `state` 为 `ok`。再用 `wallet-cli --json-schema -o json` 查看当前可用的插件命令和内置命令。[5.0.0 插件指南](https://github.com/tronprotocol/wallet-cli/blob/0f5b2d525ba032a3f9bf644d1399925d51d7e3eb/ts/docs/guide/plugins.md)。
+运行 `wallet-cli plugin list -o json`，确认所装插件的 `state` 为 `ok`。再用 `wallet-cli --json-schema -o json` 查看当前可用的插件命令和内置命令。[5.0.0 插件指南](https://github.com/tronprotocol/wallet-cli/blob/wallet-cli-5.0.0/ts/docs/guide/plugins.md)。
 
 如果同时使用 Agent Wallet 3.0.0 的 `wallet_cli` 签名后端，请在 Agent Wallet 进程中将 `AGENT_WALLET_WALLET_CLI_PATH` 指向 wallet-cli 4.16.0。在 macOS 或 Linux 上可使用可执行文件路径，在 Windows 上使用包内的 `dist/index.js`。该后端要求 `>=4.13.0 <5.0.0`，关联账户时会拒绝 5.0.0。[Agent Wallet CLI 参考](../Agent-Wallet/Developer/CLI-Reference.md)。
 

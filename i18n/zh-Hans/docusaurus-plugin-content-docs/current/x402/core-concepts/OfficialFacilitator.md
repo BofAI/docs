@@ -61,7 +61,7 @@ Facilitator 由官方持续维护和升级，包括：
 
 用 `GET https://facilitator.bankofai.io/health` 检查 API 进程是否响应。即使资源赞助正在恢复，该端点也会返回 HTTP `200` 和 `{"status":"ok"}`。要检查 Nile 授权资源赞助的就绪状态，请在同一服务上查询 `GET /sponsoring/ready?network=tron:3448148188`。该网络的赞助服务就绪时返回 `200`，未就绪时返回 `503`。
 
-要核实处理此次请求的实例版本，可运行 `curl -si https://facilitator.bankofai.io/health` 查看响应头。运行 v2.3.6 的实例返回 `X-Facilitator-Version`，若构建提供了有效提交号，还会返回 `X-Facilitator-Revision`。
+要核实处理此次请求的实例版本，可运行 `curl -si https://facilitator.bankofai.io/health` 查看响应头。运行 v2.3.7 的实例返回 `X-Facilitator-Version`，若构建提供了有效提交号，还会返回 `X-Facilitator-Revision`。
 
 官方 Facilitator 支持 **两种调用模式**。
 
@@ -278,7 +278,7 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 
 `/supported` 列出两个扩展：
 
-- BSC 和 Base 均注册了 `erc20ApprovalGasSponsoring`。在 v2.3.6 实现中，Facilitator 先广播买家已签名的授权交易，再用自己的钱包提交结算。买家支付授权交易的 gas，Facilitator 支付结算交易的 gas。
+- BSC 和 Base 均注册了 `erc20ApprovalGasSponsoring`。在 v2.3.7 实现中，Facilitator 先广播买家已签名的授权交易，再用自己的钱包提交结算。买家支付授权交易的 gas，Facilitator 支付结算交易的 gas。
 - `trc20ApprovalResourceSponsoring`——TRON 授权资源赞助**仅在 Nile 上启用**，仅针对配置的资产（Nile USDT），并且**需要 API Key**。匿名请求若携带该扩展，会被以 `sponsor_auth_required` 拒绝；已认证请求若针对 TRON 主网，会被以 `sponsor_network_disabled` 拒绝。`GET /sponsoring/ready` 可查询赞助运行时是否就绪。
 
 要向 SDK 客户端提供授权赞助，卖家需在路由上声明相应扩展。客户端从 `PAYMENT-REQUIRED` 发现赞助选项，Facilitator 按自身配置校验提交的赞助请求。
@@ -287,7 +287,9 @@ Facilitator 从 DevCenter 读取活动 Key 并缓存；内置生产配置每 **5
 
 只有 `/settle` 会写入付款记录。`status` 的取值为 `"success"` 或 `"failed"`。若 SDK 返回 `settlement_pending`，该次记录的 `status` 为 `"failed"`，`errorReason` 为 `"settlement_pending"`。
 
-部分请求会在写入前返回。例如，Permit2 预检发现 nonce 已被消耗时，接口返回 HTTP `200`、`permit2_nonce_consumed` 和空交易 ID，这次请求不会新增记录。若写入失败，`/settle` 仍返回原结算结果，按交易哈希查询可能得到 `404`，卖家列表也可能缺少该笔记录。若原回执带有交易 ID，请先在对应网络核对交易结果，再决定是否重试付款。
+从 v2.3.7 起，TRON 待确认交易可由原卖家使用相同载荷和结算条件，在保留记录的进程上继续查询。更换同一卖家名下的 API Key 不影响恢复，匿名请求仍须匿名重试。若 `/settle` 返回 HTTP `503` 和 `settlement_store_unavailable` 或 `wallet_cli_busy`，请遵循 `Retry-After: 15`。先检查原交易 ID 或 GasFree 追踪 ID，再决定是否重试。[重试条件和记录规则](/zh-Hans/x402/core-concepts/facilitator/#facilitator-237)
+
+部分请求会在写入前返回。例如，Permit2 nonce 已被消耗且无法匹配原卖家的 TRON 待确认交易时，接口返回 HTTP `200`、`permit2_nonce_consumed` 和空交易 ID，这次请求不会新增记录。若写入失败，`/settle` 仍返回原结算结果，按交易哈希查询可能得到 `404`，卖家列表也可能缺少该笔记录。若原回执带有交易 ID，请先在对应网络核对交易结果，再决定是否重试付款。
 
 `GET /payments/tx/{tx_hash}` 按交易哈希查询。`GET /payments` 的 `network` 和 `nonce` 都有值时按授权查询，`asset` 和 `payer` 是可选筛选条件。若四项均为空，带有效 Key 的请求将得到卖家记录列表。查询值须与记录原文一致，包括 TRON 网络标识的写法和地址的大小写。这两种查询在没有匹配记录时返回 HTTP `404`。查到记录时返回 JSON 数组，按插入顺序从新到旧排列，每条记录包含以下字段。
 

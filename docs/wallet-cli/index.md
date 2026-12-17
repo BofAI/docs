@@ -16,18 +16,18 @@ The commands below use **`@tron-walletcli/wallet-cli@4.16.0`**, which includes `
 
 Configure and select accounts through wallet-cli. An agent-wallet configuration does not automatically become a wallet-cli account. Use decimal CAIP-2 network IDs for the CLI: Nile `tron:3448148188`, TRON mainnet `tron:728126428`, BSC `eip155:56`, and Base `eip155:8453`.
 
-## Payment plugins in the 5.0.0 source build {#wallet-cli-5-plugins}
+## Payment plugins in wallet-cli 5.0.0 {#wallet-cli-5-plugins}
 
-The 5.0.0 source build requires Node.js 24.22.1+ on 24.x or 26.12.1+. To use `x402` or `bai`, install the prerelease plugin for the command group you need.
+`@tron-walletcli/wallet-cli@5.0.0` requires Node.js 24.22.1+ on 24.x or 26.12.1+. In this version, install the plugin for each payment command group you need. Plugins run with the wallet’s privileges. Install only packages you trust.
 
 ```bash
 # For x402 payments
-wallet-cli plugin install @bankofai/wallet-cli-x402-plugin@0.1.0-next.6
+wallet-cli plugin install @bankofai/wallet-cli-x402-plugin@1.0.0
 # For B.AI recharge
-wallet-cli plugin install @bankofai/wallet-cli-bai-plugin@0.1.0-next.5
+wallet-cli plugin install @bankofai/wallet-cli-bai-plugin@1.0.0
 ```
 
-Run `wallet-cli plugin list -o json` and check that the installed plugin’s `state` is `ok`. Then use `wallet-cli --json-schema -o json` to list its commands alongside the built-in commands. [5.0.0 plugin guide](https://github.com/tronprotocol/wallet-cli/blob/0f5b2d525ba032a3f9bf644d1399925d51d7e3eb/ts/docs/guide/plugins.md).
+Run `wallet-cli plugin list -o json` and check that the installed plugin’s `state` is `ok`. Then use `wallet-cli --json-schema -o json` to list its commands alongside the built-in commands. [5.0.0 plugin guide](https://github.com/tronprotocol/wallet-cli/blob/wallet-cli-5.0.0/ts/docs/guide/plugins.md).
 
 If you also use the `wallet_cli` signer in Agent Wallet 3.0.0, point `AGENT_WALLET_WALLET_CLI_PATH` in the Agent Wallet process at wallet-cli 4.16.0. Use the executable on macOS or Linux and the package’s `dist/index.js` on Windows. The signer requires `>=4.13.0 <5.0.0` and rejects 5.0.0 when linking an account. [Agent Wallet CLI reference](../Agent-Wallet/Developer/CLI-Reference.md).
 

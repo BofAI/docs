@@ -81,7 +81,7 @@ These examples show the decoded `PAYMENT-REQUIRED` header from the initial unpai
 </TabItem>
 <TabItem value="BSC" label="BSC">
 
-Declare the extension on the route with `declareErc20ApprovalGasSponsoringExtension()` from `@x402/extensions`. The `schema` describes a pre-signed token approval that the buyer can attach when the existing allowance is too low. Standalone Facilitator v2.3.6 broadcasts that transaction from the buyer’s account. On BSC Testnet the buyer needs test BNB for its gas. The Facilitator pays for the separate settlement transaction.
+Declare the extension on the route with `declareErc20ApprovalGasSponsoringExtension()` from `@x402/extensions`. The `schema` describes a pre-signed token approval that the buyer can attach when the existing allowance is too low. Standalone Facilitator v2.3.7 broadcasts that transaction from the buyer’s account. On BSC Testnet the buyer needs test BNB for its gas. The Facilitator pays for the separate settlement transaction.
 
 The buyer must allowlist this BSC Testnet USDT contract in `spendControls.allowedAssets` to select the offer. For a cap of 0.0001 USDT, set the entry’s `maxAmountPerPayment` to `"100000000000000"` (18 decimals).
 

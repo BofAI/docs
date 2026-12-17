@@ -25,7 +25,7 @@ description: 'x402 TypeScript SDK 的功能支持矩阵：基于官方 @x402/* C
 | npm 预发布版（`beta`） | `2.1.6-beta.0` | `2.32.0` |
 | 上一稳定版 | `2.1.5` | `2.32.0` |
 
-独立 Facilitator `v2.3.6` 和 `v2.3.5` 均使用 TRON SDK `2.1.6`，`v2.3.4` 使用 `2.1.5`。[Facilitator 版本说明](/zh-Hans/x402/core-concepts/facilitator/#facilitator-236)
+独立 Facilitator `v2.3.5` 至 `v2.3.7` 均使用 TRON SDK `2.1.6`，`v2.3.4` 使用 `2.1.5`。独立服务从 `v2.3.7` 起为每条 TRON 网络设置待确认记录和并发上限。[结算恢复与容量限制](/zh-Hans/x402/core-concepts/facilitator/#facilitator-237)
 
 第一条命令安装稳定版机制包。仅在使用 TRON 资源赞助时执行第二条命令。[机制包](https://registry.npmjs.org/@bankofai/x402-tron/2.1.6) · [资源扩展](https://registry.npmjs.org/@bankofai/x402-tron-extensions/2.1.6)。
 
@@ -37,9 +37,28 @@ npm install --save-exact @bankofai/x402-tron-extensions@2.1.6
 - **核对回执。** 使用 Core 客户端钩子时，SDK 会自动传入原支付载荷。手动处理时，TRON 的 `processPaymentResponse(storage, getHeader, paymentPayload)` 仅读取 `PAYMENT-RESPONSE`。若要兼容旧服务，用 `headers.get("PAYMENT-RESPONSE") || headers.get("X-PAYMENT-RESPONSE")` 取得回执。若两者均为空，先核对原请求；取得回执后，用 `@x402/core/http` 的 `decodePaymentResponseHeader` 解码，再调用 `await scheme.processSettleResponse(settle, paymentPayload)`。更新本地通道状态需要原请求的支付载荷。
 - **恢复通道。** 客户端按原支付的网络及通道核对成功回执。对于充值和凭证付款，累计扣款须处于此前已记账金额与本次凭证及本地授权上限之间。旧缓存缺少可信上限时，客户端会在再次签名前从链上恢复状态。多个进程共用同一存储时，应在存储后端实现原子的 `updateChannel`。默认锁只协调同一进程内共用该存储实例的操作。
 - **协作退款。** 资源服务端须取得通道收款方授权者的退款签名。退款同时包含领取操作时，还须附上领取签名。买家调用 `await scheme.refund(url, options)` 时，HTTP `200` 也可能带回失败回执。若 `success` 为 `false`，请查看 `errorReason`。退款成功后，将网络和 `extra.channelState.channelId` 与原入金通道核对，再按回执顶层的 `amount` 记入实际退款，单位为代币最小单位。例如，买家申请退还 2 Nile USDT，扣除已领取金额后只剩 1.84 USDT 可退，回执会返回 `amount: "1840000"`。[退款签名与升级说明](/zh-Hans/x402/core-concepts/facilitator/#facilitator-235)。
-- **追踪待确认的退款。** 若 HTTP `402` 携带失败的 `PAYMENT-RESPONSE`，该方法会抛出异常，报错文本可能没有交易 ID。需要追踪待确认退款时，可通过 `fetch` 选项保存已签名请求的回执标头，重试前先在原网络核对这笔交易。Node.js 客户端可传入 `fetch: (input, init) => fetch(input, { ...init, redirect: "manual" })` 读取第一跳响应。已签名请求若收到带退款回执的重定向，而跳转目标没有回执标头，自动跟随会丢失原回执。若未签名的探测请求就发生跳转，请使用服务方提供的最终受保护地址申请退款。
 - **选择退款通道。** `scheme.refund(url, options)` 会重新发起一次未付款的 GET 请求，并选择新报价中的第一个 TRON `batch-settlement` 选项。若服务端随后因累计金额不一致而返回校正用的 `402`，SDK 2.1.6 会取该响应中的第一个 `batch-settlement` 选项，即使它属于其他网络。校正响应须将原通道排在所有批量结算选项的首位。两次报价的网络、代币、收款地址、收款方授权者和 `withdrawDelay` 均须与原通道一致。买家须沿用建通道时的钱包、付款方授权者和 salt。[SDK 退款实现](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/batch-settlement/client/refund.ts)。
 - **赞助入金后的退款。** 退款路由应复用原服务端 scheme 和通道存储，并从报价中省略 `trc20ApprovalResourceSponsoring`。SDK 2.1.6 会把报价里的这个字段复制到已签名的退款请求，即使其中没有授权交易。官方 Facilitator 可能先对匿名请求返回 `sponsor_auth_required`。即使通过赞助访问检查，TRON 批量结算模块仍会返回 `approval_extension_invalid`。
+
+**在 Node.js 中追踪待确认的退款。** 当 HTTP `402` 带有失败的 `PAYMENT-RESPONSE` 时，`scheme.refund` 会抛出异常，报错文本可能没有交易 ID。每笔退款都单独创建 `const trace = createRefundTrace()`，再调用 `await scheme.refund(url, { amount, fetch: trace.fetch })`。下面的封装会在 SDK 处理响应前保存已签名请求的回执标头，并通过手动处理重定向保留第一跳响应。如果未签名的探测请求就发生跳转，请使用服务方提供的最终受保护地址。
+
+```typescript
+export function createRefundTrace() {
+  const receipts: string[] = [];
+  const fetchRefund: typeof fetch = async (input, init) => {
+    const request = new Request(input, { ...init, redirect: "manual" });
+    const response = await fetch(request);
+    if (request.headers.has("PAYMENT-SIGNATURE")) {
+      const header = response.headers.get("PAYMENT-RESPONSE") || response.headers.get("X-PAYMENT-RESPONSE");
+      if (header) receipts.push(header);
+    }
+    return response;
+  };
+  return { fetch: fetchRefund, receipts };
+}
+```
+
+如果调用抛出异常，检查 `trace.receipts.at(-1)`。标头非空时，使用 `@x402/core/http` 的 `decodePaymentResponseHeader` 解码。若回执中有 `transaction`，请先在原网络核对这笔交易再决定是否重试。若回执缺失或无法解码，请与卖家核对原请求。
 
 ### 2.1.5 引入的支付校验 {#tron-sdk-2-1-5}
 

@@ -25,7 +25,7 @@ Both TRON packages are published at 2.1.6. The mechanism requires an exact offic
 | npm prerelease (`beta`) | `2.1.6-beta.0` | `2.32.0` |
 | Previous stable release | `2.1.5` | `2.32.0` |
 
-Standalone Facilitator `v2.3.6` and `v2.3.5` use TRON SDK `2.1.6`. Facilitator `v2.3.4` uses `2.1.5`. [Facilitator release notes](/x402/core-concepts/facilitator/#facilitator-236)
+Standalone Facilitator `v2.3.5` through `v2.3.7` use TRON SDK `2.1.6`. Facilitator `v2.3.4` uses `2.1.5`. The standalone service limits pending records and concurrent attempts per TRON network starting in `v2.3.7`. [Settlement recovery and capacity limits](/x402/core-concepts/facilitator/#facilitator-237)
 
 Install the stable mechanism with the first command. Run the second only if you use TRON resource sponsorship. [Mechanism package](https://registry.npmjs.org/@bankofai/x402-tron/2.1.6) · [Resource extension](https://registry.npmjs.org/@bankofai/x402-tron-extensions/2.1.6).
 
@@ -37,9 +37,28 @@ npm install --save-exact @bankofai/x402-tron-extensions@2.1.6
 - **Reconcile payment responses.** Core client hooks supply the original payment payload automatically. For manual handling, the TRON helper `processPaymentResponse(storage, getHeader, paymentPayload)` reads only `PAYMENT-RESPONSE`. To support legacy services, read `headers.get("PAYMENT-RESPONSE") || headers.get("X-PAYMENT-RESPONSE")`. If both are empty, check the original request. Otherwise decode the header with `decodePaymentResponseHeader` from `@x402/core/http` and call `await scheme.processSettleResponse(settle, paymentPayload)`. Updating local channel state requires the original request’s payment payload.
 - **Recover channel state.** The client checks a successful response against the original payment network and channel. For deposits and vouchers, the cumulative charge must be at least the previous charge and within both the request voucher and the local authorization ceiling. If an older cache lacks a trusted ceiling, the client recovers on-chain state before signing again. For storage shared across processes, implement atomic `updateChannel` in the backend. The fallback lock coordinates callers sharing one storage instance within one process.
 - **Authorize cooperative refunds.** The resource server must obtain a refund signature from the channel’s receiver authorizer. A refund that includes claims also needs the claim signature. On the buyer side, `await scheme.refund(url, options)` can return a failed receipt on HTTP `200`. If `success` is false, read `errorReason`. For a successful refund, match the network and `extra.channelState.channelId` to the funded channel before recording the receipt’s top-level `amount` in token atomic units. For example, if the buyer requests 2 Nile USDT and only 1.84 USDT remains refundable after claims, the receipt reports `amount: "1840000"`. [Refund signatures and migration](/x402/core-concepts/facilitator/#facilitator-235).
-- **Trace a pending refund.** On HTTP `402` with a failed `PAYMENT-RESPONSE`, the method throws. The error text can omit the transaction ID. To track a pending refund, use the `fetch` option to save the receipt header from the signed request and check its transaction on the original network before retrying. For a Node.js client, pass `fetch: (input, init) => fetch(input, { ...init, redirect: "manual" })` to read the first response. Following a signed request’s redirect can hide its refund receipt if the destination omits the header. If the unsigned probe redirects, use the provider’s final protected URL for the refund.
 - **Choose the channel before requesting a refund.** `scheme.refund(url, options)` makes a fresh unpaid GET and selects the first TRON `batch-settlement` offer in the new quote. If the server then sends a corrective `402` for a cumulative amount mismatch, SDK 2.1.6 uses the first `batch-settlement` offer in that response, even if it is for another network. In the corrective response, put the original channel first among all batch offers. Keep its network, token, recipient, receiver authorizer and `withdrawDelay` the same. Reuse the buyer wallet, payer authorizer and salt that created the channel. [SDK refund implementation](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/mechanisms/tron/src/batch-settlement/client/refund.ts).
 - **Refund after a sponsored deposit.** Use a refund route that shares the original server scheme and channel store. Omit `trc20ApprovalResourceSponsoring` from its quote. SDK 2.1.6 copies this key into the signed refund even when no approval transaction is attached. The hosted Facilitator can reject an anonymous request with `sponsor_auth_required`. If the request passes the sponsorship access checks, the TRON batch scheme rejects it with `approval_extension_invalid`.
+
+**Trace a pending refund in Node.js.** On HTTP `402` with a failed `PAYMENT-RESPONSE`, `scheme.refund` throws and the error can omit the transaction ID. Create a fresh `const trace = createRefundTrace()` for each refund and pass `await scheme.refund(url, { amount, fetch: trace.fetch })`. The wrapper saves receipt headers from signed requests before the SDK handles the response. Manual redirects preserve the first response. If the unsigned probe redirects, use the provider’s final protected URL.
+
+```typescript
+export function createRefundTrace() {
+  const receipts: string[] = [];
+  const fetchRefund: typeof fetch = async (input, init) => {
+    const request = new Request(input, { ...init, redirect: "manual" });
+    const response = await fetch(request);
+    if (request.headers.has("PAYMENT-SIGNATURE")) {
+      const header = response.headers.get("PAYMENT-RESPONSE") || response.headers.get("X-PAYMENT-RESPONSE");
+      if (header) receipts.push(header);
+    }
+    return response;
+  };
+  return { fetch: fetchRefund, receipts };
+}
+```
+
+If the call throws, check `trace.receipts.at(-1)`. Decode a nonempty header with `decodePaymentResponseHeader` from `@x402/core/http`. Check any reported `transaction` on the original network before retrying. If the receipt is missing or unreadable, reconcile the original request with the seller.
 
 ### Payment validation introduced in 2.1.5 {#tron-sdk-2-1-5}
 
