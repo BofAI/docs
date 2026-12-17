@@ -53,18 +53,18 @@ agent-wallet start                       # 交互式：选择钱包类型
 | `--app-secret <secret>` | `privy` | Privy app secret（明文；建议改用 `--app-secret-exec`） |
 | `--app-secret-exec <path>` | `privy` | 输出 Privy app secret 的可执行脚本 |
 | `--privy-wallet-id <id>` | `privy` | 已有的 Privy 钱包 ID |
-| `--account <label>` | `wallet_cli` | 已有的 wallet-cli 账户标签或 ID（省略时使用 wallet-cli 当前激活账户） |
+| `--account <account>` | `wallet_cli` | 已有的 wallet-cli 账户 ID 或标签。在终端中省略时会提示选择账户，直接按回车使用 wallet-cli 当前激活账户。非交互模式下省略时直接使用该激活账户。 |
 | `--cli-password-exec <path>` | `wallet_cli` | 输出 wallet-cli keystore 密码的可执行脚本 |
 | `-d, --dir <path>` | 全部 | 钱包目录 |
 
 #### `wallet_cli` 钱包
 
-用标签或 ID 关联已有的 [wallet-cli](../../wallet-cli/quickstart.md) 账户。通过 `wallet-cli create` 创建的软件账户可以在 TRON 和 EVM 上签名。只读账户也能关联并查询其公开地址，但签名时会报 `watch-only account cannot sign`。
+用标签或 ID 关联已有的 [wallet-cli](../../wallet-cli/quickstart.md) 账户。将 `<account-id>` 替换为已核对地址对应的 `data.accountId`。通过 `wallet-cli create` 创建的软件账户可以在 TRON 和 EVM 上签名。只读账户也能关联并查询其公开地址，但签名时会报 `watch-only account cannot sign`。
 
 ```bash
 agent-wallet start wallet_cli \
   --wallet-id my_cli_wallet \
-  --account main-1 \
+  --account '<account-id>' \
   --cli-password-exec /absolute/path/to/fetch-password.sh
 ```
 
@@ -126,24 +126,62 @@ agent-wallet sign typed-data '<json>' -n <network> [-w <wallet-id>]
 
 例如，TRON 主网使用 `tron:728126428`，Nile 使用 `tron:3448148188`，Shasta 使用 `tron:2494104990`，BSC 测试网使用 `eip155:97`。链 ID 必须由 1 至 32 位十进制数字组成，首位为 `1` 至 `9`。例如，`eip155:1` 有效，`eip155:01` 和 `tron:0` 会触发 `NetworkError`。 使用 `wallet_cli` 钱包前，运行 `wallet-cli networks -o json` 核对该标识。[SDK 网络参数](./SDK-Guide.md#网络)
 
-**签名 Nile 交易。** 从 Nile 节点取得未签名交易，核对转账内容后保存为 `unsigned-nile.json`。保留完整的 `raw_data`、`raw_data_hex` 和匹配的 `txID`。使用 `wallet_cli` 钱包时，Agent Wallet 3.0.0 会将这份 JSON 交给 wallet-cli 4.16.0 离线签名。`-n` 选择签名使用的网络。要确认交易引用的区块属于 Nile，需通过 Nile 节点核对。
+**签名 Nile 交易。** 从 Nile 节点取得未签名交易，核对转账内容后保存为 `unsigned-nile.json`。保留完整的 `raw_data`、`raw_data_hex` 和匹配的 `txID`。使用 `wallet_cli` 钱包时，Agent Wallet 3.0.0 会将这份 JSON 交给 wallet-cli 4.16.0 离线签名。`-n` 选择签名使用的网络。要确认交易引用的区块属于 Nile，需通过 Nile 节点核对。签名前，示例会检查交易是否过期，以及 `txID` 是否等于 `raw_data_hex` 对应字节的 SHA-256。
 
 ```bash
-agent-wallet sign tx "$(cat unsigned-nile.json)" -n tron:3448148188
+nile_tx=$(node -e '
+  const json = require("node:fs").readFileSync("unsigned-nile.json", "utf8");
+  const tx = JSON.parse(json);
+  const expiration = tx?.raw_data?.expiration;
+  if (!Number.isSafeInteger(expiration) || expiration <= Date.now()) {
+    throw new Error("交易到期时间缺失、无效或已过期，请重新构建交易。");
+  }
+  const raw = tx.raw_data_hex;
+  if (typeof raw !== "string" || !/^(?:[0-9a-f]{2})+$/i.test(raw)) {
+    throw new Error("raw_data_hex 必须包含完整的十六进制字节");
+  }
+  const id = require("node:crypto").createHash("sha256").update(Buffer.from(raw, "hex")).digest("hex");
+  if (typeof tx.txID !== "string" || tx.txID.toLowerCase() !== id) {
+    throw new Error("交易 ID 与 raw_data_hex 不符");
+  }
+  process.stdout.write(json);
+') && agent-wallet sign tx "$nile_tx" -n tron:3448148188
 ```
 
-**签名 BSC 测试网交易。** 将已核对的交易字段保存为 `unsigned-bsc.json`。原生币转账使用收款地址、`chainId: 97`、付款地址的待处理 nonce，以及本次转账的 `gas`、`gasPrice` 和 `value`。
+**签名 BSC 测试网交易。** 将已核对的传统 BNB 转账保存为 `unsigned-bsc.json`。这个示例只接受六个字段，即收款地址 `to`、数字 `chainId: 97`、发送方的待处理 `nonce`、`gas`、`gasPrice` 和以 wei 为单位的 `value`。
 
-金额为零时，在 JSON 中写 `"value": 0`；nonce 为零时同样使用数字 `0`。3.0.0 的 `raw_secret` 签名器会将字符串 `"0x0"` 或 `"0"` 编码成非规范的 RLP 整数。超过 JavaScript 安全整数范围的非零金额使用十六进制字符串，以保留精度。
+数量为零时使用 JSON 数字 `0`。Agent Wallet 3.0.0 的 `raw_secret` 签名器会把字符串 `"0"` 和 `"0x0"` 编码成非规范的 RLP 整数。当 `value` 或 `gasPrice` 超出 JavaScript 安全整数范围时，使用十六进制字符串，例如 `"0x20000000000001"`。写成数字 `9007199254740993` 会在解析时被舍入为 `9007199254740992`，Privy 适配器会将舍入后的值发给服务端。
 
-Agent Wallet 3.0.0 的 `raw_secret` 会按交易里的 `chainId` 签名，即使 `-n` 指定了另一条 EVM 链。Privy 适配器也会将载荷中的链 ID 发给服务端。下面的命令检查顶层的 `chainId: 97`，并拒绝 Privy 还会读取的 `chain_id` 和嵌套 `transaction` 字段。检查通过后，才将同一份 JSON 送去签名。
+`raw_secret` 和 Privy 都使用交易中的链 ID。示例在签名前检查链 ID、收款地址格式和数量格式，并拒绝 `chain_id` 和嵌套的 `transaction` 等额外字段。为兼容 wallet-cli 使用的 ethers，示例还将 `nonce` 限制在 JavaScript 安全整数范围内。请使用节点估算的 `gas`，简单转账至少需要 `21000`。
 
 ```bash
 bsc_tx=$(node -e '
   const json = require("node:fs").readFileSync("unsigned-bsc.json", "utf8");
-  const tx = JSON.parse(json);
-  if (tx?.chainId !== 97 || "chain_id" in tx || "transaction" in tx) {
-    throw new Error("需要顶层 chainId 为数字 97 的 BSC 测试网交易");
+  const tx = JSON.parse(json, (key, value, context) => {
+    if (typeof value === "number" && context?.source && !/^[0-9]+$/.test(context.source)) {
+      throw new Error("请使用非负整数，字段为 " + key);
+    }
+    return value;
+  });
+  const maxUint256 = (1n << 256n) - 1n;
+  const limits = {
+    nonce: [0n, BigInt(Number.MAX_SAFE_INTEGER)],
+    gas: [21_000n, (1n << 64n) - 1n],
+    gasPrice: [0n, maxUint256],
+    value: [0n, maxUint256],
+  };
+  const fields = ["chainId", "to", ...Object.keys(limits)];
+  if (tx?.chainId !== 97 || Object.keys(tx).some(key => !fields.includes(key)) ||
+      typeof tx.to !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(tx.to)) {
+    throw new Error("需要一笔 chainId 为数字 97 的 BSC 测试网 BNB 转账");
+  }
+  for (const [key, [min, max]] of Object.entries(limits)) {
+    const q = tx[key];
+    const integer = Number.isSafeInteger(q) && q >= 0;
+    const encoded = typeof q === "string" && /^(?:0x[1-9a-fA-F][0-9a-fA-F]{0,63}|[1-9][0-9]{0,77})$/.test(q);
+    if (!integer && !encoded) throw new Error("缺少数量字段或数值格式不正确 " + key);
+    const n = BigInt(q);
+    if (n < min || n > max) throw new Error("数值超出范围 " + key);
   }
   process.stdout.write(json);
 ') && agent-wallet sign tx "$bsc_tx" -n eip155:97
@@ -235,10 +273,10 @@ TRON  T…
 
 ## 非交互式执行（适用于自动化和后台服务）
 
-3.x 没有需要提供的主密码。要做到全程无提示运行：
+目录中已有钱包时，使用 `agent-wallet add wallet_cli` 可保留当前激活钱包。要激活新钱包并跳过已有配置的提示，使用 `agent-wallet start wallet_cli --override`。把 `--override` 放在钱包类型之后，否则 CLI 会把紧跟该选项的钱包类型当作选项值。
 
 - **创建钱包。** 指定类型并传入 `-w <新ID>`。`raw_secret` 使用 `-k`，或使用 `-m` 并指定 `--derive-as`。`privy` 同时传入 `--app-id`、`--privy-wallet-id` 和 `--app-secret-exec`（或 `--app-secret`），就能跳过凭据提示。`wallet_cli` 传入 `--cli-password-exec`，可通过 `--account` 指定账户。省略时，wallet-cli 必须已选中一个账户，Agent Wallet 会保存该账户的 ID。
-- **密钥类凭据：** 使用 exec 脚本——wallet-cli 用 `--cli-password-exec`，Privy 用 `--app-secret-exec`。路径必须指向一个可执行文件（不是内联 shell 命令）。脚本继承进程环境变量，其 stdout 去除首尾空白后作为凭据，默认 10 秒超时。对于 `wallet_cli`，脚本会在**每次**签名时重新执行。
+- **凭据脚本。** 给 `--cli-password-exec` 或 `--app-secret-exec` 传入可执行文件的绝对路径。Agent Wallet 不会展开路径中的 `~`，也不会解析内联 shell 命令。脚本继承进程环境变量，默认超时为 10 秒。标准输出中只应包含凭据。Agent Wallet 会去掉首尾的 ASCII 空白字符，每次签名都会重新运行 `wallet_cli` 的密码脚本。
 - **签名：** 始终传 `-n`；如果不想依赖激活钱包，再加 `-w`。
 - **移除或重置。** 用 `agent-wallet remove <id> -y` 移除指定条目。省略 ID 时，即使传了 `-y`，也需要交互选择。清空整份配置使用 `agent-wallet reset -y`。
 - **检查参数拼写：** CLI 会直接忽略无法识别的参数而不报错，拼错的参数（例如 `--walet-id`）会静默退回到提示或默认值。
@@ -263,7 +301,7 @@ agent-wallet list --dir /Volumes/MyUSB/agent-wallet
 | 变量 | 用途 |
 | :--- | :--- |
 | `AGENT_WALLET_DIR` | 默认钱包目录（CLI 和 SDK） |
-| `AGENT_WALLET_WALLET_CLI_PATH` | wallet-cli 不在 `PATH` 中时，指定其可执行文件或 JavaScript 入口的路径 |
+| `AGENT_WALLET_WALLET_CLI_PATH` | 指定 wallet-cli 可执行文件或 JavaScript 入口的路径。优先级高于本地安装的包和 `PATH`。 |
 | `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC` / `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` | 仅用于 SDK 的环境变量回退（没有配置任何钱包时才使用）——参见 [SDK 接入指南](./SDK-Guide.md#environment-variable-fallback) |
 
 ---

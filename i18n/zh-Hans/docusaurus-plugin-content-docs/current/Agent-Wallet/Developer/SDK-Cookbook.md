@@ -49,12 +49,17 @@ import ThemedImage from '@theme/ThemedImage';
 npm install @bankofai/agent-wallet axios tronweb@6.5.2
 ```
 
+将示例保存为 `transfer.mts`。在 TypeScript 5.9 的 `Node16` 或 `NodeNext` 模式下，TronWeb 6.5.2 的 ESM 类型声明会触发 `TS2507` 和 `TS2835`。示例用 `createRequire` 加载 CommonJS 入口，并用 `resolution-mode` 选择对应的类型声明，无需跳过依赖类型检查。
+
 ### 完整代码
 
 ```typescript
+import { createRequire } from "node:module";
 import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import axios from "axios";
-import { TronWeb, utils } from "tronweb";
+import type * as TronWebModule from "tronweb" with { "resolution-mode": "require" };
+
+const { TronWeb, utils }: typeof TronWebModule = createRequire(import.meta.url)("tronweb");
 
 const TRONGRID_API = "https://nile.trongrid.io"; // 必须与下方钱包选择的网络一致
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -94,6 +99,10 @@ async function transferTRX(
     throw new Error("待签名交易与请求的 TRX 转账不符");
   }
 
+  const expiration = unsignedTx.raw_data.expiration;
+  if (!Number.isSafeInteger(expiration) || expiration <= Date.now()) {
+    throw new Error("交易到期时间缺失、无效或已过期，请重新构建交易。");
+  }
   const txID: string = unsignedTx.txID.replace(/^0x/i, "").toLowerCase();
   console.log("未签名 txID：", txID);
 
@@ -113,10 +122,18 @@ async function transferTRX(
   if (TronWeb.address.fromHex(utils.crypto.ecRecover(txID, signature[0])) !== fromAddress) {
     throw new Error("签名与已核对的转账发送方不符");
   }
+  if (expiration <= Date.now()) {
+    throw new Error("交易在签名期间过期，尚未广播。请重新构建并签名。");
+  }
   const signedTx = { ...unsignedTx, txID, signature };
 
   // 第四步：通过 TronGrid 广播
-  let broadcastResult: { result?: boolean; code?: string } | null;
+  let broadcastResult: {
+    result?: boolean;
+    code?: string;
+    txid?: string;
+    transaction?: { txID?: string };
+  } | null;
   try {
     const response = await axios.post(
       `${TRONGRID_API}/wallet/broadcasttransaction`,
@@ -131,6 +148,13 @@ async function transferTRX(
   if (broadcastResult?.result !== true) {
     const reason = broadcastResult?.code ?? "节点未返回成功确认";
     throw new Error(`节点未确认广播交易 ${signedTx.txID}（${reason}）。重试前请先查询该交易。`);
+  }
+
+  for (const reported of [broadcastResult.txid, broadcastResult.transaction?.txID]) {
+    if (reported !== undefined &&
+        (typeof reported !== "string" || reported.replace(/^0x/i, "").toLowerCase() !== txID)) {
+      throw new Error(`节点返回的交易 ID 与本地 ID 不符。重试前请在原网络查询 ${txID}。`);
+    }
   }
 
   console.log("节点已接受广播，txID：", signedTx.txID);
@@ -150,6 +174,7 @@ transferTRX(
 
 
 :::caution 注意事项
+- 示例在签名前和广播前都会用本机时间检查 `raw_data.expiration`（毫秒）。如果交易在广播前过期，请重新构建、核对并签名。
 - 构建和广播请求各有 15 秒时限。构建失败时，脚本会在签名前退出。广播超时或连接中断时，节点可能已经收到了交易，请按报错中的交易 ID 在原网络查回执再决定是否重试。节点接受广播后，也需查回执才能确认转账成功。
 - 测试请使用 Nile 测试网，测试代币从 [Nile Faucet](https://nileex.io/join/getJoinPage) 领取。
 - 切换主网：把 `TRONGRID_API` 改为 `https://api.trongrid.io`，`network` 改为 `tron:728126428`。3.x 会拒绝 `tron:nile` / `tron:mainnet` 这类别名。
@@ -250,17 +275,20 @@ async function transferBNB(expectedFrom: string, toAddress: string, amountBNB: s
     receipt = await submitted.wait(1, CONFIRMATION_TIMEOUT_MS);
   } catch (error) {
     if (ethers.isError(error, "CALL_EXCEPTION") && error.receipt?.status === 0) {
-      throw new Error(`链上执行已回滚：${txHash}`);
-    }
-    if (ethers.isError(error, "TRANSACTION_REPLACED")) {
+      receipt = error.receipt;
+    } else if (ethers.isError(error, "TRANSACTION_REPLACED")) {
       throw new Error(`链 ${CHAIN_ID} 上的交易 ${txHash} 已被 ${error.replacement.hash} 替换。重试前请先核对替换交易的回执。`);
-    }
-    if (ethers.isError(error, "TIMEOUT")) {
+    } else if (ethers.isError(error, "TIMEOUT")) {
       throw new Error(`等待确认超时。重试前请在链 ${CHAIN_ID} 上查询 ${txHash}。`);
+    } else {
+      throw new Error(`回执查询失败。重试前请在链 ${CHAIN_ID} 上查询 ${txHash}。`);
     }
-    throw new Error(`回执查询失败。重试前请在链 ${CHAIN_ID} 上查询 ${txHash}。`);
   }
-  if (receipt?.status !== 1) throw new Error(`交易结果尚未确认。重试前请查询 ${txHash}。`);
+  if (!receipt || receipt.hash.toLowerCase() !== txHash) {
+    throw new Error(`未收到与原交易匹配的回执。重试前请在链 ${CHAIN_ID} 上查询 ${txHash}。`);
+  }
+  if (receipt.status === 0) throw new Error(`链上执行已回滚：${txHash}`);
+  if (receipt.status !== 1) throw new Error(`交易结果尚未确认。重试前请查询 ${txHash}。`);
 
   console.log("已确认，区块号：", receipt.blockNumber);
   return txHash;
@@ -411,27 +439,33 @@ async function signTransferWithAuthorization(
 
 
 :::tip
-将 `signTransferWithAuthorization(accepted, approved)` 的返回值作为 `payload`，将选中的完整报价作为 `accepted`。把 `{ x402Version: 2, resource: offer.resource, accepted, payload }` 传给 `@x402/core/http` 的 `encodePaymentSignatureHeader`，返回值即为重发请求时的 `PAYMENT-SIGNATURE` 请求头。这里的 `offer` 是解码后的 `PAYMENT-REQUIRED`。[HTTP 402 支付请求头](../../x402/core-concepts/http-402.md)。
+将选中的完整报价作为 `accepted`，先执行 `const payload = await signTransferWithAuthorization(accepted, approved)`。如果省略 `await`，直接编码 Promise，`payload` 会变成空对象。把 `{ x402Version: 2, resource: offer.resource, accepted, payload }` 传给 `@x402/core/http` 的 `encodePaymentSignatureHeader`，返回值即为重发请求时的 `PAYMENT-SIGNATURE` 请求头。这里的 `offer` 是解码后的 `PAYMENT-REQUIRED`。[HTTP 402 支付请求头](../../x402/core-concepts/http-402.md)。
 :::
 
 ---
 
 ## 更多示例
 
-以下示例位于 Agent Wallet 的 TypeScript 源码目录。
+以下示例位于 Agent Wallet 的 TypeScript 源码目录。两个 `*-sign-and-broadcast` 脚本都会向代码中预设的 `TO_ADDRESS` 发送测试币。运行前请换成自己的测试收款地址，并核对付款地址和金额。
 
 | 示例 | 说明 |
 | :--- | :--- |
 | `tron-sign-and-broadcast` | 通过 TronGrid 构建 TRX 转账、签名并广播 |
 | `bsc-sign-and-broadcast` | 构建、签名并广播 BSC 交易 |
 | `wallet-cli-sign` | 通过已配置的 `wallet_cli` 钱包签名 |
-| `dual-sign-typed-data-from-private-key` | 用同一个私钥在 TRON 和 EVM 上签名 EIP-712 数据 |
-| `switch-active-wallet` | 在代码中切换多个钱包 |
+| `dual-sign-typed-data-from-private-key` | 用 TRON 和 EVM 签名器签署同一条演示消息（`domain.chainId: 1`）。使用助记词时，两条链会派生出不同的私钥。 |
+| `switch-active-wallet` | 切换钱包并将新的默认钱包写入 `wallets_config.json`。脚本退出后仍然生效。 |
 | `create-wallet-provider` | 用 `resolveWalletProvider` 解析钱包 Provider |
 | `tron-x402-sign-typed-data` | 在 TRON 上签署并验证自定义 `PaymentPermitDetails` 演示消息 |
 | `bsc-x402-sign-typed-data` | 在 BSC 上签署并验证自定义 `PaymentPermitDetails` 演示消息 |
-| `verify-tron-privy-typed-data` | 验证 Privy TRON EIP-712 签名 |
-| `compare-sign-consistency` | 跨钱包签名一致性测试 |
+| `verify-tron-privy-typed-data` | 先激活 Privy 钱包，再比较钱包地址与从签名恢复的 TRON 地址。使用 TRON 主网时，请将 `domain.chainId` 从 `1` 改为 `728126428`。`Verified: true` 只表示地址一致。 |
+| `compare-sign-consistency` | 比较 `raw_secret` 和 Privy 的输出格式。脚本只比较十六进制前缀或 JSON 字段名，签名值不同也可能输出 `consistent: true`。 |
+
+**测试环境变量回退时**，`dual-sign-typed-data-from-private-key` 和 `create-wallet-provider` 都会将 `PRIVATE_KEY` 或 `MNEMONIC` 映射到 SDK 环境变量。配置文件中的钱包仍然优先。要测试一次性密钥，请在测试期间将 `AGENT_WALLET_DIR` 指向空目录。
+
+**验证 Privy 签名时**，请在 `tron-x402-sign-typed-data` 和 `bsc-x402-sign-typed-data` 中将第一次签名调用改为 `await wallet.signTypedData(structuredClone(PAYMENT_PERMIT))`。Privy 适配器会在传入对象上重命名 `primaryType`。后续验签要读取原字段，直接传入原对象可能触发 `InvalidPrimaryTypeError`。
+
+**选择钱包目录时**，注意 `verify-tron-privy-typed-data` 和 `compare-sign-consistency` 默认读取 `/tmp/test-wallet`。请将 `AGENT_WALLET_DIR` 指向保存测试配置的目录。
 
 搭配 wallet-cli 4.16.0 在 Nile 上运行 `wallet-cli-sign` 或 `tron-sign-and-broadcast` 时，先把示例类型化消息的 `domain.chainId` 改为 `3448148188`。两个文件分别写的是 `1` 和 `728126428`，在 Nile 上会收到 `chain_id_mismatch`。`tron-sign-and-broadcast` 还将 `dir` 指定为 `/tmp/test-wallet`。要使用自己配置的钱包目录，请移除这个 `dir` 参数。[已核对的示例源码](https://github.com/BofAI/agent-wallet/tree/902293d3ccd06a82789150f252fee6314dfe81a8/packages/typescript/examples)
 

@@ -38,13 +38,14 @@ The TRON transfer helper in the optional wallet-cli integration needs a node con
 
 Agent-wallet 3.0 removed the `local_secure` wallet type, the agent-wallet master password, `AGENT_WALLET_PASSWORD`, `runtime_secrets.json`, and the `init`, `change-password` and `sign msg` commands. 3.x does not read or convert `local_secure` wallets.
 
-1. Back up the 2.x wallet directory selected by `--dir` or `AGENT_WALLET_DIR` (default `~/.agent-wallet`). With the 2.x CLI, run `agent-wallet list` and `agent-wallet resolve-address <id>` for each wallet. Record its EVM and TRON addresses. For a mnemonic import, also identify the original derivation profile and address index.
+1. Back up the 2.x wallet directory selected by `--dir` or `AGENT_WALLET_DIR` (default `~/.agent-wallet`). Run `agent-wallet list` to identify each wallet’s type. Version 2.4.0 introduced `agent-wallet resolve-address <id>`. Record both EVM and TRON addresses for local wallets and the single address returned for each Privy wallet. If your CLI predates 2.4.0, use your existing address records or `agent-wallet resolve-address <id> --dir <backup-copy>` with the 2.4.0 CLI on a working copy of your backup.
 2. Give 3.x a separate, empty directory with `--dir` or `AGENT_WALLET_DIR`. A configuration containing a `local_secure` entry fails 3.x validation. Keep the 2.x directory and its password available while checking the new setup.
-3. Restore the keys for each account. Agent Wallet 2.4.0 `local_secure` used **one private key for both EVM and TRON**. For a mnemonic, it derived that key using the chosen `eip155` or `tron` profile and address index.
+3. **For `local_secure`**, Agent Wallet 2.4.0 used one private key for both addresses. A mnemonic import derived that key using the selected `eip155` or `tron` profile and address index. Check your original records for both settings. `agent-wallet inspect <id>` shows the secret file reference but omits the derivation profile and index.
    - **If you have the original private key**, import it into wallet-cli to preserve both addresses. Link the first account with `agent-wallet start wallet_cli` and additional accounts with `agent-wallet add wallet_cli`. For isolated development, `raw_secret` can also import the same key.
-   - **If you import the mnemonic**, wallet-cli 4.16.0 software wallets and Agent Wallet 3.0.0 `raw_secret` derive a separate key for each family. At the original index, only the address for the original derivation profile matches. Keep the 2.x setup available for the other address. [Restore a wallet-cli account](#what-if-i-forget-the-wallet-cli-password)
-4. For a wallet already held in Privy, use `agent-wallet start privy` or `agent-wallet add privy` to link its existing Privy wallet ID. Compare its address with your records.
-5. Before retiring the old setup, verify each wallet’s addresses and sign test typed data on each network you use. Select the intended default with `agent-wallet use <id>`. If any address differs or the original key material is unavailable, keep the working 2.x wallet and its backup.
+   - **If you reimport a `local_secure` mnemonic**, wallet-cli 4.16.0 software wallets and Agent Wallet 3.0.0 `raw_secret` derive a separate key for each family. At the original index, only the address for the original derivation profile matches. Keep the 2.x setup available for the other address. [Restore a wallet-cli account](#what-if-i-forget-the-wallet-cli-password)
+4. **For `raw_secret`**, version 2.4.0 already derived separate EVM and TRON keys from a mnemonic. Use `agent-wallet inspect <id>` to check the address index. With the same phrase and index, 3.x `raw_secret` reproduces both addresses. A private-key import uses the same key for both families.
+5. For a wallet already held in Privy, use `agent-wallet start privy` or `agent-wallet add privy` to link its existing Privy wallet ID. Compare its address with your records.
+6. Before retiring the old setup, verify each wallet’s addresses and sign test typed data on each network you use. Select the intended default with `agent-wallet use <id>`. If any address differs or the original key material is unavailable, keep the working 2.x wallet and its backup.
 
 Also update environment variables: `TRON_PRIVATE_KEY`, `TRON_MNEMONIC` and `TRON_ACCOUNT_INDEX` are no longer read — use `AGENT_WALLET_PRIVATE_KEY`, `AGENT_WALLET_MNEMONIC` and `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX`. Network values must be canonical (`tron:728126428`, `tron:3448148188`, `eip155:1` …).
 
@@ -54,20 +55,28 @@ First check the password source configured for the linked account, such as your 
 
 To restore from a backed-up mnemonic or private key, point `WALLET_CLI_HOME` at a **new, empty directory** in your local terminal. Keep the original keystore while you verify recovery.
 
-- **Private key.** Run `wallet-cli import private-key` and set the new password at the prompt.
-- **Mnemonic.** Check the native backup’s `passphraseSet` flag. If it is `true`, restore the phrase with its original BIP-39 passphrase in a wallet that accepts both. For a phrase created without a BIP-39 passphrase, run `wallet-cli import mnemonic --label restored` and set the new wallet-cli password. This restores address index `0`. If the original index was greater than zero, derive it before linking the account. This Bash example uses index `3`. Replace it with the index from your records and enter the **new** master password at the hidden prompt.
+- **Private key.** Run `wallet-cli import private-key -o json` and set the new password at the prompt.
+- **Mnemonic.** Check `passphraseSet` in the native backup. If it is `true`, restore the phrase with the original BIP-39 passphrase and derivation path in a wallet that supports both. Verify the address there. In wallet-cli 4.16.0, `import mnemonic` cannot accept a passphrase. Restoring in another wallet does not create a wallet-cli account ID. The derivation and linking steps below apply only to accounts restored in wallet-cli.
+
+For a valid English BIP-39 phrase created without a passphrase, run `wallet-cli import mnemonic --label restored -o json` and set the new wallet-cli password. This restores address index `0`. wallet-cli 4.16.0 validates the phrase against the English word list and checks its checksum.
+
+#### Restore a nonzero address index {#derive-wallet-cli-account}
+
+If you used `wallet-cli import mnemonic` and the original address index was greater than zero, run this Bash example in the same wallet-cli home you used for the mnemonic import. Replace `<imported-account-id>` with `data.accountId` from the import, and `3` with the original index. Enter the master password for that wallet-cli home at the prompt.
 
 ```bash
 (
-  IFS= read -r -s -p 'New wallet-cli password: ' restored_password || exit 1
+  IFS= read -r -s -p 'wallet-cli master password: ' restored_password || exit 1
   printf '\n' >&2
   printf '%s\n' "$restored_password"
-) | wallet-cli derive --account restored --index 3 --password-stdin -o json
+) | wallet-cli derive --account '<imported-account-id>' --index 3 --password-stdin -o json
 ```
 
-For an older TRON account, also check the recorded derivation path. [Legacy TRON paths](https://github.com/tronprotocol/wallet-cli/blob/wallet-cli-4.16.0/ts/docs/troubleshooting/legacy-derivation-recovery.md)
+`derive` selects the derived account in wallet-cli, even when `data.status` is `existing`. Check `data.index`, `data.derivationPath` and `data.addresses` against your records before linking `data.accountId`. For an older TRON account, the same index can give a different address. [Legacy TRON paths](https://github.com/tronprotocol/wallet-cli/blob/wallet-cli-4.16.0/ts/docs/troubleshooting/legacy-derivation-recovery.md)
 
-Compare the restored address with your records. Run `agent-wallet add wallet_cli` with a new Agent Wallet ID, the restored wallet-cli account ID, and its new password source. Give the agent the same `WALLET_CLI_HOME` and select the recovered wallet ID for signing. This setting determines which keystore all wallet-cli accounts in that process can access. `AGENT_WALLET_DIR` separately selects the Agent Wallet configuration. A wallet-cli `backup --keystore` file requires the password used to encrypt it.
+#### Link the recovered account
+
+Verify the restored wallet-cli address against your records before running `agent-wallet add wallet_cli`. Use a new Agent Wallet ID, the verified wallet-cli account ID and its password source. Give the agent the same `WALLET_CLI_HOME` and select the recovered wallet ID for signing. This setting determines which keystore all wallet-cli accounts in that process can access. `AGENT_WALLET_DIR` separately selects the Agent Wallet configuration. A wallet-cli `backup --keystore` file requires the password used to encrypt it.
 
 ---
 
@@ -164,7 +173,7 @@ Agent-wallet never reads or decrypts the wallet-cli keystore. For each signature
 
 Agent Wallet supports macOS, Linux, and Windows. Use the Node.js version required by the Agent Wallet package and any installed wallet-cli. See [SDK version requirements](./Developer/SDK-Guide.md#sdk-version-requirements).
 
-On platforms supporting Unix permissions, Agent Wallet sets the config file to `600` and its directory to `700`. On Windows, point `AGENT_WALLET_WALLET_CLI_PATH` to wallet-cli's JavaScript entrypoint.
+When saving a wallet configuration on Unix, Agent Wallet tries to set the file mode to `600` and the directory mode to `700`. Reading an existing configuration leaves its permissions unchanged. On Windows, point `AGENT_WALLET_WALLET_CLI_PATH` to wallet-cli's JavaScript entrypoint.
 
 ### `npm install -g` gives a permission error?
 
@@ -172,25 +181,27 @@ This is common on macOS / Linux. Two solutions:
 
 **Method 1 (Recommended): Use nvm to manage Node.js** — it installs global packages in your user directory, no `sudo` needed.
 
-**Method 2: Fix npm global directory permissions:**
+**Method 2: Use a global npm directory under your home directory if you don’t use nvm**
+
 ```bash
 mkdir -p ~/.npm-global
-npm config set prefix '~/.npm-global'
-echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.zshrc
-source ~/.zshrc
+npm config set prefix "$HOME/.npm-global"
+export PATH="$HOME/.npm-global/bin:$PATH"
 ```
+
+To keep the change in new terminals, add the `export` line to the startup file your shell reads, such as `~/.bashrc` for interactive Bash or `~/.zshrc` for Zsh.
 
 ### My agent says "wallet not found" or "network is required"?
 
 The most common causes:
 
 1. **Wrong storage directory**: you used `--dir` when creating the wallet, but the agent looks at the default path. Set `AGENT_WALLET_DIR="/your/custom/path"` in the agent's environment and restart it.
-2. **No active wallet (CLI)**: `agent-wallet sign` without `-w` fails when no wallet is active. Run `agent-wallet list`; if nothing is marked `*`, run `agent-wallet use <id>`. (The SDK's `resolveWallet()` / `getActiveWallet()` don't fail here — they fall back to the first configured wallet.)
+2. **No wallet marked `*`.** Run `agent-wallet list`. If wallets are listed but none is marked, run `agent-wallet use <id>` with an ID from the list. CLI signing without `-w` requires a valid active wallet. The SDK defaults to the first entry only when the active ID is unset or empty. A stale ID raises `WalletNotFoundError`.
 3. **Missing or non-canonical network**: `raw_secret` and `wallet_cli` wallets need a network such as `tron:3448148188` or `eip155:56`.
 
 ### `wallet-cli not found` when adding a `wallet_cli` wallet?
 
-Install a compatible version (`npm install -g '@tron-walletcli/wallet-cli@^4.13.0'`) and make sure `wallet-cli --version` works in the same shell, or set `AGENT_WALLET_WALLET_CLI_PATH`. wallet-cli 4.12.x and 5.x are not supported by Agent-wallet 3.x.
+Install a compatible version (`npm install -g '@tron-walletcli/wallet-cli@^4.13.0'`). Agent Wallet 3.x requires wallet-cli `>=4.13.0 <5.0.0`. If `wallet-cli --version` works but Agent Wallet still fails, check `AGENT_WALLET_WALLET_CLI_PATH` in the agent’s environment. A stale path or incompatible version there takes precedence over the package and `PATH`. Correct it or unset it, then restart the agent.
 
 ### `agent-wallet` command not found?
 

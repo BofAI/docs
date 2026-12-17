@@ -53,18 +53,18 @@ For unattended setup, name the wallet type, pass a new wallet ID with `-w`, and 
 | `--app-secret <secret>` | `privy` | Privy app secret (plaintext; prefer `--app-secret-exec`) |
 | `--app-secret-exec <path>` | `privy` | Executable that prints the Privy app secret |
 | `--privy-wallet-id <id>` | `privy` | Existing Privy wallet ID |
-| `--account <label>` | `wallet_cli` | Existing wallet-cli account label or ID (the wallet-cli active account if omitted) |
+| `--account <account>` | `wallet_cli` | Existing wallet-cli account ID or label. If omitted in a terminal, the CLI prompts for an account. Press Enter to use wallet-cli’s active account. Non-interactive runs use the active account when this option is omitted. |
 | `--cli-password-exec <path>` | `wallet_cli` | Executable that prints the wallet-cli keystore password |
 | `-d, --dir <path>` | all | Wallet directory |
 
 #### `wallet_cli` wallets
 
-Link an existing [wallet-cli](../../wallet-cli/quickstart.md) account by label or ID. A software account created with `wallet-cli create` can sign for both TRON and EVM. You can also link a watch-only account and resolve its public address. Signing with that account fails with `watch-only account cannot sign`.
+Link an existing [wallet-cli](../../wallet-cli/quickstart.md) account by label or ID. Replace `<account-id>` with the `data.accountId` for the address you verified. A software account created with `wallet-cli create` can sign for both TRON and EVM. You can also link a watch-only account and resolve its public address. Signing with that account fails with `watch-only account cannot sign`.
 
 ```bash
 agent-wallet start wallet_cli \
   --wallet-id my_cli_wallet \
-  --account main-1 \
+  --account '<account-id>' \
   --cli-password-exec /absolute/path/to/fetch-password.sh
 ```
 
@@ -126,24 +126,62 @@ agent-wallet sign typed-data '<json>' -n <network> [-w <wallet-id>]
 
 Use `tron:728126428` for TRON Mainnet, `tron:3448148188` for Nile, `tron:2494104990` for Shasta, or `eip155:97` for BSC Testnet. The chain ID must contain 1 to 32 decimal digits and start with `1` through `9`. For example, `eip155:1` is valid. `eip155:01` and `tron:0` raise a `NetworkError`. For a `wallet_cli` wallet, check the ID with `wallet-cli networks -o json`. [SDK network parameters](./SDK-Guide.md#networks).
 
-**Sign a Nile transaction.** Obtain the unsigned transaction from the Nile node, review the transfer, and save it as `unsigned-nile.json`. Keep its complete `raw_data`, `raw_data_hex`, and matching `txID`. With a `wallet_cli` wallet, Agent Wallet 3.0.0 passes this JSON to wallet-cli 4.16.0 for offline signing. The `-n` option selects the signing network. To verify that the transaction’s reference block belongs to Nile, check it against a Nile node.
+**Sign a Nile transaction.** Obtain the unsigned transaction from the Nile node, review the transfer, and save it as `unsigned-nile.json`. Keep its complete `raw_data`, `raw_data_hex`, and matching `txID`. With a `wallet_cli` wallet, Agent Wallet 3.0.0 passes this JSON to wallet-cli 4.16.0 for offline signing. The `-n` option selects the signing network. To verify that the transaction’s reference block belongs to Nile, check it against a Nile node. Before signing, this example checks the expiration time and compares `txID` with the SHA-256 hash of the bytes in `raw_data_hex`.
 
 ```bash
-agent-wallet sign tx "$(cat unsigned-nile.json)" -n tron:3448148188
+nile_tx=$(node -e '
+  const json = require("node:fs").readFileSync("unsigned-nile.json", "utf8");
+  const tx = JSON.parse(json);
+  const expiration = tx?.raw_data?.expiration;
+  if (!Number.isSafeInteger(expiration) || expiration <= Date.now()) {
+    throw new Error("Transaction expiration is missing, invalid or in the past. Rebuild the transaction.");
+  }
+  const raw = tx.raw_data_hex;
+  if (typeof raw !== "string" || !/^(?:[0-9a-f]{2})+$/i.test(raw)) {
+    throw new Error("Expected complete hexadecimal bytes in raw_data_hex");
+  }
+  const id = require("node:crypto").createHash("sha256").update(Buffer.from(raw, "hex")).digest("hex");
+  if (typeof tx.txID !== "string" || tx.txID.toLowerCase() !== id) {
+    throw new Error("Transaction ID does not match raw_data_hex");
+  }
+  process.stdout.write(json);
+') && agent-wallet sign tx "$nile_tx" -n tron:3448148188
 ```
 
-**Sign a BSC Testnet transaction.** Save the reviewed transaction fields as `unsigned-bsc.json`. For a legacy native transfer, include the recipient address, `chainId: 97`, the sender’s pending nonce, and the transfer’s `gas`, `gasPrice`, and `value`.
+**Sign a BSC Testnet transaction.** Save the reviewed legacy BNB transfer as `unsigned-bsc.json`. This example accepts only six fields: the recipient `to`, numeric `chainId: 97`, the sender’s pending `nonce`, `gas`, `gasPrice`, and `value` in wei.
 
-Use a JSON number for zero, such as `"value": 0` or `"nonce": 0`. The 3.0.0 `raw_secret` signer encodes the strings `"0x0"` and `"0"` as noncanonical RLP integers. For nonzero amounts above JavaScript’s safe integer range, use a hex string to preserve precision.
+Use the JSON number `0` for zero quantities. The Agent Wallet 3.0.0 `raw_secret` signer encodes the strings `"0"` and `"0x0"` as noncanonical RLP integers. Use a hex string such as `"0x20000000000001"` for `value` or `gasPrice` above JavaScript’s safe integer range. The JSON number `9007199254740993` rounds to `9007199254740992` during parsing, and the Privy adapter forwards the rounded value.
 
-In Agent Wallet 3.0.0, `raw_secret` signs for the transaction’s `chainId` even when `-n` names another EVM chain. The Privy adapter also forwards the chain ID from the payload. This example checks for a top-level numeric `chainId: 97` and rejects the alternate `chain_id` and nested `transaction` fields that Privy also reads. It passes the same JSON to the signer after the check.
+Both `raw_secret` and Privy use the chain ID in the transaction. Before signing, this example checks the chain ID, address format and quantities, and rejects extra fields such as `chain_id` and a nested `transaction`. To work with the ethers parser used by wallet-cli, the example also limits `nonce` to JavaScript’s safe integer range. Use the node’s gas estimate. A simple transfer needs at least `21000` gas.
 
 ```bash
 bsc_tx=$(node -e '
   const json = require("node:fs").readFileSync("unsigned-bsc.json", "utf8");
-  const tx = JSON.parse(json);
-  if (tx?.chainId !== 97 || "chain_id" in tx || "transaction" in tx) {
-    throw new Error("Expected a flat BSC Testnet transaction with numeric chainId 97");
+  const tx = JSON.parse(json, (key, value, context) => {
+    if (typeof value === "number" && context?.source && !/^[0-9]+$/.test(context.source)) {
+      throw new Error("Use unsigned integer notation for " + key);
+    }
+    return value;
+  });
+  const maxUint256 = (1n << 256n) - 1n;
+  const limits = {
+    nonce: [0n, BigInt(Number.MAX_SAFE_INTEGER)],
+    gas: [21_000n, (1n << 64n) - 1n],
+    gasPrice: [0n, maxUint256],
+    value: [0n, maxUint256],
+  };
+  const fields = ["chainId", "to", ...Object.keys(limits)];
+  if (tx?.chainId !== 97 || Object.keys(tx).some(key => !fields.includes(key)) ||
+      typeof tx.to !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(tx.to)) {
+    throw new Error("Expected a legacy BSC Testnet transfer with numeric chainId 97");
+  }
+  for (const [key, [min, max]] of Object.entries(limits)) {
+    const q = tx[key];
+    const integer = Number.isSafeInteger(q) && q >= 0;
+    const encoded = typeof q === "string" && /^(?:0x[1-9a-fA-F][0-9a-fA-F]{0,63}|[1-9][0-9]{0,77})$/.test(q);
+    if (!integer && !encoded) throw new Error("Missing or invalid quantity " + key);
+    const n = BigInt(q);
+    if (n < min || n > max) throw new Error("Quantity out of range: " + key);
   }
   process.stdout.write(json);
 ') && agent-wallet sign tx "$bsc_tx" -n eip155:97
@@ -235,10 +273,10 @@ TRON  T…
 
 ## Non-Interactive Execution (For Automation & Background Services)
 
-There is no master password to supply in 3.x. To run without prompts:
+If the directory already contains wallets, use `agent-wallet add wallet_cli` to preserve the active wallet or `agent-wallet start wallet_cli --override` to activate the new one without the initial prompt. Place `--override` after the wallet type. The CLI treats a wallet type immediately following `--override` as its option value.
 
 - **Creating wallets.** Pass the type and `-w <new-id>`. For `raw_secret`, supply either `-k` or `-m` with `--derive-as`. For `privy`, pass `--app-id`, `--privy-wallet-id`, and `--app-secret-exec` (or `--app-secret`) to avoid credential prompts. For `wallet_cli`, pass `--cli-password-exec`. Use `--account` to choose an account explicitly. If you omit it, wallet-cli must already have an active account, whose ID Agent Wallet then saves.
-- **Secrets:** use exec scripts — `--cli-password-exec` for wallet-cli, `--app-secret-exec` for Privy. The path must point to an executable file (not an inline shell command). It inherits the process environment, its trimmed stdout is used as the secret, and it times out after 10 seconds by default. For `wallet_cli` the script runs again for **every** signature.
+- **Credential scripts.** Pass the absolute path of an executable file to `--cli-password-exec` or `--app-secret-exec`. Agent Wallet does not expand a literal `~` or parse an inline shell command. The script inherits the process environment and has a default timeout of 10 seconds. Write only the secret to stdout. Agent Wallet strips leading and trailing ASCII whitespace and runs the `wallet_cli` script for each signature.
 - **Signing:** always pass `-n`, and `-w` if you don't want to depend on the active wallet.
 - **Removing or resetting.** Use `agent-wallet remove <id> -y` for one entry. Omitting the ID requires an interactive selection, even with `-y`. To clear the whole configuration, use `agent-wallet reset -y`.
 - **Check flag spelling:** the CLI ignores flags it does not recognise instead of failing, so a misspelled flag (for example `--walet-id`) silently falls back to a prompt or a default.
@@ -263,7 +301,7 @@ agent-wallet list --dir /Volumes/MyUSB/agent-wallet
 | Variable | Purpose |
 | :--- | :--- |
 | `AGENT_WALLET_DIR` | Default wallet directory (CLI and SDK) |
-| `AGENT_WALLET_WALLET_CLI_PATH` | Path to the wallet-cli executable or its JavaScript entrypoint, when it is not on `PATH` |
+| `AGENT_WALLET_WALLET_CLI_PATH` | Path to the wallet-cli executable or JavaScript entrypoint. Takes precedence over the installed package and `PATH`. |
 | `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC` / `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` | SDK environment fallback only (used when no wallet is configured) — see [SDK Guide](./SDK-Guide.md#environment-variable-fallback) |
 
 ---

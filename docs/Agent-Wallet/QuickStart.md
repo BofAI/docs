@@ -83,13 +83,17 @@ npm install -g @tron-walletcli/wallet-cli@4.16.0
 wallet-cli --version
 ```
 
-**2.2 Create (or import) a wallet-cli account.** On first use wallet-cli sets up `~/.wallet-cli` and asks you to set its master password in the terminal:
+**2.2 Create or import a wallet-cli account.** On first use, wallet-cli sets up `~/.wallet-cli` and prompts for a master password. Avoid leading or trailing spaces. Agent Wallet strips them from both directly entered passwords and password script output.
 
 ```bash
 wallet-cli create --label main-1 -o json
 ```
 
+wallet-cli 4.16.0 accepts English BIP-39 mnemonics and checks their checksum. `import mnemonic` has no BIP-39 passphrase option. If the original wallet used a passphrase, see the [recovery instructions](./FAQ.md#what-if-i-forget-the-wallet-cli-password) before importing.
+
 To restore an existing wallet instead, run `wallet-cli import mnemonic --label main-1 -o json` or `wallet-cli import private-key --label main-1 -o json`. Mnemonics, private keys and the password are entered at hidden prompts — never put them in command arguments, environment variables, logs, or chats. See the [wallet-cli Quick Start](../wallet-cli/quickstart.md#back-up-account) for backup.
+
+Check `command` in the JSON output. If it is `migration`, wallet-cli skipped account creation or import even if it exited with code `0`. Rerun the original command when `data.upgraded` is `true`. If `data.cancelled` is `true`, the upgrade is still pending. Continue only after the original command succeeds and returns `data.accountId`.
 
 **2.3 Create a password script** so the wallet-cli password is never stored in Agent-wallet's config. The script just prints the password to stdout — for example with the 1Password CLI:
 
@@ -100,7 +104,9 @@ op read 'op://Private/wallet-cli-password/password'
 
 Replace the `op://…` reference with the entry that holds your wallet-cli master password. Create `~/bin` if needed, save the script as `~/bin/fetch-wallet-cli-password.sh`, and run `chmod 700 "$HOME/bin/fetch-wallet-cli-password.sh"`. The script must be able to read the password when the agent runs it.
 
-**2.4 Link the account to Agent-wallet.** For a newly created account, use `data.accountId` from step 2.2. A fresh mnemonic import restores index 0. If your original account used another index, [derive that index](./FAQ.md#what-if-i-forget-the-wallet-cli-password) and use the `data.accountId` returned by `derive`. Before linking the account, compare `data.addresses` for your chain with your original address. If the import returned `data.status: "existing"`, wallet-cli kept the original label. The requested label `main-1` may belong to another account.
+**2.4 Link the account to Agent Wallet.** Replace `<account-id>` below with `data.accountId` from step 2.2. A fresh mnemonic import restores index `0`. If the original account used a different index, use the imported account ID to [derive that index](./FAQ.md#derive-wallet-cli-account), then use the `data.accountId` returned by `derive` in the command below.
+
+Creating, importing or deriving a software account selects it in wallet-cli. Reimporting a mnemonic can switch the active account back to index `0`. If the import returned `data.status: "existing"`, wallet-cli kept the original label. The requested label `main-1` may belong to another account. When restoring an account, compare the address for your chain in `data.addresses` with your records before linking it.
 
 ```bash
 agent-wallet start wallet_cli \
@@ -109,7 +115,7 @@ agent-wallet start wallet_cli \
   --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh"
 ```
 
-Agent-wallet first checks that wallet-cli is compatible and that the account exists (without asking for the password), then saves the canonical account ID. Expected output ends with:
+Agent Wallet checks the wallet-cli version and account, then saves the canonical account ID and script path. Neither linking nor `resolve-address` runs the password script. The test signature in Step 3 checks that the script works and the password unlocks the account. The end of the `start` output should look like this.
 
 ```
 Wallet 'my_cli_wallet' created:
@@ -137,7 +143,7 @@ Agent-wallet 3.x does not generate keys — import an existing test key:
 agent-wallet start raw_secret --wallet-id dev_wallet
 ```
 
-Choose `private_key` or `mnemonic` at the prompt. For a mnemonic, enter the address index used by the original test wallet. Agent Wallet 3.0.0 uses an empty BIP-39 passphrase and can derive addresses even when the mnemonic checksum is wrong. Before using the wallet, compare the address in Step 3 with the original.
+Choose `private_key` or `mnemonic` at the prompt. For a mnemonic, enter the address index used by the original test wallet. At `Derive mnemonic as`, choose `eip155` or `tron`. Agent Wallet 3.0.0 does not save that choice. It derives both addresses using each chain’s own path. It uses an empty BIP-39 passphrase and can derive addresses even when the mnemonic checksum is wrong. Before using the wallet, compare the address in Step 3 with the original.
 
 Expected output:
 

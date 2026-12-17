@@ -49,7 +49,7 @@ Agent-wallet 3.x 支持三种钱包类型：
 在 CI 等一次性环境中，SDK 也可以直接从环境变量（`AGENT_WALLET_PRIVATE_KEY` 或 `AGENT_WALLET_MNEMONIC`）读取私钥。这同样是明文——参见 [SDK 接入指南](./Developer/SDK-Guide.md)。
 
 :::caution 从 2.x 升级
-3.0 移除了 `local_secure` 加密钱包类型、agent-wallet 主密码、`AGENT_WALLET_PASSWORD` 和 `runtime_secrets.json`。已有的 2.x `local_secure` 钱包**不会**被自动转换。请备份 2.x 实际使用的目录，并记录每个钱包的两个地址。重新导入助记词可能只恢复其中一个地址。[2.x 迁移步骤](./FAQ.md#upgrade-from-2x)。
+3.0 移除了 `local_secure` 钱包类型、Agent Wallet 主密码、`AGENT_WALLET_PASSWORD` 和 `runtime_secrets.json`。3.x 不会自动转换已有的 `local_secure` 钱包。请备份 2.x 实际使用的目录，并记录每个钱包显示的地址。如果原钱包是用助记词创建的 `local_secure`，在新版本中按原索引重新导入助记词时，只能恢复原派生类型对应的地址。[2.x 迁移步骤](./FAQ.md#upgrade-from-2x)。
 :::
 
 ---
@@ -61,7 +61,7 @@ Agent-wallet 3.x 支持三种钱包类型：
 | **代理的配置里存的是什么** | :x: 私钥本身 | :white_check_mark: wallet-cli 账户 ID 和密码来源（最好是 `exec` 脚本） |
 | **密钥文件被其他程序读到** | :rotating_light: **全军覆没** | :shield: keystore 由 wallet-cli 加密 |
 | **TRON 与 EVM 用同一套签名 API** | :warning: 看你的代码 | :white_check_mark: 所有后端都是同一个 `Wallet` 接口 |
-| **能离线运行吗？** | :warning: 看情况 | :white_check_mark: `wallet_cli` 和 `raw_secret` 在本机签名；`privy` 通过 Privy API 签名，需要联网 |
+| **能离线运行吗？** | :warning: 看情况 | `raw_secret` 在本机签名。`wallet_cli` 软件账户需要能离线获取密码才能离线签名。`privy` 需要连接 Privy API。 |
 
 ---
 
@@ -76,13 +76,14 @@ npm install -g @bankofai/agent-wallet
 
 **第二步——导入测试私钥：**
 ```bash
-agent-wallet start raw_secret
+agent-wallet add raw_secret -w intro_test &&
+  agent-wallet resolve-address intro_test
 ```
-按提示选择 `private_key` 并粘贴测试私钥。CLI 会警告原始密钥将以明文保存在 `wallets_config.json` 中。
+按提示选择 `private_key`，在终端输入一次性测试私钥。CLI 会将它明文保存到 `wallets_config.json`。如果 `intro_test` 已存在，请换一个新 ID，并同步替换下方签名命令中的 ID。确认输出的 EVM 地址与测试钱包一致后再继续。
 
 **第三步——完成第一次签名：**
 ```bash
-agent-wallet sign typed-data '{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"chainId","type":"uint256"}],"Message":[{"name":"contents","type":"string"}]},"primaryType":"Message","domain":{"name":"AgentWallet","chainId":1},"message":{"contents":"Hello from my AI agent"}}' -n eip155:1
+agent-wallet sign typed-data '{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"chainId","type":"uint256"}],"Message":[{"name":"contents","type":"string"}]},"primaryType":"Message","domain":{"name":"AgentWallet","chainId":1},"message":{"contents":"Hello from my AI agent"}}' -n eip155:1 -w intro_test
 ```
 
 看到以 `Signature:` 开头的一行输出——恭喜，你的 Agent-wallet 已经上线了。
@@ -118,15 +119,16 @@ Agent-wallet 配好了，签名也通了。接下来的问题是：**怎么让�
 <details>
 <summary>展开开发者路线 — TypeScript SDK</summary>
 
-Agent-wallet 3.x 提供 TypeScript SDK；SDK 读取的就是 CLI 写入的同一份配置：
+Agent Wallet 3.x 的 TypeScript SDK 读取 CLI 写入的配置。配置好钱包后，可用下面的代码查看默认钱包在 TRON Nile 测试网上的地址。
 
 ```typescript
 import { resolveWallet } from "@bankofai/agent-wallet";
 
 const wallet = await resolveWallet({ network: "tron:3448148188" }); // TRON Nile
-const address = await wallet.getAddress();
-const signed = await wallet.signTransaction(unsignedTx); // { family: "tron", transaction }
+console.log(await wallet.getAddress());
 ```
+
+如何构建交易、核对收款地址和金额并调用 `wallet.signTransaction()` 签名，见 [TRX 转账示例](./Developer/SDK-Cookbook.md#tron-转账)。
 
 > **[SDK 接入指南](./Developer/SDK-Guide.md)** — 手把手集成教程。
 > **[完整代码示例](./Developer/SDK-Cookbook.md)** — 端到端真实交易：TRON 转账、BSC 转账、x402 支付签名。

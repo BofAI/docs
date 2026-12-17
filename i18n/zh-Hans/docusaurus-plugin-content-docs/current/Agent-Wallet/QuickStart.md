@@ -83,13 +83,17 @@ npm install -g @tron-walletcli/wallet-cli@4.16.0
 wallet-cli --version
 ```
 
-**2.2 创建（或导入）wallet-cli 账户。** 首次使用时 wallet-cli 会初始化 `~/.wallet-cli`，并在终端中让你设置它的主密码：
+**2.2 创建或导入 wallet-cli 账户。** 首次使用时，wallet-cli 会初始化 `~/.wallet-cli` 并提示设置主密码。请避免在密码首尾使用空格。无论直接输入密码还是通过脚本读取，Agent Wallet 都会去掉首尾的空格。
 
 ```bash
 wallet-cli create --label main-1 -o json
 ```
 
+wallet-cli 4.16.0 的 `import mnemonic` 使用英文 BIP-39 词表并检查校验和，不支持 BIP-39 附加口令。如果原钱包设置过附加口令，请先查看[恢复说明](./FAQ.md#忘了-wallet-cli-密码怎么办)。
+
 如果要恢复已有钱包，改为执行 `wallet-cli import mnemonic --label main-1 -o json` 或 `wallet-cli import private-key --label main-1 -o json`。助记词、私钥和密码都通过隐藏提示输入——绝不要放进命令参数、环境变量、日志或聊天里。备份方法见 [wallet-cli 软件账户备份](../wallet-cli/quickstart.md#back-up-account)。
+
+先检查 JSON 中的 `command`。如果是 `migration`，本次没有创建或导入账户，即使退出码为 `0`。`data.upgraded` 为 `true` 时，重新执行原命令。`data.cancelled` 为 `true` 时，升级仍未完成。只有原命令成功并返回 `data.accountId` 后，才继续下一步。
 
 **2.3 写一个密码脚本**，这样 wallet-cli 密码不会落到 Agent-wallet 的配置里。脚本只负责把密码打印到 stdout——例如使用 1Password CLI：
 
@@ -100,7 +104,9 @@ op read 'op://Private/wallet-cli-password/password'
 
 将 `op://…` 替换为保存该 wallet-cli 主密码的条目引用。如果 `~/bin` 目录尚不存在，先创建目录，再将脚本保存为 `~/bin/fetch-wallet-cli-password.sh`，运行 `chmod 700 "$HOME/bin/fetch-wallet-cli-password.sh"`。代理运行脚本时也需要有权读取该密码。
 
-**2.4 将账户绑定到 Agent-wallet。** 新建账户时，将下方的 `<account-id>` 替换为步骤 2.2 返回的 `data.accountId`。首次导入助记词会恢复索引 0。如果原账户使用其他索引，先[派生原索引](./FAQ.md#忘了-wallet-cli-密码怎么办)，再填写 `derive` 返回的 `data.accountId`。绑定前先核对 `data.addresses` 中对应链的地址是否与原地址一致。如果导入返回 `data.status: "existing"`，wallet-cli 会保留账户原有的标签，命令中指定的 `main-1` 可能属于另一个账户。
+**2.4 将账户绑定到 Agent Wallet。** 将下方的 `<account-id>` 替换为步骤 2.2 返回的 `data.accountId`。首次导入助记词会恢复索引 `0`。若原账户使用其他索引，先用导入返回的账户 ID [派生原索引](./FAQ.md#derive-wallet-cli-account)，再将 `derive` 返回的 `data.accountId` 填入下方命令。
+
+创建、导入或派生软件账户都会切换 wallet-cli 的激活账户。重复导入助记词可能会切回索引 `0`。如果导入返回 `data.status: "existing"`，wallet-cli 会保留原标签，指定的 `main-1` 可能属于另一个账户。恢复旧账户时，请在绑定前核对 `data.addresses` 中对应链的地址与原记录是否一致。
 
 ```bash
 agent-wallet start wallet_cli \
@@ -109,7 +115,7 @@ agent-wallet start wallet_cli \
   --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh"
 ```
 
-Agent-wallet 会先确认 wallet-cli 版本兼容、账户存在（这一步不索要密码），然后保存规范的账户 ID。输出结尾应为：
+Agent Wallet 会检查 wallet-cli 版本和账户，并保存规范的账户 ID 和脚本路径。绑定账户和运行 `resolve-address` 时都不会执行密码脚本。请用第三步的测试签名确认脚本能运行、密码能解锁账户。`start` 的输出末尾应包含以下内容。
 
 ```
 Wallet 'my_cli_wallet' created:
@@ -137,7 +143,7 @@ Agent-wallet 3.x 不生成私钥——请导入一把已有的测试私钥：
 agent-wallet start raw_secret --wallet-id dev_wallet
 ```
 
-按提示选择 `private_key` 或 `mnemonic` 并输入测试凭据。导入助记词时，填写原测试钱包使用的地址索引。Agent Wallet 3.0.0 使用空的 BIP-39 附加口令，即使助记词校验和有误也可能派生出地址。使用钱包前，请按第三步将地址与原地址核对。
+按提示选择 `private_key` 或 `mnemonic` 并输入测试凭据。导入助记词时，填写原测试钱包使用的地址索引。`Derive mnemonic as` 提示会让你选择 `eip155` 或 `tron`。Agent Wallet 3.0.0 不保存这个选择，仍会按各自的路径派生两条链的地址。它使用空的 BIP-39 附加口令，即使助记词校验和有误也可能派生出地址。使用钱包前，请按第三步将地址与原地址核对。
 
 预期输出：
 

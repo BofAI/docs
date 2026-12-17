@@ -68,6 +68,12 @@ The `wallet_cli` signing backend and the TRON helpers in `/integrations/wallet-c
 npm install '@tron-walletcli/wallet-cli@^4.13.0'
 ```
 
+When you load Agent Wallet 3.0.0 or 3.1.0-beta.1 with `require()`, the CommonJS build cannot locate the project’s wallet-cli package automatically. If a compatible `wallet-cli` is unavailable on `PATH`, run this command from the project root and start the app in the same shell. The path shown is for wallet-cli 4.16.0.
+
+```bash
+export AGENT_WALLET_WALLET_CLI_PATH="$(npm root)/@tron-walletcli/wallet-cli/dist/index.js"
+```
+
 ### Upgrading an SDK integration to 3.1 {#upgrade-sdk-to-31}
 
 To test the published prerelease, install Agent Wallet and a matching Zod version for your own schemas.
@@ -91,7 +97,7 @@ To try the merged 3.1.0 source, go to `packages/typescript` in a checkout of the
 1. **Wallet config (recommended).** If `wallets_config.json` in the wallet directory (`dir` option → `AGENT_WALLET_DIR` → `~/.agent-wallet`) contains at least one wallet, a `ConfigWalletProvider` is used. It handles every wallet type the CLI can create: `wallet_cli`, `privy`, and `raw_secret`.
 2. **Environment fallback.** If the file is missing or contains an empty wallet list, the SDK uses `EnvWalletProvider`. An unreadable or invalid configuration throws an error.
 
-There is no password to export: `wallet_cli` credentials come from the exec script or value saved in the wallet config, and `privy` credentials are saved there too.
+The config can store the `wallet_cli` password or Privy app secret as a value or an executable path. With an executable, `wallet_cli` fetches the password for each signature. Privy reads the app secret when the SDK constructs the signer. A `ConfigWalletProvider` reuses that signer for the same wallet ID and network. After rotating the Privy secret, create a new provider and obtain a new signer.
 
 ### Environment Variable Fallback {#environment-variable-fallback}
 
@@ -118,10 +124,10 @@ This reads your private key in plaintext from the environment. Only use it in fu
 | Variable | Purpose | Used by |
 | :--- | :--- | :--- |
 | `AGENT_WALLET_DIR` | Wallet directory (default `~/.agent-wallet`) | Wallet config |
-| `AGENT_WALLET_WALLET_CLI_PATH` | Executable or JavaScript entrypoint. The default client checks this path first, then the installed peer package, then `wallet-cli` on `PATH`. | `wallet_cli` wallets and TRON CLI helpers |
+| `AGENT_WALLET_WALLET_CLI_PATH` | Executable or JavaScript entrypoint. The default client checks this path first, then the installed peer package (ESM build), then `wallet-cli` on `PATH`. | `wallet_cli` wallets and TRON CLI helpers |
 | `AGENT_WALLET_PRIVATE_KEY` | Plaintext private key (hex) | Env fallback — choose one |
 | `AGENT_WALLET_MNEMONIC` | Plaintext mnemonic phrase | Env fallback — choose one |
-| `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` | Mnemonic account index (default `0`) | Env fallback |
+| `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` | Address index for `AGENT_WALLET_MNEMONIC`. Use decimal digits from `0` to `2147483647` (default `0`). | Env fallback |
 
 The env fallback is only consulted when the wallet config has no wallets. The 2.x names `TRON_PRIVATE_KEY`, `TRON_MNEMONIC`, `TRON_ACCOUNT_INDEX` and `AGENT_WALLET_PASSWORD` are no longer read.
 
@@ -141,7 +147,7 @@ Run `wallet-cli networks -o json` to see the networks available in your installa
 
 ### Resolve a Wallet {#resolve-a-wallet}
 
-Use `resolveWallet({ network })` when your application accepts the configured default or the environment fallback. With a configuration file, the SDK selects the active wallet, or the first configured wallet if none is active.
+Use `resolveWallet({ network })` when your application accepts the configured default or the environment fallback. With a nonempty `wallets` map, the SDK uses `active_wallet` if set. A missing, null or empty `active_wallet` selects the first entry. An ID that no longer exists raises `WalletNotFoundError`.
 
 ```typescript
 import { resolveWallet } from "@bankofai/agent-wallet";
@@ -168,6 +174,8 @@ Both resolution functions accept `dir` to choose the Agent Wallet configuration 
 ### The `Wallet` Interface
 
 ```typescript
+import type { TransactionPayload, SignedTransactionArtifact } from "@bankofai/agent-wallet";
+
 interface Wallet {
   getAddress(): Promise<string>;
   signTransaction(payload: TransactionPayload, options?: SignOptions): Promise<SignedTransactionArtifact>;
@@ -193,7 +201,7 @@ The functions below sign transactions that your application has already built an
 
 #### TRON Transaction
 
-Review the transaction returned by TronGrid before signing. The example computes SHA-256 over the bytes of `raw_data_hex` and checks any supplied `txID`. In Agent Wallet 3.0.0, `raw_secret`, environment-backed wallets and `privy` use a supplied, well-formed transaction ID. Keep the full `raw_data` as well when using `wallet_cli`. For a check that the encoded transfer matches the intended addresses and amount, see the [TRX transfer example](./SDK-Cookbook.md#tron-transfer).
+Review the transaction returned by TronGrid before signing. The example computes SHA-256 over the bytes of `raw_data_hex` and checks any supplied `txID`. In Agent Wallet 3.0.0, `raw_secret`, environment-backed wallets and `privy` use a supplied, well-formed transaction ID. Keep the full `raw_data` for this example so it can check `expiration` in milliseconds. Check the deadline again before broadcasting. For a check that the encoded transfer matches the intended addresses and amount, see the [TRX transfer example](./SDK-Cookbook.md#tron-transfer).
 
 ```typescript
 import { createHash } from "node:crypto";
@@ -209,6 +217,11 @@ export async function signNileTransaction(unsignedTx: TronTransactionPayload) {
     typeof unsignedTx.txID !== "string" || unsignedTx.txID.replace(/^0x/i, "").toLowerCase() !== txID
   )) {
     throw new Error("Transaction ID does not match raw_data_hex");
+  }
+  const data = unsignedTx.raw_data;
+  const expiration = data && typeof data === "object" && "expiration" in data ? data.expiration : undefined;
+  if (typeof expiration !== "number" || !Number.isSafeInteger(expiration) || expiration <= Date.now()) {
+    throw new Error("Transaction expiration is missing, invalid or in the past. Rebuild the transaction.");
   }
   const wallet = await resolveWallet({ network: "tron:3448148188" });
   const signed = await wallet.signTransaction({ ...unsignedTx, raw_data_hex: raw, txID });
@@ -233,6 +246,17 @@ type BscTestTransfer = {
 };
 
 export async function signBscTestTransfer({ to, value, nonce, gas, gasPrice }: BscTestTransfer) {
+  if (typeof to !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(to) || !Number.isSafeInteger(nonce) || nonce < 0) {
+    throw new Error("Invalid BSC recipient or nonce");
+  }
+  if (typeof gas !== "bigint" || gas < 21_000n || gas >= (1n << 64n)) {
+    throw new Error("Invalid gas limit for a BNB transfer");
+  }
+  for (const q of [value, gasPrice]) {
+    if (typeof q !== "bigint" || q < 0n || q >= (1n << 256n)) {
+      throw new Error("Expected unsigned 256-bit value and gasPrice");
+    }
+  }
   const wallet = await resolveWallet({ network: "eip155:97" });
   const signed = await wallet.signTransaction({ to, value, nonce, gas, gasPrice, chainId: 97 });
   if (signed.family !== "evm") throw new Error("Expected an EVM transaction");
@@ -273,7 +297,11 @@ export async function signAccountCheck() {
 }
 ```
 
-If you use Privy and will verify or reuse the same EIP-712 object, call `wallet.signTypedData(structuredClone(typedData))`. The 3.0.0 Privy adapter renames `primaryType` to `primary_type` on its input. Passing a copy preserves the original for another signer or verifier.
+If you use Privy and will verify or reuse the same EIP-712 object, call `wallet.signTypedData(structuredClone(typedData))`. The Privy adapter in 3.0.0 and 3.1.0-beta.1 renames `primaryType` to `primary_type` on its input. Passing a copy preserves the original for another signer or verifier.
+
+**Adapting the example to TRON Nile.** Set `network` to `"tron:3448148188"` and `domain.chainId` to `3448148188`. For `address` fields such as `message.account` and `domain.verifyingContract`, the `raw_secret`, environment fallback and Privy TRON signers expect a 20-byte `0x` address. wallet-cli 4.16.0 also accepts Base58.
+
+With [TronWeb](./SDK-Cookbook.md#tron-transfer), use `TronWeb.address.toHex(await wallet.getAddress()).replace(/^41/, "0x")` for `message.account`. This replaces the TRON address prefix `41` with `0x`. Keep Base58 for TronGrid requests with `visible: true`.
 
 ---
 
@@ -325,7 +353,7 @@ export async function signWithDiagnostics(provider: WalletProvider, unsignedTx: 
     } else if (e instanceof NetworkError) {
       console.error("Invalid or mismatched network — use canonical CAIP-2, e.g. tron:3448148188");
     } else if (e instanceof WalletCliNotFoundError) {
-      console.error("wallet-cli is not installed or not on PATH");
+      console.error("Check AGENT_WALLET_WALLET_CLI_PATH, the installed wallet-cli package and PATH");
     } else if (e instanceof WalletCliExecutionError || e instanceof SigningError) {
       console.error("Signing failed:", e.message);
     }
@@ -360,7 +388,9 @@ WalletError
         └── WalletCliNotFoundError
 ```
 
-`WalletCliExecutionError` and `WalletCliUsageError` carry a `code`. Codes raised by agent-wallet itself: `capability_missing` (the wallet-cli executable cannot sign this family; an account without an address for the family raises `contract_mismatch`), `network_mismatch` (network unknown to wallet-cli; checked after the capability), `contract_mismatch`, `unsupported_version`, `unsupported_runtime`, `migration_required` / `migration_completed` / `migration_cancelled`, `timeout`, `aborted`, `spawn_error`, `stdin_write`, `output_limit`, `status_query_failed`, and `internal_error` when wallet-cli's failure envelope has an empty `code` (an envelope with no `code` at all raises `contract_mismatch`). When wallet-cli returns a failure envelope, its own code is passed through unchanged (for example `account_not_found`, `auth_failed`): exit `2` becomes `WalletCliUsageError`, exit `1` becomes `WalletCliExecutionError`. A `wallet_cli` transaction whose `chainId` does not match `-n` is rejected with `SigningError`, not `NetworkError`.
+`WalletCliExecutionError` and `WalletCliUsageError` carry a `code`. Codes raised by agent-wallet itself: `capability_missing` (the wallet-cli executable cannot sign this family; an account without an address for the family raises `contract_mismatch`), `network_mismatch` (network unknown to wallet-cli; checked after the capability), `contract_mismatch`, `unsupported_version`, `unsupported_runtime`, `migration_required` / `migration_completed` / `migration_cancelled`, `timeout`, `aborted`, `spawn_error`, `stdin_write`, `output_limit`, `status_query_failed`, and `internal_error` when wallet-cli's failure envelope has an empty `code` (an envelope with no `code` at all raises `contract_mismatch`). When wallet-cli returns a failure envelope, its own code is passed through unchanged (for example `account_not_found`, `auth_failed`): exit `2` becomes `WalletCliUsageError`, exit `1` becomes `WalletCliExecutionError`.
+
+For `wallet_cli`, an EVM transaction whose `chainId` differs from the selected network raises `SigningError`. For TRON transactions, Agent Wallet uses `tx sign --transaction` offline. wallet-cli 4.16.0 skips the online reference block check in this mode. Verify the source network before signing.
 
 :::tip Don't auto-retry wallet-cli timeouts
 If the wallet-cli subprocess times out while building or signing, `signAndBroadcast()` throws `WalletCliExecutionError` with code `timeout`. If the `exec` script that supplies the signing password times out, the SDK throws `ExternalSignerConfigError` without a `code` field. Both happen before broadcast.
@@ -374,9 +404,17 @@ With `wait: true`, a status query that fails after broadcast throws `WalletCliSu
 
 `broadcast()` and `signAndBroadcast()` use the optional TRON integration. With wallet-cli 4.16.0, `tx broadcast` waits for confirmation by default. In Agent Wallet 3.0.0, 3.1.0-beta.1, and the reviewed 3.1.0 source, `blockNumber` is optional in the broadcast response. When present, it must be a string. A numeric `blockNumber` from the CLI can therefore raise `contract_mismatch` after the transaction was already submitted.
 
+If submission fails with `rpc_error` or `invalid_node_response`, wallet-cli may report `outcome: "unknown"` and `txId` in `error.details`. Agent Wallet throws `WalletCliExecutionError` with the error code but drops `error.details`. A `contract_mismatch` while parsing the broadcast response also lacks `txId`.
+
+Before calling `broadcast()` directly, save the signed transaction’s `txID` so you can look it up on the same network. If `signAndBroadcast()` fails without returning an ID, check the sender’s transaction history on that network. Resolve the original transfer’s outcome before sending again.
+
 When `signAndBroadcast()` successfully parses the broadcast response and `wait` is omitted or `false`, it returns `{ txId, stage: 'submitted' }` even if the CLI already observed an on-chain success or failure. Use `getTxStatus(client, txId, network)` on the same network to check inclusion. For a contract call such as a TRC-20 transfer, it can report `confirmed` before the node reports the execution result. This also applies to SDK polling with `wait: true`. Call `getTxInfo(client, txId, network)` and inspect `data.info.receipt.result` in the returned envelope. With wallet-cli 4.16.0, the summary `data.status` can be `success` even when `data.info` is empty or the contract result is `DEFAULT`. If execution remains unknown, retain the original transaction ID for follow-up.
 
+wallet-cli 4.16.0 echoes the requested ID in `data.txid` and fetches the transaction and receipt separately. This example compares the requested ID, `data.txid`, `data.transaction.txID` and `data.info.id` as 64 lowercase hexadecimal digits. If any ID is missing, malformed or mismatched, it returns `unknown`. Keep the original transaction ID and check again on the same network.
+
 In Agent Wallet 3.0.0, TypeScript types the `data` from `getTxInfo()` as `unknown`. A top-level `data.info.result` of `FAILED` takes precedence even if the nested receipt says `SUCCESS`.
+
+Unless the top level reports a failure, wallet-cli 4.16.0 treats only `SUCCESS` in the receipt as success. A missing result or `DEFAULT` leaves execution unknown. Numeric codes and all other strings, including the empty string, indicate failure.
 
 ```typescript
 import type { WalletCliClient } from "@bankofai/agent-wallet/advanced";
@@ -386,15 +424,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function normalizeTxId(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  const hex = value.replace(/^0x/i, "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : undefined;
+}
+
 export async function readContractExecution(client: WalletCliClient, txId: string, network: string) {
-  const { data } = await getTxInfo(client, txId, network);
-  if (!isRecord(data) || !isRecord(data.info)) return "unknown";
+  const expected = normalizeTxId(txId);
+  if (!expected) return "unknown";
+  const { data } = await getTxInfo(client, expected, network);
+  if (!isRecord(data) || !isRecord(data.transaction) || !isRecord(data.info)) return "unknown";
   const info = data.info;
+  const ids = [data.txid, data.transaction.txID, info.id];
+  if (ids.some(id => normalizeTxId(id) !== expected)) return "unknown";
   if (info.result === "FAILED") return "failed";
   const result = isRecord(info.receipt) ? info.receipt.result : undefined;
   if (result === "SUCCESS") return "success";
-  if (typeof result === "string" && result !== "" && result !== "DEFAULT") return "failed";
-  return "unknown";
+  if (result === "DEFAULT") return "unknown";
+  return typeof result === "number" || typeof result === "string" ? "failed" : "unknown";
 }
 ```
 

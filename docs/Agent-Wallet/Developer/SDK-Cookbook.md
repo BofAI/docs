@@ -49,13 +49,17 @@ This single-signer example uses TronWeb 6.5.2 to check the transfer before signi
 npm install @bankofai/agent-wallet axios tronweb@6.5.2
 ```
 
+Save the example as `transfer.mts`. In TypeScript 5.9, TronWeb 6.5.2’s ESM declarations trigger `TS2507` and `TS2835` in `Node16` and `NodeNext` modes. The example uses `createRequire` to load the CommonJS build and `resolution-mode` to select its matching declarations, keeping library type checks enabled.
 
 ### Full Code
 
 ```typescript
+import { createRequire } from "node:module";
 import { resolveWalletProvider } from "@bankofai/agent-wallet";
 import axios from "axios";
-import { TronWeb, utils } from "tronweb";
+import type * as TronWebModule from "tronweb" with { "resolution-mode": "require" };
+
+const { TronWeb, utils }: typeof TronWebModule = createRequire(import.meta.url)("tronweb");
 
 const TRONGRID_API = "https://nile.trongrid.io"; // Must match the wallet network below.
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -95,6 +99,10 @@ async function transferTRX(
     throw new Error("Unsigned transaction does not match the requested TRX transfer");
   }
 
+  const expiration = unsignedTx.raw_data.expiration;
+  if (!Number.isSafeInteger(expiration) || expiration <= Date.now()) {
+    throw new Error("Transaction expiration is missing, invalid or in the past. Rebuild the transaction.");
+  }
   const txID: string = unsignedTx.txID.replace(/^0x/i, "").toLowerCase();
   console.log("Unsigned txID:", txID);
 
@@ -114,10 +122,18 @@ async function transferTRX(
   if (TronWeb.address.fromHex(utils.crypto.ecRecover(txID, signature[0])) !== fromAddress) {
     throw new Error("Signature does not match the sender of the reviewed transfer");
   }
+  if (expiration <= Date.now()) {
+    throw new Error("Transaction expired during signing. Rebuild and sign again. Nothing was broadcast.");
+  }
   const signedTx = { ...unsignedTx, txID, signature };
 
   // Step 4: Broadcast via TronGrid
-  let broadcastResult: { result?: boolean; code?: string } | null;
+  let broadcastResult: {
+    result?: boolean;
+    code?: string;
+    txid?: string;
+    transaction?: { txID?: string };
+  } | null;
   try {
     const response = await axios.post(
       `${TRONGRID_API}/wallet/broadcasttransaction`,
@@ -132,6 +148,13 @@ async function transferTRX(
   if (broadcastResult?.result !== true) {
     const reason = broadcastResult?.code ?? "missing success acknowledgment";
     throw new Error(`Broadcast not acknowledged for ${signedTx.txID} (${reason}). Check this transaction before retrying.`);
+  }
+
+  for (const reported of [broadcastResult.txid, broadcastResult.transaction?.txID]) {
+    if (reported !== undefined &&
+        (typeof reported !== "string" || reported.replace(/^0x/i, "").toLowerCase() !== txID)) {
+      throw new Error(`The node returned a different transaction ID. Check ${txID} on the sending network before retrying.`);
+    }
   }
 
   console.log("Node accepted the broadcast. txID:", signedTx.txID);
@@ -151,6 +174,7 @@ transferTRX(
 
 
 :::caution Notes
+- The example compares `raw_data.expiration` in milliseconds with the local clock before signing and again before broadcast. If it expires before submission, rebuild, review and sign a fresh transaction.
 - The build and broadcast requests each have a 15-second deadline. A build failure stops the script before signing. If the broadcast times out or the connection drops, the node may already have received the transaction. Look up the ID from the error on the sending network before retrying. After an acknowledged broadcast, check the receipt to confirm the transfer succeeded.
 - Use the Nile testnet for testing. Get test tokens from the [Nile Faucet](https://nileex.io/join/getJoinPage).
 - For mainnet, change `TRONGRID_API` to `https://api.trongrid.io` and `network` to `tron:728126428`. Aliases such as `tron:nile` / `tron:mainnet` are rejected in 3.x.
@@ -251,17 +275,20 @@ async function transferBNB(expectedFrom: string, toAddress: string, amountBNB: s
     receipt = await submitted.wait(1, CONFIRMATION_TIMEOUT_MS);
   } catch (error) {
     if (ethers.isError(error, "CALL_EXCEPTION") && error.receipt?.status === 0) {
-      throw new Error(`Transfer reverted: ${txHash}`);
-    }
-    if (ethers.isError(error, "TRANSACTION_REPLACED")) {
+      receipt = error.receipt;
+    } else if (ethers.isError(error, "TRANSACTION_REPLACED")) {
       throw new Error(`Transaction ${txHash} was replaced by ${error.replacement.hash} on chain ${CHAIN_ID}. Check the replacement receipt before retrying.`);
-    }
-    if (ethers.isError(error, "TIMEOUT")) {
+    } else if (ethers.isError(error, "TIMEOUT")) {
       throw new Error(`Confirmation timed out. Check ${txHash} on chain ${CHAIN_ID} before retrying.`);
+    } else {
+      throw new Error(`Receipt lookup failed. Check ${txHash} on chain ${CHAIN_ID} before retrying.`);
     }
-    throw new Error(`Receipt lookup failed. Check ${txHash} on chain ${CHAIN_ID} before retrying.`);
   }
-  if (receipt?.status !== 1) throw new Error(`Unconfirmed outcome. Check ${txHash} before retrying.`);
+  if (!receipt || receipt.hash.toLowerCase() !== txHash) {
+    throw new Error(`No matching receipt for ${txHash}. Check chain ${CHAIN_ID} before retrying.`);
+  }
+  if (receipt.status === 0) throw new Error(`Transfer reverted: ${txHash}`);
+  if (receipt.status !== 1) throw new Error(`Unconfirmed outcome. Check ${txHash} before retrying.`);
 
   console.log("Confirmed in block:", receipt.blockNumber);
   return txHash;
@@ -412,27 +439,33 @@ async function signTransferWithAuthorization(
 
 
 :::tip
-Use the return value of `signTransferWithAuthorization(accepted, approved)` as `payload` and the complete selected offer entry as `accepted`. Pass `{ x402Version: 2, resource: offer.resource, accepted, payload }` to `encodePaymentSignatureHeader` from `@x402/core/http`. Send the returned string in the `PAYMENT-SIGNATURE` header when retrying the request. Here `offer` is the decoded `PAYMENT-REQUIRED` header. [HTTP 402 payment headers](../../x402/core-concepts/http-402.md).
+Use the complete selected offer entry as `accepted`. Run `const payload = await signTransferWithAuthorization(accepted, approved)` before encoding the header. Encoding the promise directly produces an empty `payload` object. Pass `{ x402Version: 2, resource: offer.resource, accepted, payload }` to `encodePaymentSignatureHeader` from `@x402/core/http`. Send the returned string in the `PAYMENT-SIGNATURE` header when retrying the request. Here `offer` is the decoded `PAYMENT-REQUIRED` header. [HTTP 402 payment headers](../../x402/core-concepts/http-402.md).
 :::
 
 ---
 
 ## More Examples
 
-The following examples are in the Agent Wallet TypeScript source tree.
+The following examples are in the Agent Wallet TypeScript source tree. Both `*-sign-and-broadcast` scripts send test tokens to a hardcoded `TO_ADDRESS`. Replace it with your intended test recipient and check the sender and amount before running either script.
 
 | Example | Description |
 | :--- | :--- |
 | `tron-sign-and-broadcast` | Build a TRX transfer via TronGrid, sign, and broadcast |
 | `bsc-sign-and-broadcast` | Build, sign, and broadcast a BSC transaction |
 | `wallet-cli-sign` | Sign through a configured `wallet_cli` wallet |
-| `dual-sign-typed-data-from-private-key` | Sign EIP-712 typed data on both TRON and EVM from a single private key |
-| `switch-active-wallet` | Programmatically switch between multiple wallets |
+| `dual-sign-typed-data-from-private-key` | Sign the same demo message (`domain.chainId: 1`) with TRON and EVM signers. A mnemonic derives a different key for each family. |
+| `switch-active-wallet` | Switch wallets and save the new default to `wallets_config.json`. The change persists after the script exits. |
 | `create-wallet-provider` | Resolve wallet providers with `resolveWalletProvider` |
 | `tron-x402-sign-typed-data` | Sign and verify the demo `PaymentPermitDetails` message on TRON |
 | `bsc-x402-sign-typed-data` | Sign and verify the demo `PaymentPermitDetails` message on BSC |
-| `verify-tron-privy-typed-data` | Verify Privy TRON EIP-712 signatures |
-| `compare-sign-consistency` | Cross-wallet signature consistency testing |
+| `verify-tron-privy-typed-data` | Select a Privy wallet and compare its address with the recovered TRON address. For TRON Mainnet, change `domain.chainId` from `1` to `728126428`. `Verified: true` only confirms that the addresses match. |
+| `compare-sign-consistency` | Compare `raw_secret` and Privy output formats. The checks compare hex prefixes or JSON keys only. Different signatures can still print `consistent: true`. |
+
+**Testing environment fallback.** Both `dual-sign-typed-data-from-private-key` and `create-wallet-provider` map `PRIVATE_KEY` or `MNEMONIC` to SDK environment variables. Configured wallets still take precedence. To test a disposable key, point `AGENT_WALLET_DIR` at an empty directory for the test.
+
+**Verifying a Privy signature.** In `tron-x402-sign-typed-data` and `bsc-x402-sign-typed-data`, use `await wallet.signTypedData(structuredClone(PAYMENT_PERMIT))` for the first signature. The Privy adapter renames `primaryType` on its input. The later verification reads the original field and can throw `InvalidPrimaryTypeError` if you pass the original object.
+
+**Choosing the wallet directory.** `verify-tron-privy-typed-data` and `compare-sign-consistency` default to `/tmp/test-wallet`. Set `AGENT_WALLET_DIR` to the directory containing your test configuration.
 
 When using wallet-cli 4.16.0 on Nile, set `domain.chainId` to `3448148188` in the typed message before running `wallet-cli-sign` or `tron-sign-and-broadcast`. The example files specify `1` and `728126428` respectively, so the CLI returns `chain_id_mismatch` on Nile. `tron-sign-and-broadcast` also sets `dir` to `/tmp/test-wallet`. To use your configured wallet directory, remove that `dir` option. [Reviewed example files](https://github.com/BofAI/agent-wallet/tree/902293d3ccd06a82789150f252fee6314dfe81a8/packages/typescript/examples).
 

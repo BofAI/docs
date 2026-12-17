@@ -49,7 +49,7 @@ Agent-wallet 3.x supports three wallet types:
 For CI and other disposable environments, the SDK can also read a key straight from environment variables (`AGENT_WALLET_PRIVATE_KEY` or `AGENT_WALLET_MNEMONIC`). That is plaintext too — see the [SDK Guide](./Developer/SDK-Guide.md).
 
 :::caution Upgrading from 2.x
-3.0 removed the `local_secure` encrypted wallet type, the agent-wallet master password, `AGENT_WALLET_PASSWORD`, and `runtime_secrets.json`. Existing 2.x `local_secure` wallets are **not** converted automatically. Back up the actual 2.x directory and record both addresses for each wallet. Re-importing a mnemonic can restore only one of the two addresses. [2.x migration instructions](./FAQ.md#upgrade-from-2x).
+3.0 removed the `local_secure` wallet type, the Agent Wallet master password, `AGENT_WALLET_PASSWORD` and `runtime_secrets.json`. 3.x does not convert existing `local_secure` wallets. Back up your 2.x directory and record the addresses shown for each wallet. When migrating a `local_secure` wallet created from a mnemonic, reimporting the phrase at the same index restores only the address for the original derivation profile. [2.x migration instructions](./FAQ.md#upgrade-from-2x).
 :::
 
 ---
@@ -61,7 +61,7 @@ For CI and other disposable environments, the SDK can also read a key straight f
 | **What the agent's config holds** | :x: The private key itself | :white_check_mark: A wallet-cli account ID and a password source (ideally an `exec` script) |
 | **Key file read by another program** | :rotating_light: **Total loss** | :shield: The keystore is encrypted by wallet-cli |
 | **One signing API for TRON and EVM** | :warning: Depends on your code | :white_check_mark: Same `Wallet` interface for every backend |
-| **Works offline?** | :warning: Depends | :white_check_mark: `wallet_cli` and `raw_secret` sign on your machine; `privy` signs via Privy's API and needs network |
+| **Works offline?** | :warning: Depends | `raw_secret` signs locally. A `wallet_cli` software account can sign offline if its password source works offline. `privy` needs a connection to the Privy API. |
 
 ---
 
@@ -76,13 +76,14 @@ npm install -g @bankofai/agent-wallet
 
 **Step 2 — Import a test key:**
 ```bash
-agent-wallet start raw_secret
+agent-wallet add raw_secret -w intro_test &&
+  agent-wallet resolve-address intro_test
 ```
-Choose `private_key` and paste a test key when prompted. The CLI warns that raw secret material is stored in plaintext in `wallets_config.json`.
+Choose `private_key` and enter a throwaway test key in the terminal. The CLI stores it in plaintext in `wallets_config.json`. If `intro_test` already exists, use a new ID in all three commands. Continue only if the displayed EVM address matches your test wallet.
 
 **Step 3 — Your first signature:**
 ```bash
-agent-wallet sign typed-data '{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"chainId","type":"uint256"}],"Message":[{"name":"contents","type":"string"}]},"primaryType":"Message","domain":{"name":"AgentWallet","chainId":1},"message":{"contents":"Hello from my AI agent"}}' -n eip155:1
+agent-wallet sign typed-data '{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"chainId","type":"uint256"}],"Message":[{"name":"contents","type":"string"}]},"primaryType":"Message","domain":{"name":"AgentWallet","chainId":1},"message":{"contents":"Hello from my AI agent"}}' -n eip155:1 -w intro_test
 ```
 
 When a line starting with `Signature:` appears — congratulations, your Agent-wallet is live.
@@ -118,15 +119,16 @@ Managing multiple wallets, exec-script credentials, or custom storage directorie
 <details>
 <summary>Expand developer path — TypeScript SDK</summary>
 
-Agent-wallet 3.x ships a TypeScript SDK; the same configuration the CLI writes is what the SDK reads:
+The Agent Wallet 3.x TypeScript SDK reads the configuration saved by the CLI. After setting up a wallet, use this example to display the default wallet’s address on TRON Nile.
 
 ```typescript
 import { resolveWallet } from "@bankofai/agent-wallet";
 
 const wallet = await resolveWallet({ network: "tron:3448148188" }); // TRON Nile
-const address = await wallet.getAddress();
-const signed = await wallet.signTransaction(unsignedTx); // { family: "tron", transaction }
+console.log(await wallet.getAddress());
 ```
+
+The [TRX transfer example](./Developer/SDK-Cookbook.md#tron-transfer) shows how to build a transaction, verify the recipient and amount, and sign it with `wallet.signTransaction()`.
 
 > **[SDK Guide](./Developer/SDK-Guide.md)** — step-by-step integration guide.
 > **[SDK Cookbook](./Developer/SDK-Cookbook.md)** — end-to-end real transactions: TRON transfers, BSC transfers, x402 payment signing.

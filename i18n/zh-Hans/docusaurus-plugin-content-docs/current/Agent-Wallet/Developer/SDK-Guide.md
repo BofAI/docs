@@ -68,6 +68,12 @@ npm install @bankofai/agent-wallet
 npm install '@tron-walletcli/wallet-cli@^4.13.0'
 ```
 
+使用 `require()` 加载 Agent Wallet 3.0.0 或 3.1.0-beta.1 时，CommonJS 构建无法自动找到项目内安装的 wallet-cli。如果 `PATH` 中也没有兼容版本，请在项目根目录执行以下命令，再从同一个终端启动应用。以下路径适用于 wallet-cli 4.16.0。
+
+```bash
+export AGENT_WALLET_WALLET_CLI_PATH="$(npm root)/@tron-walletcli/wallet-cli/dist/index.js"
+```
+
 ### SDK 集成升级到 3.1 {#upgrade-sdk-to-31}
 
 如需测试已发布的预览版，可以安装 Agent Wallet 和用于编写自定义 Schema 的 Zod。
@@ -91,7 +97,7 @@ npm install @bankofai/agent-wallet@3.1.0-beta.1 'zod@^4.6.6'
 1. **钱包配置（推荐）。** 如果钱包目录（`dir` 参数 → `AGENT_WALLET_DIR` → `~/.agent-wallet`）中的 `wallets_config.json` 至少包含一个钱包，就使用 `ConfigWalletProvider`。它支持 CLI 能创建的所有钱包类型：`wallet_cli`、`privy` 和 `raw_secret`。
 2. **环境变量回退。** 配置文件不存在或钱包列表为空时，SDK 使用 `EnvWalletProvider`。如果文件无法读取或配置无效，SDK 会报错。
 
-不需要导出任何密码：`wallet_cli` 的凭据来自钱包配置中保存的 exec 脚本或值，`privy` 的凭据同样保存在那里。
+配置中可以保存 `wallet_cli` 密码或 Privy 应用密钥的值，也可以保存获取凭据的脚本路径。使用脚本时，`wallet_cli` 每次签名都会读取密码。Privy 则在 SDK 创建签名器时读取应用密钥。同一个 `ConfigWalletProvider` 会为相同的钱包 ID 和网络复用签名器。更换 Privy 应用密钥后，请重新创建 provider 并获取新的签名器。
 
 ### 环境变量回退 {#environment-variable-fallback}
 
@@ -118,10 +124,10 @@ IFS= read -r -s -p 'Test wallet mnemonic: ' AGENT_WALLET_MNEMONIC && export AGEN
 | 变量 | 用途 | 使用方 |
 | :--- | :--- | :--- |
 | `AGENT_WALLET_DIR` | 钱包目录（默认 `~/.agent-wallet`） | 钱包配置 |
-| `AGENT_WALLET_WALLET_CLI_PATH` | 指定可执行文件或 JavaScript 入口。默认客户端优先使用此路径，其次查找已安装的 peer 包，最后在 `PATH` 中查找 `wallet-cli`。 | `wallet_cli` 钱包和 TRON CLI 辅助函数 |
+| `AGENT_WALLET_WALLET_CLI_PATH` | 指定可执行文件或 JavaScript 入口。默认客户端优先使用此路径，ESM 构建还会查找已安装的 peer 包，最后在 `PATH` 中查找 `wallet-cli`。 | `wallet_cli` 钱包和 TRON CLI 辅助函数 |
 | `AGENT_WALLET_PRIVATE_KEY` | 明文私钥（hex） | 环境变量回退——二选一 |
 | `AGENT_WALLET_MNEMONIC` | 明文助记词 | 环境变量回退——二选一 |
-| `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` | 助记词账户索引（默认 `0`） | 环境变量回退 |
+| `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` | `AGENT_WALLET_MNEMONIC` 的地址索引。使用 `0` 至 `2147483647` 之间的十进制整数，默认 `0`。 | 环境变量回退 |
 
 只有当钱包配置中没有任何钱包时，才会读取环境变量回退。2.x 的 `TRON_PRIVATE_KEY`、`TRON_MNEMONIC`、`TRON_ACCOUNT_INDEX` 和 `AGENT_WALLET_PASSWORD` 已不再读取。
 
@@ -141,7 +147,7 @@ IFS= read -r -s -p 'Test wallet mnemonic: ' AGENT_WALLET_MNEMONIC && export AGEN
 
 ### 解析钱包 {#resolve-a-wallet}
 
-如果应用接受默认钱包或环境变量回退，可使用 `resolveWallet({ network })`。读取到钱包配置时，SDK 优先选取激活钱包。没有激活钱包时，SDK 选取配置中的第一个钱包。
+如果应用接受默认钱包或环境变量回退，可使用 `resolveWallet({ network })`。当 `wallets` 非空时，SDK 按 `active_wallet` 指定的 ID 选择钱包。该字段缺失、为 `null` 或空字符串时，SDK 选取第一个条目。如果指定的 ID 已不存在，SDK 会抛出 `WalletNotFoundError`。
 
 ```typescript
 import { resolveWallet } from "@bankofai/agent-wallet";
@@ -168,6 +174,8 @@ console.log(await wallet.getAddress());
 ### `Wallet` 接口
 
 ```typescript
+import type { TransactionPayload, SignedTransactionArtifact } from "@bankofai/agent-wallet";
+
 interface Wallet {
   getAddress(): Promise<string>;
   signTransaction(payload: TransactionPayload, options?: SignOptions): Promise<SignedTransactionArtifact>;
@@ -193,7 +201,7 @@ type SignOptions = {
 
 #### TRON 交易
 
-签名前先核对 TronGrid 返回的交易内容。下面的示例按 `raw_data_hex` 中的字节计算 SHA-256，并检查已有的 `txID`。Agent Wallet 3.0.0 的 `raw_secret`、环境变量钱包和 `privy` 后端会使用传入的有效格式交易 ID。使用 `wallet_cli` 时还需保留完整的 `raw_data`。如何核对这些字节中的转账地址和金额，见 [TRX 转账示例](./SDK-Cookbook.md#tron-转账)。
+签名前先核对 TronGrid 返回的交易内容。下面的示例按 `raw_data_hex` 中的字节计算 SHA-256，并检查已有的 `txID`。Agent Wallet 3.0.0 的 `raw_secret`、环境变量钱包和 `privy` 后端会使用传入的有效格式交易 ID。此示例保留完整的 `raw_data`，以便检查 `expiration`（毫秒）。请在广播前再次检查交易是否过期。如何核对这些字节中的转账地址和金额，见 [TRX 转账示例](./SDK-Cookbook.md#tron-转账)。
 
 ```typescript
 import { createHash } from "node:crypto";
@@ -209,6 +217,11 @@ export async function signNileTransaction(unsignedTx: TronTransactionPayload) {
     typeof unsignedTx.txID !== "string" || unsignedTx.txID.replace(/^0x/i, "").toLowerCase() !== txID
   )) {
     throw new Error("Transaction ID does not match raw_data_hex");
+  }
+  const data = unsignedTx.raw_data;
+  const expiration = data && typeof data === "object" && "expiration" in data ? data.expiration : undefined;
+  if (typeof expiration !== "number" || !Number.isSafeInteger(expiration) || expiration <= Date.now()) {
+    throw new Error("Transaction expiration is missing, invalid or in the past. Rebuild the transaction.");
   }
   const wallet = await resolveWallet({ network: "tron:3448148188" });
   const signed = await wallet.signTransaction({ ...unsignedTx, raw_data_hex: raw, txID });
@@ -233,6 +246,17 @@ type BscTestTransfer = {
 };
 
 export async function signBscTestTransfer({ to, value, nonce, gas, gasPrice }: BscTestTransfer) {
+  if (typeof to !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(to) || !Number.isSafeInteger(nonce) || nonce < 0) {
+    throw new Error("Invalid BSC recipient or nonce");
+  }
+  if (typeof gas !== "bigint" || gas < 21_000n || gas >= (1n << 64n)) {
+    throw new Error("Invalid gas limit for a BNB transfer");
+  }
+  for (const q of [value, gasPrice]) {
+    if (typeof q !== "bigint" || q < 0n || q >= (1n << 256n)) {
+      throw new Error("Expected unsigned 256-bit value and gasPrice");
+    }
+  }
   const wallet = await resolveWallet({ network: "eip155:97" });
   const signed = await wallet.signTransaction({ to, value, nonce, gas, gasPrice, chainId: 97 });
   if (signed.family !== "evm") throw new Error("Expected an EVM transaction");
@@ -273,7 +297,11 @@ export async function signAccountCheck() {
 }
 ```
 
-如果使用 Privy 且后续还要验证或复用同一份 EIP-712 数据，请传入 `wallet.signTypedData(structuredClone(typedData))`。3.0.0 的 Privy 适配器会在传入对象上将 `primaryType` 改名为 `primary_type`。传入副本可以保留原数据，供后续签名器或验证器读取。
+如果使用 Privy 且后续还要验证或复用同一份 EIP-712 数据，请传入 `wallet.signTypedData(structuredClone(typedData))`。3.0.0 和 3.1.0-beta.1 的 Privy 适配器会在传入对象上将 `primaryType` 改名为 `primary_type`。传入副本可以保留原数据，供后续签名器或验证器读取。
+
+**将示例用于 TRON Nile 时**，把 `network` 设为 `"tron:3448148188"`，把 `domain.chainId` 设为 `3448148188`。对于 `message.account` 和 `domain.verifyingContract` 等 `address` 字段，`raw_secret`、环境变量回退和 Privy 的 TRON 签名器都要求使用带 `0x` 前缀的 20 字节地址。wallet-cli 4.16.0 还接受 Base58 地址。
+
+使用 [TronWeb](./SDK-Cookbook.md#tron-转账) 时，可将 `message.account` 设为 `TronWeb.address.toHex(await wallet.getAddress()).replace(/^41/, "0x")`，把 TRON 地址前缀 `41` 替换为 `0x`。向 TronGrid 发送 `visible: true` 的请求时仍使用 Base58 地址。
 
 ---
 
@@ -325,7 +353,7 @@ export async function signWithDiagnostics(provider: WalletProvider, unsignedTx: 
     } else if (e instanceof NetworkError) {
       console.error("网络无效或不匹配——请使用规范 CAIP-2，例如 tron:3448148188");
     } else if (e instanceof WalletCliNotFoundError) {
-      console.error("未安装 wallet-cli，或不在 PATH 中");
+      console.error("请检查 AGENT_WALLET_WALLET_CLI_PATH、本地安装的 wallet-cli 包和 PATH");
     } else if (e instanceof WalletCliExecutionError || e instanceof SigningError) {
       console.error("签名失败：", e.message);
     }
@@ -360,7 +388,9 @@ WalletError
         └── WalletCliNotFoundError
 ```
 
-`WalletCliExecutionError` 与 `WalletCliUsageError` 都带有 `code`。agent-wallet 自身产生的 code 有：`capability_missing`（该 wallet-cli 可执行文件不能签这一类交易；账户没有该链族地址时报的是 `contract_mismatch`）、`network_mismatch`（wallet-cli 不认识该网络；在能力检查之后才检查）、`contract_mismatch`、`unsupported_version`、`unsupported_runtime`、`migration_required` / `migration_completed` / `migration_cancelled`、`timeout`、`aborted`、`spawn_error`、`stdin_write`、`output_limit`、`status_query_failed`，以及 wallet-cli 失败信封里 `code` 为空字符串时补上的 `internal_error`（信封里完全没有 `code` 时报 `contract_mismatch`）。wallet-cli 返回失败信封时，它自己的 code 会原样透传（例如 `account_not_found`、`auth_failed`）：退出码 `2` 对应 `WalletCliUsageError`，退出码 `1` 对应 `WalletCliExecutionError`。`wallet_cli` 交易的 `chainId` 与 `-n` 不一致时抛出的是 `SigningError`，不是 `NetworkError`。
+`WalletCliExecutionError` 与 `WalletCliUsageError` 都带有 `code`。agent-wallet 自身产生的 code 有：`capability_missing`（该 wallet-cli 可执行文件不能签这一类交易；账户没有该链族地址时报的是 `contract_mismatch`）、`network_mismatch`（wallet-cli 不认识该网络；在能力检查之后才检查）、`contract_mismatch`、`unsupported_version`、`unsupported_runtime`、`migration_required` / `migration_completed` / `migration_cancelled`、`timeout`、`aborted`、`spawn_error`、`stdin_write`、`output_limit`、`status_query_failed`，以及 wallet-cli 失败信封里 `code` 为空字符串时补上的 `internal_error`（信封里完全没有 `code` 时报 `contract_mismatch`）。wallet-cli 返回失败信封时，它自己的 code 会原样透传（例如 `account_not_found`、`auth_failed`）：退出码 `2` 对应 `WalletCliUsageError`，退出码 `1` 对应 `WalletCliExecutionError`。
+
+使用 `wallet_cli` 时，EVM 交易的 `chainId` 与所选网络不一致会触发 `SigningError`。对于 TRON 交易，Agent Wallet 通过 `tx sign --transaction` 离线签名，wallet-cli 4.16.0 会跳过引用区块的联网校验。签名前请确认交易来自目标网络。
 
 :::tip 不要自动重试 wallet-cli 超时
 如果 wallet-cli 子进程在构建或签名时超时，`signAndBroadcast()` 会抛出错误码为 `timeout` 的 `WalletCliExecutionError`。如果是提供签名密码的 `exec` 脚本超时，SDK 会抛出不带 `code` 字段的 `ExternalSignerConfigError`。这两种情况都发生在广播之前。
@@ -374,9 +404,17 @@ WalletError
 
 `broadcast()` 和 `signAndBroadcast()` 属于可选的 TRON 集成。wallet-cli 4.16.0 的 `tx broadcast` 默认等待确认。在 Agent Wallet 3.0.0、3.1.0-beta.1 及本次核对的 3.1.0 源码中，广播响应可以省略 `blockNumber`。如果返回该字段，其值必须是字符串。CLI 返回数字区块高度时，SDK 可能在交易已经提交后抛出 `contract_mismatch`。
 
+提交时如果遇到 `rpc_error` 或 `invalid_node_response`，wallet-cli 可能在 `error.details` 中返回 `outcome: "unknown"` 和 `txId`。Agent Wallet 会抛出 `WalletCliExecutionError`，保留错误码，但不保留 `error.details`。广播响应解析失败时，`contract_mismatch` 也不带 `txId`。
+
+直接使用 `broadcast()` 时，先记录已签名交易的 `txID`，出错后在原网络查询。使用 `signAndBroadcast()` 时，如果没有拿到交易 ID，先核对付款账户在原网络的交易记录。结果未明确前不要重新发起转账。
+
 如果 `signAndBroadcast()` 成功解析了广播响应，且省略了 `wait` 或将其设为 `false`，它会返回 `{ txId, stage: 'submitted' }`，即使 CLI 已经查到链上交易成功或失败。在同一网络调用 `getTxStatus(client, txId, network)` 可查询是否已入块。对于 TRC-20 转账等合约调用，节点尚未报告执行结果时，该查询也可能返回 `confirmed`。这同样影响 `wait: true` 的 SDK 轮询。请调用 `getTxInfo(client, txId, network)`，检查返回对象中的 `data.info.receipt.result`。在 wallet-cli 4.16.0 中，即便 `data.info` 为空或合约结果为 `DEFAULT`，汇总字段 `data.status` 仍可能是 `success`。执行结果仍未知时，请保留原交易 ID 以便后续查询。
 
+wallet-cli 4.16.0 会将查询参数原样写入 `data.txid`，再分别获取交易和回执。示例会将查询 ID、`data.txid`、`data.transaction.txID` 和 `data.info.id` 统一为 64 位小写十六进制字符串后比较。任一 ID 缺失、格式错误或不匹配时，返回 `unknown`，保留原交易 ID 并在同一网络复查。
+
 在 Agent Wallet 3.0.0 中，`getTxInfo()` 返回的 `data` 的 TypeScript 类型为 `unknown`。如果 `data.info.result` 为 `FAILED`，即使内层回执显示 `SUCCESS`，也应判为失败。
+
+如果顶层没有报告失败，wallet-cli 4.16.0 只把回执中的 `SUCCESS` 判为成功。`DEFAULT` 或缺少结果表示执行状态未知。数字结果码和其他字符串（包括空字符串）都表示失败。
 
 ```typescript
 import type { WalletCliClient } from "@bankofai/agent-wallet/advanced";
@@ -386,15 +424,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function normalizeTxId(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  const hex = value.replace(/^0x/i, "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : undefined;
+}
+
 export async function readContractExecution(client: WalletCliClient, txId: string, network: string) {
-  const { data } = await getTxInfo(client, txId, network);
-  if (!isRecord(data) || !isRecord(data.info)) return "unknown";
+  const expected = normalizeTxId(txId);
+  if (!expected) return "unknown";
+  const { data } = await getTxInfo(client, expected, network);
+  if (!isRecord(data) || !isRecord(data.transaction) || !isRecord(data.info)) return "unknown";
   const info = data.info;
+  const ids = [data.txid, data.transaction.txID, info.id];
+  if (ids.some(id => normalizeTxId(id) !== expected)) return "unknown";
   if (info.result === "FAILED") return "failed";
   const result = isRecord(info.receipt) ? info.receipt.result : undefined;
   if (result === "SUCCESS") return "success";
-  if (typeof result === "string" && result !== "" && result !== "DEFAULT") return "failed";
-  return "unknown";
+  if (result === "DEFAULT") return "unknown";
+  return typeof result === "number" || typeof result === "string" ? "failed" : "unknown";
 }
 ```
 
