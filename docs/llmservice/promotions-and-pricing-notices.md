@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # Promotions and Pricing Updates
 
@@ -17,84 +17,44 @@ If any applicable remaining quota is insufficient to cover a request, **that req
 
 Free offers appear first, followed by discounts from highest to lowest.
 
-<ActivityCard
-  variant="discount"
-  title="DeepSeek-V4.1-Flash"
-  status="Limited-Time Discount"
-  detail="50% OFF"
->
+<ModelDiscount model="deepseek-v4-1-flash">
 
-[View model details](./models/deepseek-v4-1-flash.md)
-</ActivityCard>
+[View model details](./models/deepseek-v4-1-flash.md#versions-and-pricing)
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Hy4"
-  status="Limited-Time Discount"
-  detail="50% OFF"
->
+<ModelDiscount model="hy4">
 
 [View model details](./models/hy4.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.3-Flash"
-  status="Limited-Time Discount"
-  detail="40% OFF"
->
+<ModelDiscount model="glm-5-3-flash">
 
 [View model details](./models/glm-5-3-flash.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="MiniMax H3 Image Models"
-  status="Limited-Time Discount"
-  detail="20% OFF"
->
+<ModelDiscount model="minimax-h3-image">
 
 Applies to **MiniMax-H3-Image-Highspeed** and **MiniMax-H3-Image**.
 
 [View model details](./image-models/minimax-h3-image.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Qwen3.8-Flash"
-  status="Limited-Time Discount"
-  detail="20% OFF"
->
+<ModelDiscount model="qwen3-8-flash">
 
 [View model details](./models/qwen3-8-flash.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.4"
-  status="Limited-Time Discount"
-  detail="15% OFF"
->
+<ModelDiscount model="glm-5-4">
 
 [View model details](./models/glm-5-4.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Qwen4-Max"
-  status="Limited-Time Discount"
-  detail="10% OFF"
->
+<ModelDiscount model="qwen4-max">
 
 [View model details](./models/qwen4-max.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Hy4 Flash"
-  status="Limited-Time Discount"
-  detail="5% OFF"
->
+<ModelDiscount model="hy4-flash">
 
 [View model details](./models/hy4-flash.md)
-</ActivityCard>
+</ModelDiscount>

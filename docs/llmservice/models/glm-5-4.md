@@ -1,8 +1,12 @@
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
+
 # GLM-5.4
 
 ## Overview
 
 GLM-5.4 is Z.AI's flagship model for software engineering and multi-step reasoning, released on November 23, 2026. It is Z.AI's first model built on the Loop Transformer architecture and can use visual inputs to guide coding tasks. See the [official announcement](https://z.ai/blog/glm-5.4).
+
+<ModelDiscount model="glm-5-4" />
 
 ## Key Features
 

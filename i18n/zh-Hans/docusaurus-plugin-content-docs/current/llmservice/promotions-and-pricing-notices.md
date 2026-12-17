@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # 活动与调整公告
 
@@ -17,84 +17,44 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 免费活动优先，折扣活动按优惠力度从高到低排列。
 
-<ActivityCard
-  variant="discount"
-  title="DeepSeek-V4.1-Flash"
-  status="限时折扣"
-  detail="5 折"
->
+<ModelDiscount model="deepseek-v4-1-flash">
 
-[查看模型详情](./models/deepseek-v4-1-flash.md)
-</ActivityCard>
+[查看模型详情](./models/deepseek-v4-1-flash.md#versions-and-pricing)
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Hy4"
-  status="限时折扣"
-  detail="5 折"
->
+<ModelDiscount model="hy4">
 
 [查看模型详情](./models/hy4.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.3-Flash"
-  status="限时折扣"
-  detail="6 折"
->
+<ModelDiscount model="glm-5-3-flash">
 
 [查看模型详情](./models/glm-5-3-flash.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="MiniMax H3 图像模型"
-  status="限时折扣"
-  detail="8 折"
->
+<ModelDiscount model="minimax-h3-image">
 
 适用于 **MiniMax-H3-Image-Highspeed** 和 **MiniMax-H3-Image**。
 
 [查看模型详情](./image-models/minimax-h3-image.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Qwen3.8-Flash"
-  status="限时折扣"
-  detail="8 折"
->
+<ModelDiscount model="qwen3-8-flash">
 
 [查看模型详情](./models/qwen3-8-flash.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="GLM-5.4"
-  status="限时折扣"
-  detail="8.5 折"
->
+<ModelDiscount model="glm-5-4">
 
 [查看模型详情](./models/glm-5-4.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Qwen4-Max"
-  status="限时折扣"
-  detail="9 折"
->
+<ModelDiscount model="qwen4-max">
 
 [查看模型详情](./models/qwen4-max.md)
-</ActivityCard>
+</ModelDiscount>
 
-<ActivityCard
-  variant="discount"
-  title="Hy4 Flash"
-  status="限时折扣"
-  detail="9.5 折"
->
+<ModelDiscount model="hy4-flash">
 
 [查看模型详情](./models/hy4-flash.md)
-</ActivityCard>
+</ModelDiscount>

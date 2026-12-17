@@ -1,8 +1,12 @@
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
+
 # Hy4 Flash
 
 ## 概述
 
 [Hy4 Flash](https://intl.cloud.tencent.com/document/product/1300/80695) 是腾讯 Hy4 系列的轻量模型，面向日常办公和高频、大规模任务，结合文本与图像理解、百万 Token 上下文、深度思考和工具调用能力。
+
+<ModelDiscount model="hy4-flash" />
 
 ## 核心特性
 

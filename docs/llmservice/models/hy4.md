@@ -1,4 +1,4 @@
-import ActivityCard from '@site/src/components/ActivityCard';
+import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 
 # Hy4
 
@@ -6,25 +6,7 @@ import ActivityCard from '@site/src/components/ActivityCard';
 
 [Hy4](https://intl.cloud.tencent.com/zh/document/product/1300/80695) is a Tencent Hy language model designed for multi-step agent workflows and long-running productivity tasks. It adds visual understanding to the Hy4 series, combining text and image input with a 1M-token context window. On B.AI, use the model ID `hy4`.
 
-<ActivityCard
-  variant="discount"
-  title="Hy4"
-  status="Limited-Time Discount"
-  detail="50% OFF"
->
-Hy4 token charges are billed at 50% of the standard reference price, including input, output, cache writes, and cache reads. This offer applies only to `hy4`, not `hy4-preview`.
-
-| Billing Item | Promotional Price (USD / 1M Tokens) |
-| :--- | ---: |
-| Input | `$0.4170` |
-| Cache Write | `$0.4170` |
-| Cache Read | `$0.0210` |
-| Output | `$1.2505` |
-
-Each promotional price is 50% of its official list price, shown to four decimal places.
-
-The standard pricing table below continues to show original prices. See [Promotions and Pricing Updates](../promotions-and-pricing-notices.md) for the offer. The promotion period, actual settlement prices, and final billing are subject to the platform display.
-</ActivityCard>
+<ModelDiscount model="hy4" />
 
 ## Key Features
 
