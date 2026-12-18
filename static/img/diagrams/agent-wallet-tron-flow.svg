@@ -27,11 +27,11 @@
   <rect x="0.5" y="0.5" width="879" height="444" rx="14" fill="none" stroke="#1e293b"/>
   <circle cx="28" cy="33" r="6" fill="#a78bfa"/>
   <text x="46" y="39" fill="#f8fafc" font-size="17" font-weight="700">TRON transfer — where Agent-wallet fits</text>
-  <text x="46" y="60" fill="#94a3b8" font-size="11">Agent-wallet only signs. It needs no RPC connection and knows nothing about the business meaning.</text>
+  <text x="46" y="60" fill="#94a3b8" font-size="11">TRX transfer on Nile using a local wallet_cli wallet.</text>
   <rect x="170" y="88" width="540" height="55" rx="8" fill="#0f172a"/>
   <rect x="170" y="88" width="540" height="55" rx="8" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="440.0" y="113" fill="#f8fafc" font-size="13" font-weight="600" text-anchor="middle">TronGrid — build</text>
-  <text x="440.0" y="132" fill="#94a3b8" font-size="10" text-anchor="middle">createtransaction returns an unsigned tx (txID + raw_data)</text>
+  <text x="440.0" y="132" fill="#94a3b8" font-size="10" text-anchor="middle">createtransaction returns txID, raw_data and raw_data_hex</text>
   <circle cx="150" cy="108" r="13" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="150" y="112" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">1</text>
   <text x="724" y="112" fill="#fbbf24" font-size="10" font-weight="600">NETWORK</text>
@@ -40,7 +40,7 @@
   <rect x="170" y="183" width="540" height="55" rx="8" fill="#0f172a"/>
   <rect x="170" y="183" width="540" height="55" rx="8" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
   <text x="440.0" y="208" fill="#f8fafc" font-size="13" font-weight="600" text-anchor="middle">Agent-wallet — sign</text>
-  <text x="440.0" y="227" fill="#94a3b8" font-size="10" text-anchor="middle">Fully offline; the private key never leaves the machine</text>
+  <text x="440.0" y="227" fill="#94a3b8" font-size="10" text-anchor="middle">The local wallet-cli subprocess signs the unsigned transaction</text>
   <circle cx="150" cy="203" r="13" fill="#1e293b" stroke="#fb7185" stroke-width="1.5"/>
   <text x="150" y="207" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">2</text>
   <text x="724" y="207" fill="#fb7185" font-size="10" font-weight="600">LOCAL</text>
@@ -49,7 +49,7 @@
   <rect x="170" y="278" width="540" height="55" rx="8" fill="#0f172a"/>
   <rect x="170" y="278" width="540" height="55" rx="8" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="440.0" y="303" fill="#f8fafc" font-size="13" font-weight="600" text-anchor="middle">TronGrid — broadcast</text>
-  <text x="440.0" y="322" fill="#94a3b8" font-size="10" text-anchor="middle">broadcasttransaction publishes it on chain</text>
+  <text x="440.0" y="322" fill="#94a3b8" font-size="10" text-anchor="middle">After the node accepts the broadcast, check the receipt by txID</text>
   <circle cx="150" cy="298" r="13" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="150" y="302" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">3</text>
   <text x="724" y="302" fill="#fbbf24" font-size="10" font-weight="600">NETWORK</text>

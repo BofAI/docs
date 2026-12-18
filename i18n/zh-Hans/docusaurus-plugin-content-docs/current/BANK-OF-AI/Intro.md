@@ -1,7 +1,7 @@
 ---
 title: '简介'
 description: >-
-  BANK OF AI 是连接 AI 与 Web3 的基础设施。装上它，你的 AI 就能付款、验证身份、执行链上操作——你负责说想做什么，AI 负责做成。
+  BANK OF AI 连接 AI Agent 与 Web3。Agent 可以用 x402 支付服务费用，通过 8004 协议注册链上身份，并使用钱包执行交易。
 ---
 
 import ThemedImage from '@theme/ThemedImage';
@@ -49,7 +49,7 @@ import ThemedImage from '@theme/ThemedImage';
 
 <div className="intro-card-title">💸 支付</div>
 
-AI 能自动支付 API 与 Agent 服务费用——花钱前先经你确认。
+AI 可以通过 x402 自动支付 API 和 Agent 服务费用。你可以在付款客户端配置允许使用的代币和单笔限额。
 
 <div className="intro-card-links">
 
@@ -77,7 +77,7 @@ AI 能按标准流程完成转账、Swap、Stake 等链上任务。
 
 <div className="intro-card-title">🔐 钱包</div>
 
-AI 能安全完成签名——私钥永不离开你的设备。
+使用 wallet-cli 软件账户时，交易在本机签名，私钥保存在本地加密密钥库中。
 
 <div className="intro-card-links">
 
@@ -91,7 +91,7 @@ AI 能安全完成签名——私钥永不离开你的设备。
 
 <div className="intro-card-title">🪪 身份</div>
 
-AI 拥有可验证的链上身份，Agent 之间可以互信协作。
+在 8004 身份注册表中注册成功后，Agent 会获得该网络上的 `agentId`。其他 Agent 可以查询登记信息，并参考已有的信誉反馈来决定是否使用这项服务。
 
 <div className="intro-card-links">
 
@@ -119,7 +119,7 @@ AI 拥有可验证的链上身份，Agent 之间可以互信协作。
 
 > 把 100 USDT 换成 TRX，滑点不超过 1%。
 
-整条链路一目了然：
+下图以 wallet-cli 软件账户在 TRON 主网上执行这笔兑换为例。
 
 <ThemedImage
   alt="BANK OF AI：从你的一句话到链上结果的完整执行链路"
@@ -129,7 +129,9 @@ AI 拥有可验证的链上身份，Agent 之间可以互信协作。
   }}
 />
 
-执行过程中，任何一步出现问题（余额不足、地址有误），AI 都会立即停下并说明原因；任何涉及资金支出的动作，都必须先经过你的确认。
+执行这笔主网兑换前，`wallet-cli` Skill 会先模拟交易，展示最低到账金额和所需的代币授权，再请你确认。在 Nile 或 Shasta 上，明确指定了对象和金额的一笔普通转账可以按原指令执行。变更账户权限等高风险操作在所有网络上都要单独确认。[Skill 确认规则](../McpServer-Skills/SKILLS/Faq.md#为什么每笔交易-ai-都要问我确认)。
+
+MCP 写工具可以在收到调用后直接签名并广播。若你希望逐笔审批转账，请在支持此功能的 MCP 客户端里开启工具调用审批。[TRON MCP 转账工具](../McpServer-Skills/MCP/TRONMCPServer/ToolList.md)。
 
 ---
 

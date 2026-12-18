@@ -6,24 +6,29 @@
 
 ## 💰 AI 会不会把我的钱包掏空？
 
-最好的保护是限制风险敞口：**专门给 AI 代理建一个钱包**，只充进它实际需要的少量资金（比如够付 Gas 就行）。你的主钱包和大额资产完全不碰。最坏情况下，损失也仅限于这个小额代理钱包里的钱。
+可以给代理创建专用账户，只存放这次任务所需的资金。在自己的终端中创建账户。
 
 ```bash
-# 为代理创建专用的 wallet-cli 账户，然后连结它
 wallet-cli create --label agent-small -o json
-agent-wallet add wallet_cli --wallet-id agent_small --account agent-small \
-  --cli-password-exec /absolute/path/to/fetch-password.sh
 ```
 
-使用 `wallet_cli` 钱包时，私钥本身保存在 wallet-cli 的加密 keystore 中——Agent-wallet 的配置里只有 wallet-cli 账户 ID 和密码来源。
+确认结果包含 `success: true`、`command: "create"` 和 `data.status: "created"` 后再继续。如果标签已被占用，换一个标签重新创建。如果 `command` 是 `"migration"`，完成升级后重新运行 `create`。将下面的整个占位符 `wlt_<seed-id>.0` 替换为本次创建成功后返回的 `data.accountId`。
+
+```bash
+agent-wallet add wallet_cli --wallet-id agent_small --account 'wlt_<seed-id>.0' \
+  --cli-password-exec "$HOME/bin/fetch-wallet-cli-password.sh" &&
+  agent-wallet resolve-address agent_small
+```
+
+此处使用[快速开始](./QuickStart.md)中的密码脚本。将解析出的地址与 `wallet-cli create` 返回的地址核对。两个 CLI 分别记录当前账户。`wallet-cli create` 会将新建的账户设为 wallet-cli 的当前账户。如果 Agent Wallet 已有激活钱包，`agent-wallet add` 会保留该选择。之后可用 `wallet-cli use <原账户ID>` 切回原账户，`agent_small` 仍关联刚创建的账户。单次 CLI 签名可显式传入 `-w agent_small`。如要把它设为该 Agent Wallet 目录的默认钱包，运行 `agent-wallet use agent_small`，再让已缓存签名对象的集成重新加载。
 
 ---
 
 ## 🔌 断网了，AI 还能签名吗？
 
-`raw_secret` 钱包在进程内签名，不发起任何网络请求；`wallet_cli` 钱包在本机的 wallet-cli 子进程中签名。`privy` 钱包类型不同：私钥由 Privy 托管，签名请求发往 Privy API，因此天然需要联网。
+`raw_secret` 钱包在进程内签名。`wallet_cli` 软件账户在本机签名，只要密码来源也能离线访问，就能离线签名。`privy` 钱包将签名请求发往 Privy API，需要联网。
 
-断网主要影响的是交易的构建和广播（这是 MCP Server 或你自己代码的工作）。
+可选的 wallet-cli 集成提供 TRON 转账辅助函数。该函数需要连接节点获取构建交易所需的最新链上数据，并在签名后广播。
 
 ---
 
@@ -33,22 +38,45 @@ agent-wallet add wallet_cli --wallet-id agent_small --account agent-small \
 
 Agent-wallet 3.0 移除了 `local_secure` 钱包类型、agent-wallet 主密码、`AGENT_WALLET_PASSWORD`、`runtime_secrets.json`，以及 `init`、`change-password` 和 `sign msg` 命令。3.x 不会读取或转换 `local_secure` 钱包。
 
-升级前：
-
-1. 备份 `~/.agent-wallet`。
-2. 在仍安装着 2.x 时，确认你能拿到原始私钥或助记词。
-3. 把 2.x 的目录挪开，例如 `mv ~/.agent-wallet ~/.agent-wallet-2x`。`wallets_config.json` 里只要还有 `local_secure` 钱包，3.x 就会拒绝它（`Invalid wallet config`），包括 `start` 在内、所有需要读取配置的命令都会失败，直到旧文件被移走（`reset` 仍可运行）。也可以用 `--dir` 或 `AGENT_WALLET_DIR` 让 3.x 使用一个新目录。
-4. 升级后，用 3.x 的某种类型重建钱包：
-   - **本机生产签名：** 把私钥导入 wallet-cli（`wallet-cli import private-key` 或 `wallet-cli import mnemonic`），然后执行 `agent-wallet start wallet_cli`。
-   - **托管签名：** `agent-wallet start privy`。
-   - **仅限开发：** `agent-wallet start raw_secret`。
-5. 确认新钱包解析出预期的地址（`agent-wallet resolve-address`）并能正常签名后，再自行删除旧的 2.x 目录。
+1. 备份 2.x 实际使用的钱包目录。路径由 `--dir` 或 `AGENT_WALLET_DIR` 指定，默认为 `~/.agent-wallet`。运行 `agent-wallet list` 确认钱包类型。2.4.0 新增了 `agent-wallet resolve-address <id>`。本地钱包要记录 EVM 和 TRON 两个地址，Privy 钱包只返回一个地址。若 CLI 早于 2.4.0，请使用原有地址记录，或用 2.4.0 CLI 运行 `agent-wallet resolve-address <id> --dir <backup-copy>`，在备份副本上核对。
+2. 用 `--dir` 或 `AGENT_WALLET_DIR` 为 3.x 指定单独的空目录。含有 `local_secure` 条目的配置无法通过 3.x 校验。核对新配置期间，保留原 2.x 目录及其密码。
+3. **迁移 `local_secure` 钱包。** Agent Wallet 2.4.0 用同一把私钥生成 EVM 和 TRON 地址。用助记词导入时，这把私钥由当时选定的 `eip155` 或 `tron` 派生类型和地址索引决定。请从原记录核对这两项信息。`agent-wallet inspect <id>` 只显示密钥文件引用，不显示派生类型和索引。
+   - **有原私钥时**，将它导入 wallet-cli 即可保留两个地址。用 `agent-wallet start wallet_cli` 关联第一个账户，用 `agent-wallet add wallet_cli` 关联其余账户。隔离的开发环境也可以用 `raw_secret` 导入同一把私钥。
+   - **重新导入 `local_secure` 的原助记词时**，wallet-cli 4.16.0 的软件钱包和 Agent Wallet 3.0.0 的 `raw_secret` 会为两个链族分别派生私钥。即使使用原地址索引，也只有原派生类型对应的地址相同。请保留能使用另一侧原地址的 2.x 环境。[恢复 wallet-cli 账户](#忘了-wallet-cli-密码怎么办)
+4. **迁移 `raw_secret` 钱包。** 2.4.0 已经会按链族从助记词分别派生私钥。用 `agent-wallet inspect <id>` 查看地址索引。3.x 的 `raw_secret` 使用相同助记词和索引可以恢复两个地址。若原来导入的是私钥，则两个链族使用同一把私钥。
+5. 对于原本就托管在 Privy 的钱包，用 `agent-wallet start privy` 或 `agent-wallet add privy` 关联已有的 Privy 钱包 ID，再核对地址。
+6. 停用旧环境前，逐个核对每个钱包的地址，在使用的各个网络上签署测试用的类型化数据，并用 `agent-wallet use <id>` 选定默认钱包。如果地址不符或取不到原密钥材料，请保留能正常使用的 2.x 钱包及其备份。
 
 同时更新环境变量：`TRON_PRIVATE_KEY`、`TRON_MNEMONIC` 和 `TRON_ACCOUNT_INDEX` 已不再读取——请改用 `AGENT_WALLET_PRIVATE_KEY`、`AGENT_WALLET_MNEMONIC` 和 `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX`。网络值必须是规范格式（`tron:728126428`、`tron:3448148188`、`eip155:1` 等）。
 
 ### 忘了 wallet-cli 密码怎么办？
 
-保护 `wallet_cli` 钱包的密码属于 wallet-cli 的 keystore，而不是 Agent-wallet。Agent-wallet 无法找回它。请用你备份的助记词或私钥在 wallet-cli 中恢复账户（`wallet-cli import mnemonic` / `wallet-cli import private-key`），然后重新把它连结到 Agent-wallet。
+先检查关联账户配置的密码来源，例如密码管理器。若确实取不到密码，在原 wallet-cli 密钥库里执行导入仍会要求输入旧密码。
+
+如果已备份助记词或私钥，在本地终端将 `WALLET_CLI_HOME` 指向一个**新的空目录**。核对期间保留原密钥库。
+
+- **私钥。** 运行 `wallet-cli import private-key -o json`，按提示设置新主密码。
+- **助记词。** 先查看原生备份中的 `passphraseSet`。如果为 `true`，请用支持 BIP-39 附加口令的钱包，按原派生路径用助记词和原附加口令恢复，并核对地址。wallet-cli 4.16.0 的 `import mnemonic` 不接受附加口令，在其他钱包恢复后也不会生成 wallet-cli 账户 ID。下方的派生和绑定步骤只适用于已在 wallet-cli 中恢复的账户。
+
+如果原助记词是未设置附加口令的英文 BIP-39 助记词，运行 `wallet-cli import mnemonic --label restored -o json`，按提示设置新的 wallet-cli 主密码。此时恢复的是地址索引 `0`。wallet-cli 4.16.0 会检查英文词表和助记词校验和。
+
+#### 恢复非零地址索引 {#derive-wallet-cli-account}
+
+如果通过 `wallet-cli import mnemonic` 恢复的助记词原来使用了非零地址索引，请在导入助记词时使用的同一个 wallet-cli 目录中运行以下 Bash 示例。将 `<imported-account-id>` 替换为导入返回的 `data.accountId`，将 `3` 改为原索引。按提示输入这个目录的主密码。
+
+```bash
+(
+  IFS= read -r -s -p 'wallet-cli 主密码： ' restored_password || exit 1
+  printf '\n' >&2
+  printf '%s\n' "$restored_password"
+) | wallet-cli derive --account '<imported-account-id>' --index 3 --password-stdin -o json
+```
+
+`derive` 会在 wallet-cli 中激活派生出的账户，即使 `data.status` 为 `existing`。请核对 `data.index`、`data.derivationPath` 和 `data.addresses`，确认与原记录一致后再绑定这次返回的 `data.accountId`。较早创建的 TRON 账户在同一索引下也可能派生出不同地址。[旧版 TRON 派生路径说明](https://github.com/tronprotocol/wallet-cli/blob/wallet-cli-4.16.0/ts/docs/troubleshooting/legacy-derivation-recovery.md)
+
+#### 绑定恢复的账户
+
+在 wallet-cli 中确认恢复的地址与原记录一致后，再用 `agent-wallet add wallet_cli` 关联恢复的账户。请使用新的 Agent Wallet ID、核对过的 wallet-cli 账户 ID 和对应的密码来源。让代理使用同一个 `WALLET_CLI_HOME`，签名时指定恢复后的钱包 ID。该进程中的所有 wallet-cli 账户都从这个目录读取密钥库。`AGENT_WALLET_DIR` 单独指定 Agent Wallet 配置目录。`wallet-cli backup --keystore` 导出的备份文件仍需用加密时的密码解锁。
 
 ---
 
@@ -56,7 +84,7 @@ Agent-wallet 3.0 移除了 `local_secure` 钱包类型、agent-wallet 主密码�
 
 ### Agent-wallet 到底是什么？
 
-一个面向 AI 代理的签名层。它为你的代码提供统一的接口——`getAddress`、`signTransaction`、`signTypedData`——并把每个请求交给你配置的密钥后端（`wallet_cli`、`privy` 或 `raw_secret`）。它不构建、不广播交易，也没有自己的界面。
+一个面向 AI 代理的签名层。它为你的代码提供统一的接口——`getAddress`、`signTransaction`、`signTypedData`——并把每个请求交给你配置的密钥后端（`wallet_cli`、`privy` 或 `raw_secret`）。`signTransaction` 将签好名的交易返回给调用方。要一次完成 TRON 转账的构建、签名和广播，可使用 wallet-cli 集成提供的 `signAndBroadcast`。[TRON 广播行为](./Developer/SDK-Guide.md#tron-broadcast-compatibility)。
 
 ### Agent-wallet 和 wallet-cli，我该用哪个？
 
@@ -88,7 +116,7 @@ SDK 读取的就是 CLI 创建的配置。
 | :--- | :---: | :---: | :---: |
 | **私钥存储** | ✅ wallet-cli 加密 keystore | ☁️ Privy 云端托管 | ❌ 明文保存在 `wallets_config.json` |
 | **代理读到 Agent-wallet 的配置** | ✅ 里面没有私钥（只有 wallet-cli 账户 ID 和密码来源） | ✅ 里面没有私钥（API 凭据，其中 app secret 可用 exec 脚本） | ❌ 私钥瞬间被盗 |
-| **签名是否需要联网** | 否 | 是（Privy API） | 否 |
+| **签名是否需要联网** | 取决于密码来源是否需要联网 | 是（Privy API） | 否 |
 | **适用场景** | ✅ 本机生产签名 | ✅ 使用 Privy 的服务端代理 | ⚠️ 仅限完全隔离的开发环境 |
 
 :::danger `raw_secret` 会以明文暴露你的私钥
@@ -115,9 +143,9 @@ SDK 读取的就是 CLI 创建的配置。
 | `eip155:8453` | Base 主网 |
 | `eip155:42161` | Arbitrum 主网 |
 
-> 以上是常用示例，并非白名单：任何 `eip155:<正整数 chainId>` 或 `tron:<正整数 chainId>` 都可以。别名（`tron:nile`、`tron:mainnet`、`evm:1`）、裸 `tron` / `eip155`、`tron:0x2b6653dc` 这类十六进制 TRON id，以及大小写或空白变体都会被拒绝。
+> 支持 `eip155:<chainId>` 和 `tron:<chainId>` 两种格式。链 ID 必须由 1 至 32 位十进制数字组成，首位为 `1` 至 `9`。例如，`eip155:1` 有效，`eip155:01` 和 `tron:0` 会触发 `NetworkError`。
 >
-> `wallet_cli` 钱包还要求该网络是 wallet-cli 自身认识的网络——即它的内置网络（`eip155:1`、`eip155:11155111`、`eip155:56`、`eip155:97`、`eip155:8453`、`eip155:84532`（Base 自 wallet-cli 4.14.0 起才内置）及表中三个 TRON 网络），或在 wallet-cli 自己的配置中添加的网络——否则签名会以 `network_mismatch` 失败。`raw_secret` 和 `privy` 钱包没有这一限制。
+> 用 `wallet-cli networks -o json` 查看当前安装实际支持的网络。`wallet_cli` 需要匹配网络标识、链族和链 ID。其 EVM 链 ID 最大为 `9007199254740991`，超过上限会先触发 `NetworkError`。 如果标识格式有效，但已安装的 wallet-cli 没有列出该网络，适配器会返回 `network_mismatch`。
 
 ---
 
@@ -143,7 +171,9 @@ Agent-wallet 从不读取或解密 wallet-cli 的 keystore。每次签名时，�
 
 ### 支持哪些操作系统？
 
-macOS、Linux 和 Windows，需要 Node.js 22.23.4+（22.x）、24.22.1+（24.x）或 26.12.1+（使用 wallet-cli 时也是同一范围）。在不支持 Unix 权限的平台上，会跳过文件权限加固（`wallets_config.json` 设为 `chmod 600`、目录设为 `700`）。在 Windows 上，请把 `AGENT_WALLET_WALLET_CLI_PATH` 指向 wallet-cli 的 JavaScript 入口，而不是 `.cmd` / `.bat` 包装脚本。
+支持 macOS、Linux 和 Windows。Node.js 版本需同时满足所用 Agent Wallet 软件包与已安装的 wallet-cli。参见 [SDK 版本要求](./Developer/SDK-Guide.md#sdk-version-requirements)。
+
+在支持 Unix 权限的平台上，Agent Wallet 保存钱包配置时会尝试将文件权限设为 `600`、目录权限设为 `700`。读取已有配置时不会修改权限。在 Windows 上，请将 `AGENT_WALLET_WALLET_CLI_PATH` 指向 wallet-cli 的 JavaScript 入口。
 
 ### `npm install -g` 报权限错误？
 
@@ -151,39 +181,38 @@ macOS、Linux 和 Windows，需要 Node.js 22.23.4+（22.x）、24.22.1+（24.x�
 
 **方法一（推荐）：用 nvm 管理 Node.js**——它把全局包装在你的用户目录下，不需要 `sudo`。
 
-**方法二：修改 npm 全局目录权限：**
+**方法二：未使用 nvm 时，将 npm 全局安装目录改到用户目录下**
+
 ```bash
 mkdir -p ~/.npm-global
-npm config set prefix '~/.npm-global'
-echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.zshrc
-source ~/.zshrc
+npm config set prefix "$HOME/.npm-global"
+export PATH="$HOME/.npm-global/bin:$PATH"
 ```
+
+要让新终端也能找到命令，请将上面的 `export` 语句加入当前 shell 读取的启动文件，例如交互式 Bash 的 `~/.bashrc` 或 Zsh 的 `~/.zshrc`。
 
 ### 代理提示"wallet not found"或"network is required"？
 
 最常见的原因：
 
 1. **存储目录不对**：创建钱包时用了 `--dir`，但代理查找的是默认路径。在代理的运行环境中设置 `AGENT_WALLET_DIR="/your/custom/path"` 并重启代理。
-2. **没有激活钱包（CLI）**：未设置激活钱包时，不带 `-w` 的 `agent-wallet sign` 会失败。运行 `agent-wallet list`；如果没有任何钱包标着 `*`，执行 `agent-wallet use <id>`。（SDK 的 `resolveWallet()` / `getActiveWallet()` 不会因此报错——它们会回退到第一个已配置的钱包。）
+2. **列表中没有 `*` 标记。** 运行 `agent-wallet list`。如果列出了钱包却没有星号，请从列表中选择一个 ID，执行 `agent-wallet use <id>`。CLI 签名时若省略 `-w`，必须有有效的激活钱包。SDK 仅在未设置激活 ID 或 ID 为空时默认使用第一个条目。如果 ID 指向的钱包已不存在，SDK 会抛出 `WalletNotFoundError`。
 3. **缺少网络或网络不规范**：`raw_secret` 和 `wallet_cli` 钱包需要 `tron:3448148188`、`eip155:56` 这样的网络。
 
 ### 添加 `wallet_cli` 钱包时提示 `wallet-cli not found`？
 
-安装兼容版本（`npm install -g '@tron-walletcli/wallet-cli@^4.13.0'`），并确认在同一个 shell 中 `wallet-cli --version` 能正常运行；或者设置 `AGENT_WALLET_WALLET_CLI_PATH`。Agent-wallet 3.x 不支持 wallet-cli 4.12.x 和 5.x。
+安装兼容版本（`npm install -g '@tron-walletcli/wallet-cli@^4.13.0'`）。Agent Wallet 3.x 要求 wallet-cli `>=4.13.0 <5.0.0`。如果 `wallet-cli --version` 正常但 Agent Wallet 仍报错，请检查代理运行环境中的 `AGENT_WALLET_WALLET_CLI_PATH`。即使该路径已失效或指向不兼容的版本，它也优先于本地安装的包和 `PATH`。修正或取消设置后重启代理。
 
 ### 找不到 `agent-wallet` 命令？
 
-全局安装没有生效。检查一下：
+在 macOS 或 Linux 上，先在当前终端加入 npm 的全局可执行目录，再检查命令位置。
+
 ```bash
-# 确认 npm 全局 bin 目录在 PATH 中
-npm prefix -g
-# 全局 bin 目录为：$(npm prefix -g)/bin
+export PATH="$(npm prefix -g)/bin:$PATH"
+command -v agent-wallet
 ```
-如果输出的路径不在你的 `$PATH` 里，手动加上：
-```bash
-echo "export PATH=$(npm prefix -g)/bin:$PATH" >> ~/.zshrc
-source ~/.zshrc
-```
+
+如果能找到命令，将上面的 export 语句写入 shell 启动文件，放在 npm 初始化之后。在 Windows 上，可执行目录就是 `npm prefix -g` 输出的路径。可以用 PowerShell 的 `Get-Command agent-wallet` 检查命令位置。
 
 ---
 
@@ -200,7 +229,7 @@ source ~/.zshrc
 1. 确认你使用的工具确实是通过 Agent-wallet 3.x 签名的——新的 BANK OF AI 配置直接使用 [wallet-cli](../wallet-cli/quickstart.md)。
 2. 确认已配置钱包：`agent-wallet list` 应至少显示一个钱包，并用 `*` 标出激活钱包。
 3. 确认代理的运行环境使用同一个钱包目录（`AGENT_WALLET_DIR`），修改后重启代理。
-4. 手动签名试试：`agent-wallet sign typed-data '<json>' -n eip155:56`。
+4. 使用已配置的 EVM 钱包运行 CLI 参考里的 [BSC 测试网消息签名示例](./Developer/CLI-Reference.md#test-message)。成功时终端会打印 `Signature:` 和十六进制签名；这一步只签署示例消息。
 
 ### 签名需要付 Gas 吗？
 

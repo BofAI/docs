@@ -8,6 +8,21 @@ description: 'Release notes for Agent Wallet.'
 Release notes for Agent Wallet.
 
 <div className="changelog-entry">
+<div className="changelog-date">Nov 26, 2026</div>
+<div className="changelog-body">
+
+### Agent Wallet 3.1.0 source and npm availability
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Agent Wallet</span></div>
+
+- The 3.1.0 source was merged into `main`. npm `latest` is 3.0.0 and `beta` is 3.1.0-beta.1.
+- Updated the SDK guide with the 3.1 Node.js requirements, native Zod 4 for custom `WalletCliClient.run` schemas, and ESM and CommonJS declarations for all public entry points.
+- The latest source also upgrades the test toolchain and applies pnpm transitive dependency overrides. See the [SDK installation and migration guide](/Agent-Wallet/Developer/SDK-Guide/#upgrade-sdk-to-31).
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">Oct 27, 2026</div>
 <div className="changelog-body">
 
@@ -15,8 +30,8 @@ Release notes for Agent Wallet.
 
 <div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Fix</span></div>
 
-- **SDK Guide** — lists the `code` values of `WalletCliExecutionError` / `WalletCliUsageError` (`capability_missing`, `network_mismatch`, `timeout`, …) and that wallet-cli's own failure codes pass through; a `wallet_cli` chainId mismatch throws `SigningError`; `signAndBroadcast()` returns `{ txId, stage: 'timeout' }` when a broadcast times out or the `wait` deadline passes, and throws `WalletCliSubmittedTransactionError` only when a status query fails after broadcast; the `/advanced` export list is complete.
-- **CLI Reference** — `privy` automation needs both `--app-id` and `--app-secret-exec`, otherwise a reuse or secret prompt exits 1; `-g/--generate` is parsed but ignored; the `wallets_config.json` layout is described.
+- **SDK Guide.** Documented error codes for `WalletCliExecutionError` and `WalletCliUsageError` (including `capability_missing`, `network_mismatch`, and `timeout`), pass-through errors from wallet-cli, the `SigningError` for an EVM chain ID mismatch, and the `/advanced` exports. If a broadcast times out, `signAndBroadcast()` returns `{ txId, stage: 'timeout' }` when it can recover the transaction ID and rethrows the timeout error otherwise. Reaching the SDK polling deadline also returns the timeout result. A failed status query after broadcast raises `WalletCliSubmittedTransactionError`.
+- **CLI Reference** documented unattended `privy` setup with a new Agent Wallet ID (`-w`), `--app-id`, `--privy-wallet-id` and an app secret. Prefer `--app-secret-exec` over `--app-secret` to keep the secret out of command arguments. The reference also covers the ignored `-g/--generate` flag and the `wallets_config.json` layout.
 
 👉 [SDK Guide](/Agent-Wallet/Developer/SDK-Guide/) · [CLI Reference](/Agent-Wallet/Developer/CLI-Reference/)
 
@@ -32,7 +47,7 @@ Release notes for Agent Wallet.
 <div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Breaking</span></div>
 
 - **Rewritten for 3.0.0** — every page now follows `@bankofai/agent-wallet` 3.0.0. The wallet types are `wallet_cli` (recommended), `privy` and `raw_secret`. `local_secure`, the master password, `AGENT_WALLET_PASSWORD`, `runtime_secrets.json`, and the `init`, `change-password` and `sign msg` commands no longer exist. See [Upgrading from 2.x](/Agent-Wallet/FAQ/#upgrade-from-2x).
-- **Credentials** — wallet-cli and Privy secrets should come from exec scripts (`--cli-password-exec`, `--app-secret-exec`; a direct `--app-secret` value is also accepted but stored in plaintext); 3.x has no password environment variable. The env fallback reads only `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC`; the 2.x aliases such as `TRON_PRIVATE_KEY` are no longer read.
+- **Credentials.** Use `--cli-password-exec` and `--app-secret-exec` to fetch wallet-cli and Privy credentials. A direct `--app-secret` value is stored in plaintext. Agent Wallet 3.x has no password environment variable. The SDK fallback reads `AGENT_WALLET_PRIVATE_KEY` or `AGENT_WALLET_MNEMONIC`. For a mnemonic, it also reads the optional `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX` (default `0`). The 2.x aliases such as `TRON_PRIVATE_KEY` are no longer read.
 - **Exact network IDs** — `-n` / `network` accept only canonical CAIP-2 strings such as `tron:728126428`, `tron:3448148188` or `eip155:56`. Aliases like `tron:nile` and hex TRON IDs are rejected.
 - **Signed transactions** — `signTransaction()` returns a `SignedTransactionArtifact` with a `family` field instead of a string, and the cookbook branches on it. `signMessage` was removed.
 - **TypeScript only** — the Python tabs were removed. The PyPI package `bankofai-agent-wallet` stopped at 2.4.0 and follows the 2.x model.
@@ -132,7 +147,7 @@ Release notes for Agent Wallet.
 <div className="changelog-tags"><span className="changelog-tag">New</span><span className="changelog-tag">Security</span></div>
 
 - Published the developer set: **CLI Reference**, **SDK Guide**, and **SDK Cookbook**.
-- **Security fix**: the setup docs previously used `echo $AGENT_WALLET_PASSWORD`, which prints your wallet password to the terminal and leaves it in shell history. Those examples have been removed. If you followed the old instructions, clear your shell history and consider rotating the password.
+- Removed `echo $AGENT_WALLET_PASSWORD` from the setup examples because it displayed the password in the terminal. Terminal recordings can retain the output. Bash and Zsh normally record the command with the variable name in history. Typing the password itself in a command, such as an `export` assignment, can put its value in history. If others had access to the displayed or recorded password, change it.
 
 </div>
 </div>

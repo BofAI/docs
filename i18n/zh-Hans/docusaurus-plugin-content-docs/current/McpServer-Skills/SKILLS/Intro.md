@@ -4,58 +4,31 @@
 官方钱包入口统一为 wallet-cli；支付和充值命令见 [Wallet CLI 指引](/zh-Hans/wallet-cli/)。实际可安装 Skill 以所选发布版本为准。
 :::
 
-欢迎来到 BANK OF AI SKILLS！
-
-在过去，探索 Web3 是一件充满门槛的苦差事：盯盘、算滑点、切钱包、查合约……稍有不慎还会踩坑报错。现在，我们决定终结这种繁琐。
-
-简单来说，BANK OF AI SKILLS 是一套专为 TRON（波场）生态深度定制的**"AI 专属技能包"**。普通的 AI 面对复杂的 Web3 交易往往只会生搬硬套、漏洞百出，而我们的 Skills 给 AI 提供一套"标准化流程"——就像是给你配了一个自带 DEX 交易、合约查询、永续合约实战经验的私人交易员。你只需要像聊天一样发号施令，从前置排雷、参数计算到交易打包，这些极其容易出错的脏活累活，Skills 都会在底层自动为你完美编排。
+BANK OF AI SKILLS 为支持 Skills 的 AI 助手提供 TRON 操作流程。每个 Skill 说明使用哪个工具、需要哪些凭据，以及怎样查询数据、预览或执行交易。
 
 ---
 
 ## 🌟 为什么你需要一套专业的 Skill（技能包）？
 
-现在的普通 AI 都很聪明，如果你硬让它去写一段转账代码，或者给它接上接口去链上碰碰运气，它也能做到。但如果你真让它毫无防备地去操作你的真金白银，往往会变成一场灾难。
-
-在 Web3 真实的高风险交易中，AI 需要的不仅仅是"聪明能干"，而是必须"懂行"且"绝对靠谱"。BANK OF AI SKILLS 的核心竞争力，就在于把一个只会生搬硬套的普通 AI，升级成了一个自带防错机制、精通业务流程、且严格守住风控底线的"Web3 专属私人助理"。
-
-有了 Skills，你的 AI 将拥有以下断层优势：
-
-| 真实交易痛点 | ❌ 普通的 AI 聊天机器人 | 🦸‍♂️ 搭载 BANK OF AI SKILLS（专属助理） |
-| :--- | :--- | :--- |
-| **执行复杂交易**（防错与 SOP） | 靠猜行事，容易卡壳。它能执行单步指令，但遇到复杂的换币，它往往不知道前提是要先授权（Approve），导致盲目操作、报错卡死。 | 自带"老司机导航"。强制执行完美步骤：查余额 → 检查授权 → 报价 → 确认 → 交易，一步都不乱。 |
-| **资金安全与风控**（防爆仓） | 盲目听话，没有底线。它不懂金融常识，你如果随口说"开 100 倍杠杆"，它真敢毫无顾忌地帮你生成危险指令。 | 内置"业务级安全锁"。底层锁死风控红线（如：最高 20 倍杠杆、强制设止损），直接拦截危险操作。 |
-
-**一句话总结：** 普通的 AI 只是一个理论满分的"高材生"，一上实操就容易漏洞百出；而搭载了 BANK OF AI SKILLS 的 AI，就像是给你配了一个自带 DEX 交易、合约查询、永续合约技能的实战老手——绝不犯低级错误、还会主动帮你避坑。你只管用大白话点菜，剩下的它全包。
+`wallet-cli` Skill 规定主网转账和 DeFi 写操作的预览与确认流程。SunPerp Skill 则检查杠杆设置和开仓止损。两者使用各自的命令、凭据和配置。
 
 ### 🎬 真实场景还原：当你想"花 50 U 买点 TRX"
 
-假设你现在对 AI 下达了一句最简单的指令："帮我用 50 USDT 买点 TRX。"
+> 用 wallet-cli 在主网上把 50 USDT 换成 TRX，先给我看预览。
 
-**❌ 如果是普通的 AI：**
-
-它听到指令，可能直接给你生成一段漏洞百出的代码，或者盲目去链上碰运气。结果往往是**"砰"的一声，交易失败**。然后给你弹出一长串看不懂的英文报错（比如 `transfer amount exceeds allowance`）。
-
-为什么？因为在 Web3 的世界里，花 USDT 之前必须先进行**"授权（Approve）"**。普通的 AI 空有智商却没有"行业常识"，漏掉前置步骤直接宕机，留下你一脸懵。
-
-**✅ 如果是搭载了 BANK OF AI SKILLS 的专属 AI：**
-
-它接到指令后，不仅会执行，还会自动在后台跑一遍"标准作业流程"。你的体验会是这样的：
-
-1. **自动查账：** "老板，看过了，您的钱包里有 100 USDT，余额充足。"
-2. **前置排雷：** "您给 Permit2 的 USDT 授权额度不够这次兑换——兑换会在成交前自动补发这笔授权。"
-3. **精准报价：** "按最新价格，50 USDT 约可兑换 350 TRX，我已经帮您设置好 1% 的防夹滑点。是否现在买入？"
-
-在这个场景里，你只说了一句话，而 Skill 默默在后台帮你兜底了"确认余额够付 → 校验交易对与滑点 → 拉取最新报价 → 把账单摊给你看并等你确认"这一整套步骤，其中给 Permit2 的 TRC-20 授权（当前额度不够时，按本次兑换金额授权）由底层 CLI 自动完成。这就是**"普通聊天 AI"和"专业 Web3 管家"**之间最直观的降维打击。
+1. 助手运行 `wallet-cli sunswap swap USDT TRX 50 --network mainnet --dry-run -o json`。CLI 检查输入代币余额，并返回本次兑换的预期到账量和最低到账量。默认滑点容忍度为 0.5%。
+2. 对这笔通过路由器执行的兑换，CLI 会检查 USDT 给 Permit2 的授权额度。如果额度不足，预览会列出需授权的金额，本例为 50 USDT。
+3. 助手展示网络、金额、最低到账量和所需授权，等你确认后再执行。若要锁定一个最低到账量，可以用 `--min-out` 指定，以 TRX 的最小单位 SUN 表示。[Wallet CLI 命令参考](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)
 
 ---
 
-## 🛡️ 使用 Skills 交易，你的资产绝对安全
+## 🛡️ 使用钱包时的授权与确认 {#️-使用-skills-交易你的资产绝对安全}
 
 **"Skills 会越权动用我的资金吗？"**
-不会。所有涉及花钱的操作都内置了**拦截确认机制**——AI 会先暂停，把完整的"账单"摊开给你看（要花多少、转到哪里、走哪条链、预估手续费），**你不亲口说"好"，它绝不动手**。就像一个尽职的助理，每笔报销单都要你签字才能走流程。
+主网转账和交易前，`wallet-cli` Skill 会展示预览并请你确认。在 Nile 和 Shasta，明确的请求即可授权一次普通转账。修改账户权限等高风险操作在任何网络上都需要确认。[Skill 目录](./BANKOFAISkill.md#wallet-cli)
 
 **"装了一堆 Skills，系统响应会不会变慢？"**
-不会。Skills 采用**按需唤醒的轻量级架构**——AI 启动时只加载技能的"目录"（就像翻了一下书架上的标签），只有你真正用到某个技能时才会读取完整内容。装几百个 Skills，照样飞快。
+支持按需加载的客户端先读取 Skill 的名称和描述，在选用时才加载完整指引。启动开销取决于客户端和已安装的 Skill 数量。
 
 ---
 
@@ -65,12 +38,12 @@
 
 | 技能 | 一句话能干嘛 | 试试这句话 |
 | :-- | :-- | :-- |
-| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | 独立的 TRON 钱包工具箱——转账、质押、投票、合约、签名、链上查询，走锁定版 `wallet-cli` npm 包；Agent 执行时密码只经 stdin，钱包管理仅限人工 | "用 wallet-cli 查我在 Nile 上的余额和质押状态" |
+| 🧰 [wallet-cli](./BANKOFAISkill.md#wallet-cli) | 通过锁定版 `wallet-cli` npm 包执行 TRON 转账、质押、投票、合约调用、签名、链上查询和 SunSwap、SunPump 操作。软件账户签名时，Agent 通过 `--password-stdin` 传入钱包密码。Ledger 签名需在设备上确认。`import`（含全部子命令）、`backup`、`delete` 和 `change-password` 须由你本人执行。 | "用 wallet-cli 查我在 Nile 上的余额和质押状态" |
 | 💱 [sunswap](./BANKOFAISkill.md#sunswap)<br/>`sunswap-dex-trading` | 查价格、比报价、一键换币 | "100 USDT 在 SunSwap 能换多少 TRX？" |
 | 🚀 [sunpump-agent-skill](./BANKOFAISkill.md#sunpump-agent-skill)<br/>`sunpump-meme-token-toolkit` | 一句话发 meme 币、SunPump 买卖与行情（仅 TRON 主网；发币无需钱包） | "帮我在 SunPump 上发一个 meme 币" |
-| 📈 [sunperp-skill](./BANKOFAISkill.md#sunperp-skill)<br/>`sunperp-perpetual-futures-trading` | SunPerp 永续合约看行情、开平仓；内置风控：≤20 倍杠杆、强制止损 | "开一张 5 倍多单，亏 5% 自动止损" |
-| 🕵️ [tronscan-skill](./BANKOFAISkill.md#tronscan-skill)<br/>`tronscan-data-lookup` | 查账户、交易、代币安全；纯查询零风险、不花钱 | "查查这个币有没有被庄家控盘" |
-| 💵 [usdd-skill](./BANKOFAISkill.md#usdd-skill)<br/>`usdd-just-protocol` | PSM 1:1 兑换 USDT↔USDD（现零手续费）、查金库（CDP）仓位 | "用 1000 USDT 通过 PSM 换成 USDD" |
+| 📈 [sunperp-skill](./BANKOFAISkill.md#sunperp-skill)<br/>`sunperp-perpetual-futures-trading` | 查询行情、开平仓。通过 Skill 调整杠杆时，默认最多可设为 20 倍。开仓单默认要求止损。 | “开一张 5 倍多单，止损触发价设在参考价下方 5%” |
+| 🕵️ [tronscan-skill](./BANKOFAISkill.md#tronscan-skill)<br/>`tronscan-data-lookup` | 查询主网账户、交易和代币持有人分布 | “这个代币的前十大地址各持有多少？” |
+| 💵 [usdd-skill](./BANKOFAISkill.md#usdd-skill)<br/>`usdd-just-protocol` | 查询主网 PSM 费率、兑换 USDT 和 USDD、查看金库（CDP）仓位 | “先查 PSM 费率，再预览卖出 1000 USDT 换 USDD” |
 
 ---
 
@@ -78,7 +51,7 @@
 
 - **👶 我是链上小白：** 太好了！你再也不用去学怎么看复杂的 K 线图、怎么算滑点和 Gas 费了。直接用大白话提要求，AI 把处理好的结果直接喂给你。
 - **🕴️ 我是交易老手：** 盯盘太累？让 AI 帮你批量监控数据、计算收益率，省下大把精力。你只需专注策略，把枯燥的执行全扔给 AI。
-- **🍉 我只是想吃瓜玩玩：** 完全没问题！[tronscan-skill](./BANKOFAISkill.md#tronscan-skill) 等纯读取技能 100% 免费，不用连钱包也能畅通无阻，零风险体验 Web3 魔法。
+- **🍉 我只想看看链上数据。** 输入公开地址即可查余额、交易记录和代币持有人，无需连接钱包。[TronScan Skill](./BANKOFAISkill.md#tronscan-skill)
 
 ---
 

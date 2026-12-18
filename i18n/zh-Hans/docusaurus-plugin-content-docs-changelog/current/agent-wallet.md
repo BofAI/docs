@@ -8,6 +8,21 @@ description: 'Agent Wallet 的版本发布记录。'
 Agent Wallet 的版本发布记录。
 
 <div className="changelog-entry">
+<div className="changelog-date">2026-11-26</div>
+<div className="changelog-body">
+
+### Agent Wallet 3.1.0 源码与 npm 发布状态
+
+<div className="changelog-tags"><span className="changelog-tag">Docs</span><span className="changelog-tag">Agent Wallet</span></div>
+
+- 3.1.0 源码已合入 `main`。npm `latest` 为 3.0.0，`beta` 为 3.1.0-beta.1。
+- SDK 指南补充 3.1 的 Node.js 版本要求、自定义 `WalletCliClient.run` Schema 的原生 Zod 4 迁移，以及所有公开入口的 ESM 和 CommonJS 类型声明。
+- 最新源码也升级了测试工具链，并为传递依赖配置 pnpm 覆盖。参见 [SDK 安装与迁移指南](/zh-Hans/Agent-Wallet/Developer/SDK-Guide/#upgrade-sdk-to-31)。
+
+</div>
+</div>
+
+<div className="changelog-entry">
 <div className="changelog-date">2026-10-27</div>
 <div className="changelog-body">
 
@@ -15,8 +30,8 @@ Agent Wallet 的版本发布记录。
 
 <div className="changelog-tags"><span className="changelog-tag">文档</span><span className="changelog-tag">修复</span></div>
 
-- **SDK 指南**——列出 `WalletCliExecutionError` / `WalletCliUsageError` 的 `code`（`capability_missing`、`network_mismatch`、`timeout` 等）以及 wallet-cli 自身错误码会原样透传；`wallet_cli` 的 chainId 不一致抛 `SigningError`；`signAndBroadcast()` 在广播超时或 `wait` 期限到时返回 `{ txId, stage: 'timeout' }`，只在广播后查询状态失败时抛 `WalletCliSubmittedTransactionError`；`/advanced` 的导出列表补全。
-- **CLI 参考**——`privy` 自动化需同时传 `--app-id` 和 `--app-secret-exec`，否则复用或 secret 提示会以退出码 1 结束；`-g/--generate` 会被解析但被忽略；说明了 `wallets_config.json` 的结构。
+- **SDK 指南**补充了 `WalletCliExecutionError` 和 `WalletCliUsageError` 的错误码（包括 `capability_missing`、`network_mismatch`、`timeout`）、wallet-cli 错误码的透传规则、EVM 链 ID 不匹配时的 `SigningError` 和 `/advanced` 导出列表。广播超时时，`signAndBroadcast()` 能取回交易 ID 就返回 `{ txId, stage: 'timeout' }`，否则抛出原超时错误。SDK 轮询到达截止时间也会返回超时结果。广播后查询状态失败会抛出 `WalletCliSubmittedTransactionError`。
+- **CLI 参考** 说明了 `privy` 非交互配置所需的新 Agent Wallet ID（`-w`）、`--app-id`、`--privy-wallet-id` 和应用密钥。建议使用 `--app-secret-exec`，避免通过 `--app-secret` 将密钥写入命令行参数。文档还介绍了 `wallets_config.json` 的结构，并说明 CLI 会解析但忽略 `-g/--generate`。
 
 👉 [SDK 接入指南](/zh-Hans/Agent-Wallet/Developer/SDK-Guide/) · [CLI 命令行手册](/zh-Hans/Agent-Wallet/Developer/CLI-Reference/)
 
@@ -32,7 +47,7 @@ Agent Wallet 的版本发布记录。
 <div className="changelog-tags"><span className="changelog-tag">文档</span><span className="changelog-tag">破坏性变更</span></div>
 
 - **按 3.0.0 重写**——所有页面改为对应 `@bankofai/agent-wallet` 3.0.0。钱包类型为 `wallet_cli`（推荐）、`privy` 和 `raw_secret`。`local_secure`、主密码、`AGENT_WALLET_PASSWORD`、`runtime_secrets.json`，以及 `init`、`change-password`、`sign msg` 命令都已不存在。参见[从 2.x 升级](/zh-Hans/Agent-Wallet/FAQ/#upgrade-from-2x)。
-- **凭据**——wallet-cli 与 Privy 的密钥建议由 exec 脚本提供（`--cli-password-exec`、`--app-secret-exec`；也接受直接传入 `--app-secret`，但会以明文保存），3.x 没有密码环境变量。环境变量兜底只读取 `AGENT_WALLET_PRIVATE_KEY` / `AGENT_WALLET_MNEMONIC`，2.x 的 `TRON_PRIVATE_KEY` 等别名不再读取。
+- **凭据。** 建议用 `--cli-password-exec` 和 `--app-secret-exec` 获取 wallet-cli 和 Privy 的凭据。直接传入的 `--app-secret` 会以明文保存。Agent Wallet 3.x 没有密码环境变量。SDK 回退到环境变量时会读取 `AGENT_WALLET_PRIVATE_KEY` 或 `AGENT_WALLET_MNEMONIC`。使用助记词时还会读取可选的 `AGENT_WALLET_MNEMONIC_ACCOUNT_INDEX`（默认 `0`）。2.x 的 `TRON_PRIVATE_KEY` 等别名不再读取。
 - **网络标识必须精确**——`-n` / `network` 只接受规范的 CAIP-2 字符串，如 `tron:728126428`、`tron:3448148188`、`eip155:56`；`tron:nile` 这类别名和十六进制 TRON ID 会被拒绝。
 - **签名结果**——`signTransaction()` 返回带 `family` 字段的 `SignedTransactionArtifact`，不再是字符串，Cookbook 示例按它分支处理。`signMessage` 已移除。
 - **只提供 TypeScript**——删除了 Python 标签页。PyPI 上的 `bankofai-agent-wallet` 停在 2.4.0，沿用 2.x 模型。
@@ -132,7 +147,7 @@ Agent Wallet 的版本发布记录。
 <div className="changelog-tags"><span className="changelog-tag">新增</span><span className="changelog-tag">安全</span></div>
 
 - 发布开发者文档三件套：**CLI 参考**、**SDK 指南**、**SDK Cookbook**。
-- **安全修复**：早期配置文档里用了 `echo $AGENT_WALLET_PASSWORD`，这会把钱包密码直接打印到终端，并留在 shell 历史里。相关示例已全部删除。如果你照旧文档操作过，建议清理 shell 历史并更换密码。
+- 配置示例已移除 `echo $AGENT_WALLET_PASSWORD`。这条命令会把密码显示在终端，终端会话记录可能保留输出。Bash 和 Zsh 的命令历史通常保存带变量名的原命令。如果在 `export` 等命令中直接键入密码，明文也可能留在历史里。如果他人能看到这些明文记录，请更换密码。
 
 </div>
 </div>

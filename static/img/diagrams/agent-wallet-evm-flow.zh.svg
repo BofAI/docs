@@ -27,11 +27,11 @@
   <rect x="0.5" y="0.5" width="879" height="444" rx="14" fill="none" stroke="#1e293b"/>
   <circle cx="28" cy="33" r="6" fill="#a78bfa"/>
   <text x="46" y="39" fill="#f8fafc" font-size="17" font-weight="700">EVM 转账 —— Agent-wallet 在哪一步</text>
-  <text x="46" y="60" fill="#94a3b8" font-size="11">BSC / Ethereum / Polygon / Base —— 只需替换 RPC_URL 与 CHAIN_ID。</text>
+  <text x="46" y="60" fill="#94a3b8" font-size="11">使用本机 wallet_cli 钱包在 BSC 测试网上发送 BNB。</text>
   <rect x="170" y="88" width="540" height="55" rx="8" fill="#0f172a"/>
   <rect x="170" y="88" width="540" height="55" rx="8" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="440.0" y="113" fill="#f8fafc" font-size="13" font-weight="600" text-anchor="middle">RPC — 构造</text>
-  <text x="440.0" y="132" fill="#94a3b8" font-size="10" text-anchor="middle">查询 nonce / gas / chainId，自行组装交易对象</text>
+  <text x="440.0" y="132" fill="#94a3b8" font-size="10" text-anchor="middle">核对链 ID，查询 pending nonce，并估算 gas</text>
   <circle cx="150" cy="108" r="13" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="150" y="112" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">1</text>
   <text x="724" y="112" fill="#fbbf24" font-size="10" font-weight="600">网络</text>
@@ -49,7 +49,7 @@
   <rect x="170" y="278" width="540" height="55" rx="8" fill="#0f172a"/>
   <rect x="170" y="278" width="540" height="55" rx="8" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="440.0" y="303" fill="#f8fafc" font-size="13" font-weight="600" text-anchor="middle">RPC — sendRawTransaction</text>
-  <text x="440.0" y="322" fill="#94a3b8" font-size="10" text-anchor="middle">将已签名交易广播到网络</text>
+  <text x="440.0" y="322" fill="#94a3b8" font-size="10" text-anchor="middle">广播后按原交易哈希查询回执，确认执行成功</text>
   <circle cx="150" cy="298" r="13" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="150" y="302" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">3</text>
   <text x="724" y="302" fill="#fbbf24" font-size="10" font-weight="600">网络</text>

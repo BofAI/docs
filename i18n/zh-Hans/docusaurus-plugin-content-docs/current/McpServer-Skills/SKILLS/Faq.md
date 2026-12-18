@@ -12,7 +12,7 @@
 
 ### AI 说"找不到技能"，或者回答牛头不对马嘴
 
-直接告诉 AI 去哪里读取技能文件：
+让 AI 读取已安装的 `SKILL.md`。下例使用全局共享目录，请按实际安装路径替换。
 
 ```
 请阅读 ~/.agents/skills/sunswap-dex-trading/SKILL.md，帮我查一下 TRX 当前的价格。
@@ -22,9 +22,9 @@
 
 如果这样也不管用，按顺序排查：
 
-1. 技能目录存在吗？在终端（黑框框）运行 `ls ~/.agents/skills`，看看有没有对应的文件夹。
-2. 依赖装了吗？进到技能目录运行 `npm install`（比如 `cd ~/.agents/skills/tronscan-data-lookup && npm install`）。
-3. 密码配了吗？参考下方 [怎么配置密码和密钥？](#怎么配置密码和密钥)。
+1. 如果使用 `npx skills` 安装，用户级安装运行 `npx skills@1.7.4 list -g`，项目级安装则省略 `-g`。如果列表里有该 Skill，在安装完成时为当前客户端列出的目录中打开 `SKILL.md`。
+2. 检查当前 Skill 依赖的工具。上面的 SunSwap 查价示例需要 `sun --version` 显示 `1.2.2`。SunPump 使用同一版本。SunPerp、TronScan 和 USDD 需要分别在安装目录运行 `npm install`。[Skills 快速入门](./QuickStart.md)
+3. SunSwap 查价无需钱包凭据。若执行的是签名或需要 API Key 的操作，请核对对应 Skill 的配置。[凭据配置](#怎么配置密码和密钥)
 
 ### 安装失败了
 
@@ -38,21 +38,13 @@
 
 ### 怎么确认技能安装成功了？
 
-在终端运行：
+列出已安装的 Skill。
 
 ```bash
-ls ~/.agents/skills
+npx skills@1.7.4 list -g
 ```
 
-安装结果以所选版本和 Skill 为准；确认所需 Skill 的 `SKILL.md` 已安装，不使用固定数量判断是否成功。
-
-然后在 AI 对话中验证：
-
-```
-读一下 sunswap 技能，告诉我它能做什么。
-```
-
-AI 能准确描述功能 = 安装成功。
+项目级安装应在项目目录运行 `list`，省略 `-g`。确认目标目录中存在 `SKILL.md`，再在对应客户端运行一个只读示例，例如让 SunSwap Skill 查询 TRX 报价。如果用 wallet-cli 专用脚本安装到 Codex，请直接检查 `~/.codex/skills/wallet-cli/SKILL.md`。使用了 `--skills-dir` 时检查脚本打印的路径。即使文件存在，默认配置下 `skills@1.7.4 list -g` 也可能返回空列表。如果两份 Codex 副本都存在，`npx skills@1.7.4 remove wallet-cli -g` 会移除 `~/.agents/skills` 下的副本，专用脚本安装的副本仍在原处。
 
 ---
 
@@ -60,51 +52,45 @@ AI 能准确描述功能 = 安装成功。
 
 ### AI 会偷偷把我的钱转走吗？
 
-**不会。** 所有涉及花钱的操作，AI 都会先暂停，把完整的"账单"摊开给你看——要花多少、转到哪里、走哪条链、预估手续费是多少。**你不亲口说"好"，它绝不动手。**
+主网转账前，`wallet-cli` Skill 会展示网络、收款地址、金额和预估手续费，等你确认后再执行。在 Nile 或 Shasta 上，明确的请求即可授权一次普通转账，无需再次确认。
 
 另外建议：用一个专门的钱包，只放你打算交易的资金。别把全部身家放进去——就像你不会带着所有积蓄去菜市场一样。
 
 ### 私钥泄露了怎么办？
 
-**先别慌，看看你用的是什么网络：**
+先停用泄露的私钥。同一私钥在 Nile、Shasta 和 TRON 主网上生成相同的地址。即使你只记得在 Nile 用过，也要检查该地址在主网和用过的测试网上的情况。[TRON 账户与密钥](https://developers.tron.network/docs/account)
 
-如果你一直在用 **Nile 测试网**（我们强烈推荐新手这样做），那恭喜你——测试网里的"钱"是免费的游戏币，丢了就丢了，重新申请一个钱包就行，零损失。
-
-如果是**主网**私钥泄露了，需要立即行动：
-
-1. 停止使用当前 AI 工具。
-2. 创建一个新钱包。
-3. 把旧钱包里的所有资产转到新钱包。
-4. 更新你的配置，指向新的密钥。
-5. 去各个协议（SunSwap、SunPerp 等）撤销旧钱包的授权。
+1. 核查余额，并检查哪些账户把该地址列为 Owner 或 Active 权限的签名地址，包括多签账户。
+2. 在可信设备上用全新密钥创建钱包，把你能用泄露私钥支配的资产转到新钱包。涉及共管账户时，与其他签名人协调替换泄露的密钥，确保更换后仍能达到签名阈值。[TRON 账户权限](https://developers.tron.network/docs/multi-signature)
+3. 更新 Skills 使用的钱包和已保存的收款地址，在所有网络上停用旧私钥。
 
 :::tip 预防胜于补救
-从一开始就使用 [wallet-cli](/zh-Hans/wallet-cli/quickstart/) 替代明文私钥。wallet-cli 把密钥存放在本地 keystore 里，由主密码保护——就算有人偷看到你的环境变量，没有主密码也用不了这些密钥。两把锁同时被破的概率极低。
+主网和测试网应分别使用独立密钥。wallet-cli 将私钥保存在本地密钥库中，由主密码保护。[Wallet CLI 快速入门](/zh-Hans/wallet-cli/quickstart/)
 :::
 
-### 为什么每笔交易 AI 都要问我确认？
+### 收到确认请求时要核对什么？ {#为什么每笔交易-ai-都要问我确认}
 
-这是故意设计的安全机制。AI 每次要花你的钱之前，都会把所有细节列出来让你检查：要做什么操作、涉及哪些代币和金额、走哪条链、预估要花多少手续费。
-
-**这是你在真金白银动之前的最后一道安全门。别跳过它。**
+核对网络、签名账户、收款地址或目标合约、金额、手续费和代币授权是否与请求一致。修改账户权限等高风险操作，在任何网络上都需要由 `wallet-cli` Skill 请求确认。
 
 ### 怎么切换测试网和主网？
 
-直接告诉 AI：
+在请求里写明 Skill 和网络。例如，独立 SunSwap Skill 通过 `sun-cli` 支持在 Nile 换币。
 
 ```
-在 Nile 测试网上帮我把 100 TRX 兑换成 USDT。
+用独立 SunSwap Skill 查询在 Nile 上将 100 TRX 兑换成 USDT 的报价。
 ```
 
-AI 会自动切换到测试网操作。**强烈建议每次新操作都先在测试网跑一遍**——测试网用的是免费游戏币，怎么折腾都不亏。
+在 `sun-cli` 1.2.2 中，`--network nile` 会让 `swap:quote` 使用 Nile 的报价路由。`pool list` 和 `pool top-apy` 在主网和 Nile 上都访问同一个 SUN 数据接口，请求中没有网络参数，因此不能根据这些结果判断哪些池子部署在 Nile。
+
+如果使用 `wallet-cli` Skill，它的 `sunswap swap` 命令仅支持主网。转账和 SunSwap V2/V3/V4 流动性操作可以在 Nile 测试。
+
+独立的 TronScan Skill 查询主网。要核对 Nile 交易，把 `TX_ID` 设为交易 ID，再运行 `wallet-cli tx info --txid "$TX_ID" --network tron:3448148188 -o json`。查询 Shasta 时，将网络参数换成 `tron:2494104990`。
 
 ### 报价和实际成交价为什么有差异？
 
-因为区块链不会在你看报价的时候暂停。从看到报价到点确认执行，可能过了几秒到几十秒，这段时间内价格可能发生变化。
+报价反映查询时的兑换路线和价格，链上成交时价格可能已经变化。`wallet-cli sunswap swap` 默认按当次报价和 0.5% 滑点计算最低到账量。主网执行前用 `--dry-run` 查看预计到账量、最低到账量和所需授权。
 
-AI 的应对策略是：先给你看报价，你确认后在实际提交前会重新获取最新价格，并用"滑点保护"确保你不会拿到一个差得离谱的价格。
-
-如果市场剧烈波动导致交易失败，可以适当放宽容忍度："帮我兑换 100 TRX 为 USDT，滑点设 1%。"
+如果要求至少收到某个固定数额，预览和执行时使用相同的 `--min-out`，单位为输出代币的最小单位。报价低于该值时，CLI 返回 `slippage_exceeded`。更改最低到账量或放宽滑点需要重新预览并确认。[Wallet CLI 命令参考](/zh-Hans/wallet-cli/command-reference/#tron-transaction-execution)
 
 ---
 
@@ -116,7 +102,7 @@ AI 的应对策略是：先给你看报价，你确认后在实际提交前会�
 
 ### 哪些 AI 工具能用这些技能？
 
-安装器覆盖了相当广的一批编程助手与 AI 客户端——Claude Code、Cursor、Codex、Cline、Gemini CLI、Amp、Zed 等等——对有独立技能目录的工具建立软链接，没有的则直接复制文件。OpenClaw 一键安装器处于暂停维护状态，不作为新用户推荐入口。任何能读取本地技能文件的 AI 助手也都能用：让它读 `~/.agents/skills/<技能名>/SKILL.md` 即可。
+Skills 1.7.4 安装到单个客户端时会直接复制文件。默认配置下，全局安装到 Codex 的路径为 `~/.agents/skills`，Claude Code 为 `~/.claude/skills`。同时安装到使用不同目录的客户端时，可以通过软链接共享一份文件，也可用 `--copy` 分别复制。在同一安装范围内，`skills list` 会将同名 Skill 合并为一条记录，仅显示一个路径。如果为多个客户端分别安装了副本，请使用安装完成时为目标客户端列出的目录。独立的 OpenClaw 一键安装器已暂停维护。
 
 ---
 
@@ -124,25 +110,22 @@ AI 的应对策略是：先给你看报价，你确认后在实际提交前会�
 
 ### 我能修改技能的规则吗？
 
-当然可以。技能就是你电脑上的普通文件夹，随便改。
-
-比如你觉得 AI 做合约时 20 倍杠杆还是太高了，打开 `~/.agents/skills/sunperp-perpetual-futures-trading/resources/sunperp_config.json`，把数字改小就行——你的 AI，规矩由你定。
+要调低 SunPerp 默认的 20 倍杠杆上限，请在当前客户端的 SunPerp 安装目录中修改 `resources/sunperp_config.json` 的 `safety.max_leverage`。脚本会在请求调整杠杆时检查这个上限。要确认交易所已设置的杠杆，请用 `position.js get_leverage` 按合约代码和保证金模式查询。
 
 ### 怎么卸载或更新？
 
-**卸载：** 删掉文件夹就行。
+**卸载指定 Skill。** 如果用 `npx skills` 全局安装了 SunSwap，请在终端运行以下命令。它会移除该范围内各客户端的同名 Skill，同时清理安装工具管理的链接和安装记录。项目级安装请在对应项目目录执行，两条命令都省略 `-g`。
 
 ```bash
-rm -rf ~/.agents/skills/sunswap-dex-trading
+npx skills@1.7.4 remove sunswap-dex-trading -g
+npx skills@1.7.4 list -g
 ```
 
-**更新：** 重新运行安装命令（保留 `-g`，更新的才是全局那份），并在弹出的列表里选中要更新的技能，它们会按 `main` 分支上的最新稳定版重新安装。重装会替换所选技能的整个目录，之后请在 SunPerp、TronScan、USDD 的目录里重新运行 `npm install`。
+**更新指定 Skill。** 从稳定分支重新安装，并使用原来的客户端和安装范围。下面以 Claude Code 的 SunSwap 为例。重装前先保存需要保留的本地修改。更新 SunPerp、TronScan 或 USDD 后，请在更新后的 Skill 目录重新运行 `npm install`。
 
 ```bash
-npx skills add https://github.com/BofAI/skills/tree/main -g
+npx --yes skills@1.7.4 add https://github.com/BofAI/skills/tree/main --skill "SunSwap DEX Trading" -a claude-code -g -y
 ```
-
-不要加 `-y`：它会连"安装到哪些 Agent"这一步也跳过，skills CLI 会把 Skill 装进本机检测到的所有 Agent（加上通用目录）并覆盖已有副本；一个 Agent 都没检测到时则装进它认识的全部 79 个 Agent（skills 1.7.4）。只装到某个 Agent、跳过选择 Agent 这一步，用 `-a <agent>`，例如 `-a claude-code`；选择技能和 `Proceed with installation?` 仍会询问。输出里的 `✗ … does not support global skill installation` 指的是没有全局 Skill 目录的 Agent，其余 Agent 均正常安装。
 
 ---
 
@@ -150,12 +133,8 @@ npx skills add https://github.com/BofAI/skills/tree/main -g
 
 ### "技能"和"工具箱"到底什么关系？
 
-一句话：**工具箱给 AI 干活的能力，技能教 AI 怎么干活。**
-
-工具箱（MCP Server）提供单个能力——比如"查余额"、"发转账"。技能（Skill）教 AI 怎么把这些能力串起来完成一个完整任务——比如"换币"需要先查余额、再看报价、确认价格、最后执行交易。技能定义了这个流程。
-
-打个比方：工具箱 = 菜刀、锅、灶台。技能 = 菜谱。
+MCP Server 向已连接的客户端提供可调用的工具。每个 BANK OF AI Skill 则说明自己的操作流程。例如，独立的 SunSwap Skill 用 `sun swap:quote` 查询报价，TronScan Skill 运行随包提供的 Node.js 脚本。这两种查询都可以独立于 MCP Server 运行。[查看各 Skill 的依赖](./QuickStart.md)
 
 ### 装了一堆技能会不会变卡？
 
-不会。AI 启动时只加载技能的"目录"（就像翻了一下书架上的标签），只有你真正用到某个技能时才会读取完整内容。装几百个技能，照样飞快。
+支持按需加载的客户端先读取 Skill 的名称和描述，选用时再读取完整指引。启动开销取决于所用客户端和已安装的 Skill 数量。

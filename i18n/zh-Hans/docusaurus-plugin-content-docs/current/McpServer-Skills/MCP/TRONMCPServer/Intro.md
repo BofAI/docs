@@ -1,6 +1,6 @@
 # 简介
 
-> **版本状态（2026-11-12）**：本次核对的源码 tag 为 **v1.1.11**，npm `latest` 仍为 **1.1.7**。v1.1.11 将 TronWeb 升级为 6.5.2，保留 v1.1.10 引入的按部署覆盖主网 RPC 配置与 TronGrid 凭据转发限制，以及 v1.1.9 的依赖修复、工具输入限制和 HTTP、Docker 边界。需要这些更新时，请按[本地部署文档](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#方式-b从源码克隆)使用源码方式。
+> **版本状态（2026-12-17）**。npm `latest` 为 **1.1.7**。源码标签 **v1.1.11** 使用 TronWeb 6.5.2，包含主网 RPC 覆盖配置、TronGrid 凭据转发限制，以及工具输入、HTTP 和 Docker 的限制。该标签之后的 `main` 分支默认以只读模式启动 Streamable HTTP。开启 HTTP 写入须显式指定 `--allow-write`、配置 `MCP_HTTP_WRITE_TOKEN` 并随请求发送 Bearer 令牌。[标签版部署](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#方式-b从源码克隆) · [main 分支的 HTTP 写入配置](/zh-Hans/McpServer-Skills/MCP/TRONMCPServer/LocalPrivatizedDeployment/#unreleased-http-write)。
 
 ## TRON MCP Server 是什么？
 
@@ -25,7 +25,7 @@ TRON MCP Server 覆盖了 TRON 区块链上几乎所有常见操作，从只读�
 
 | 能力 | 描述 | 你可以这样说 |
 | :--- | :--- | :--- |
-| **余额查询** | 查询 TRX 或任意 TRC20 代币余额 | "这个地址有多少 USDT？" |
+| **余额查询** | 查询 TRX 和 TRC20 代币余额 | "这个地址有多少 USDT？" |
 | **转账操作** | 向指定地址发送 TRX 或 TRC20 代币 | "向 TXyz... 转 100 TRX" |
 | **智能合约** | 读取、写入、部署和调试智能合约 | "调用这个合约的 balanceOf 方法" |
 | **交易查询** | 查看交易详情、状态和资源消耗 | "查一下这个交易哈希的状态" |
@@ -46,18 +46,18 @@ TRON MCP Server 覆盖了 TRON 区块链上几乎所有常见操作，从只读�
 
 **[官方云服务](./OfficialServerAccess.md)** — 适合快速体验和数据查询。不需要安装任何东西，在 AI 客户端的配置中加一行服务地址就能开始使用。但云服务只提供**只读**能力，不支持转账、合约写入等操作。
 
-**[本地私有化部署](./LocalPrivatizedDeployment.md)** — 适合需要完整功能的用户。在你自己的机器上运行 TRON MCP Server，配置钱包后即可解锁全部读写能力。私钥完全在本地管理，不会上传到任何远程服务。
+**本地私有化部署**支持使用已配置的 Agent Wallet 签名转账。使用 stdio 时，移除 `--readonly` 即可启用写工具。使用 HTTP 时，请按[指定提交和写入配置](./LocalPrivatizedDeployment.md#unreleased-http-write)启动服务。该版本要求设置 `MCP_HTTP_WRITE_TOKEN`、传入 `--allow-write`，并在每次 `POST /mcp` 时发送匹配的 Bearer 令牌。npm 1.1.7 和源码标签 v1.1.11 都不校验该令牌。
 
-两者的核心区别归结为一点：**是否需要签名交易**。
+本地部署使用的 Agent Wallet 2.4.0 支持本机和远程签名。使用 `local_secure` 或私钥环境变量时在本机签名。使用 Privy 的 TRON 钱包时，由 Privy 签署交易摘要。
 
 | 对比项 | 官方云服务 | 本地私有化部署 |
 | :--- | :--- | :--- |
-| **功能范围** | 仅读取（查询） | 完整功能（读取 + 写入） |
-| **上手难度** | 加一条配置即可 | 需配置 Agent Wallet |
-| **是否需要钱包** | 不需要 | 需要（Agent Wallet，写入操作必须） |
-| **转账/合约写入** | 不支持 | 支持 |
+| **功能范围** | 仅读取（查询） | 可选只读或写入模式 |
+| **上手难度** | 添加服务地址 | 在本机启动服务 |
+| **是否需要钱包** | 查询公开数据无需钱包。 | 公开链上查询无需钱包。查看签名地址或签名时需要已配置的钱包。 |
+| **转账/合约写入** | 不支持 | 需启用写入并配置签名钱包 |
 | **适合场景** | 快速查询、入门体验 | 开发调试、自动化交易 |
-| **安全性** | 高（无私钥暴露风险） | 取决于你的密钥管理方式 |
+| **密钥使用** | 查询公开数据时提供地址或交易 ID 即可。 | 使用已配置的签名钱包签署交易。 |
 
 :::tip 不确定选哪个？
 如果你只是想试一试，或者日常只需要查询链上数据，从[官方云服务](./OfficialServerAccess.md)开始就好，1 分钟即可接入。等到需要转账或合约写入时，再切换到[本地私有化部署](./LocalPrivatizedDeployment.md)。

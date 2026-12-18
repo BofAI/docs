@@ -502,7 +502,7 @@ Totally get it! You were just browsing during installation and pressed Enter to 
 | Key Name | What's It For? | Where to Get It for Free? |
 | :--- | :--- | :--- |
 | `TRONGRID_API_KEY` | Express lane for the TRON toolbox — without it you'll be throttled | Register for free at [trongrid.io](https://www.trongrid.io/) |
-| `TRONSCAN_API_KEY` | Optional for the TronScan Data Lookup skill — without it the skill goes through the BofAI proxy `ts.bankofai.io`; your own key gives higher rate limits | Apply for free at [tronscan.org](https://tronscan.org/#/myaccount/apiKeys) |
+| `TRONSCAN_API_KEY` | Set this key to query TRC20 transfer history directly through TronScan. Without a key, the TronScan Data Lookup skill uses the BofAI proxy `ts.bankofai.io`, which currently returns HTTP 404 for this endpoint. | Apply for free at [tronscan.org](https://tronscan.org/#/myaccount/apiKeys) |
 | `BANKOFAI_API_KEY` | Used for topping up or checking balance on BANK OF AI | Get it after logging in at [chat.bankofai.io/key](https://chat.bankofai.io/key) |
 
 
@@ -553,7 +553,7 @@ If you have this key, simply copy and run the following command in the terminal 
 <TabItem value="mac" label="Linux / macOS" default>
 
 ```bash
-mkdir -p ~/.mcporter && echo '{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.ainft.com"}' > ~/.mcporter/bankofai-config.json
+mkdir -p ~/.mcporter && echo '{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.bankofai.io"}' > ~/.mcporter/bankofai-config.json
 chmod 600 ~/.mcporter/bankofai-config.json   # the installer does this too; the file holds your API key
 ```
 
@@ -562,7 +562,8 @@ chmod 600 ~/.mcporter/bankofai-config.json   # the installer does this too; the 
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.mcporter" | Out-Null
-'{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.ainft.com"}' | Out-File -Encoding utf8 "$env:USERPROFILE\.mcporter\bankofai-config.json"
+$configJson = '{"api_key": "paste_your_BANKOFAI_API_KEY_here", "base_url": "https://chat.bankofai.io"}'
+[System.IO.File]::WriteAllText("$env:USERPROFILE\.mcporter\bankofai-config.json", $configJson)
 ```
 
 </TabItem>

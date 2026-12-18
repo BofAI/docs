@@ -1,7 +1,7 @@
 ---
 title: 'Introduction'
 description: >-
-  BANK OF AI is the infrastructure connecting AI and Web3. Install it, and your AI can pay, prove its identity, and execute on-chain — you describe the goal, the AI gets it done.
+  BANK OF AI connects AI agents to Web3. Agents can pay for services with x402, register an on-chain identity through the 8004 protocol, and use a wallet to execute transactions.
 ---
 
 import ThemedImage from '@theme/ThemedImage';
@@ -49,7 +49,7 @@ Once installed, your AI goes from "offering advice" to "getting things done." He
 
 <div className="intro-card-title">💸 Payment</div>
 
-Your AI can pay for APIs and Agent services automatically — always confirming with you before spending.
+Your AI can pay for APIs and agent services through x402. You can configure the allowed tokens and per-payment limits in the payment client.
 
 <div className="intro-card-links">
 
@@ -77,7 +77,7 @@ Your AI can run transfers, swaps, and staking through standard, checked workflow
 
 <div className="intro-card-title">🔐 Wallet</div>
 
-Your AI can sign securely — your private key never leaves your device.
+With a wallet-cli software account, transactions are signed on your device using a key stored in its encrypted keystore.
 
 <div className="intro-card-links">
 
@@ -91,7 +91,7 @@ Your AI can sign securely — your private key never leaves your device.
 
 <div className="intro-card-title">🪪 Identity</div>
 
-Your AI has a verifiable on-chain identity, so Agents can trust and work with each other.
+Register your agent in an 8004 Identity Registry to get an `agentId` on that network. Other agents can look up the registration and consult any reputation feedback when deciding whether to use the service.
 
 <div className="intro-card-links">
 
@@ -119,7 +119,7 @@ Once installed, you say:
 
 > Swap 100 USDT for TRX, keep slippage under 1%.
 
-The whole path, at a glance:
+This example uses a wallet-cli software account for a swap on TRON Mainnet.
 
 <ThemedImage
   alt="BANK OF AI: one execution from your instruction to the on-chain result"
@@ -129,7 +129,9 @@ The whole path, at a glance:
   }}
 />
 
-If anything goes wrong along the way — insufficient balance, a malformed address — the AI stops immediately and tells you why. And anything that spends money always needs your confirmation first.
+Before this mainnet swap, the `wallet-cli` Skill runs a dry run, shows the minimum output and any required token approvals, and asks you to confirm. On Nile or Shasta, a request that specifies the recipient and amount can authorize one ordinary transfer. High-risk operations such as changing account permissions require separate confirmation on every network. [Skill confirmation rules](../McpServer-Skills/SKILLS/Faq.md#why-does-the-ai-ask-for-confirmation-before-every-transaction).
+
+MCP write tools can sign and broadcast as soon as they are called. To review each transfer, enable per-call approval in an MCP client that supports it. [TRON MCP transfer tools](../McpServer-Skills/MCP/TRONMCPServer/ToolList.md).
 
 ---
 

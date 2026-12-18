@@ -1,3 +1,8 @@
+---
+title: 'Client and Server'
+description: 'How the buyer, resource server, and facilitator verify and settle an x402 payment before the server returns the requested resource.'
+---
+
 import ThemedImage from '@theme/ThemedImage';
 
 # Client and Server
@@ -25,11 +30,11 @@ Clients can take many forms, including:
 
 - **Initiate Requests**: Send the initial HTTP request to the resource server.
 - **Handle Payment Requirements**: Parse the `402 Payment Required` response and extract payment details.
-- **Manage Token Approvals**: Authorize Permit2 (one-time `approve(Permit2)`) for plain ERC-20/TRC-20 tokens; ERC-3009 tokens need no approve. Who broadcasts it differs by chain. **On TRON** the client auto-broadcasts the approve on first payment, paying the Energy itself (with the default `allowanceMode: "auto"`; `"skip"` leaves the approval to your app) — unless the server advertises the `trc20ApprovalResourceSponsoring` extension, in which case the client signs it **without broadcasting** and the facilitator sponsors the Energy/Bandwidth and broadcasts it. Since 2.1.0 this needs the client extension from `@bankofai/x402-tron-extensions` registered with `client.registerExtension(createTrc20ApprovalResourceSponsoringClientExtension(signer))`; without it, a sponsored payment fails with `trc20_approval_client_extension_not_registered` instead of falling back to a client broadcast. **On EVM the client never broadcasts anything**: it either attaches an off-chain EIP-2612 permit signature (when the server advertises `eip2612GasSponsoring`) or a signed, unbroadcast approve transaction for the facilitator to relay (`erc20ApprovalGasSponsoring`), or, with no such extension declared, verification fails with `permit2_allowance_required` and the allowance must be granted once out of band before the first payment. See [SDK Feature Matrix](../sdk-features.md#extensions).
+- **Check the token allowance.** For `exact` and `upto` payments using Permit2, the allowance must cover the quoted amount. On TRON, opening or topping up a `batch-settlement` channel requires allowance for the entire deposit. For example, a 0.10 USDT quote with the default deposit multiplier of five requires 0.50 USDT of allowance when opening the channel. Subsequent vouchers covered by the channel balance need no new token approval. When more is needed, the TRON wallet adapter can submit an approval in `"auto"` mode, or the facilitator can relay a sponsored approval. On EVM, the SDK can attach a signed permit or approval for the facilitator. The official Base USDC `exact` example uses EIP-3009 and needs no Permit2 allowance. EVM `upto` payments use Permit2 even when the token supports EIP-3009. [Wallet approval paths](/x402/core-concepts/wallet/#token-approval)
 - **Prepare Payment Payload**: Construct and sign a payment payload according to server requirements.
 - **Retry with Payment**: Attach the `PAYMENT-SIGNATURE` header and resend the request.
 
-The client **does not** need to maintain any account system, login credentials, or session tokens beyond its wallet. All interactions are **stateless** and fully based on standard HTTP protocols.
+The client sends a signed payment payload with the HTTP request. x402 itself requires no login session with the resource server.
 
 ---
 
@@ -45,24 +50,24 @@ Servers may include:
 
 ### Core Responsibilities
 
-- **Define Payment Requirements**: Respond with HTTP `402 Payment Required` when a request lacks valid payment credentials, detailing payment requirements in the Base64-encoded `PAYMENT-REQUIRED` response header (the body is `{}` by default).
-- **Validate Payment Payload**: Call the Facilitator service to verify the incoming signed payload.
-- **Settle Transactions**: Upon successful validation, submit the transaction via the Facilitator to complete on-chain settlement.
-- **Deliver Resources**: After confirming payment, return the requested resource to the client.
+- **Define payment requirements.** The first unpaid API request receives HTTP `402`. The default JSON body is `{"error":"Payment required"}`. The Base64-encoded `PAYMENT-REQUIRED` header carries the full offer.
+- **Validate the payment.** In the default `exact` flow, the server calls `/verify` before running the handler. With `upfront` or `escrow`, the server calls `/settle` at this point to collect the payment or lock the funds, respectively. For TRON batch vouchers, the server can verify the signature locally using the channel state.
+- **Settle payments.** Follow the selected scheme. For example, TRON `batch-settlement` records voucher charges off-chain and collects them on-chain later.
+- **Deliver resources.** Return the requested resource once the payment flow allows it.
 
-The server **does not** need to manage client identity or maintain session state. Validation and settlement are handled independently for each request through the Facilitator.
+With TRON `batch-settlement`, the resource server tracks the cumulative charge, voucher signature, and any pending request for each channel across HTTP requests. The default in-memory store loses these records when the process restarts. Use persistent storage to retain them across restarts. If multiple server instances serve the same channel, they must share a store that updates each channel atomically.
 
 ---
 
 ## Communication Flow
 
-In the x402 protocol, a typical interaction between client and server proceeds as follows:
+The following steps describe a successful `exact` request using the default `authorization` flow.
 
 1. **Client Initiates Request**: Sends a request for a paid resource to the server.
 2. **Server Requires Payment**: Responds with `402 Payment Required`, including payment details in the `PAYMENT-REQUIRED` header (Base64-encoded).
-3. **Client Submits Payment**: Generates a signature and resends the request with the signed payload in the `PAYMENT-SIGNATURE` header (Base64-encoded).
+3. **Client sends authorization.** The client signs the payload, encodes it as Base64 JSON, and resends the request with the `PAYMENT-SIGNATURE` header.
 4. **Server Validates Payment**: Calls the Facilitator service to verify the received payment payload.
-5. **Server Delivers Resource, then Settles**: Under the default `authorization` payment flow — the flow every built-in scheme declares — the resource server runs its handler first and settles through the Facilitator afterwards, returning the resource with settlement confirmation (transaction hash) in the `PAYMENT-RESPONSE` header. A server that opts into a settle-first flow reverses this order: it settles first and delivers afterwards.
+5. **Run the handler and settle.** The server runs the protected handler, requests settlement, then releases the response with the settlement result in the `PAYMENT-RESPONSE` header.
 
 <ThemedImage
   alt="x402 communication flow between client, server and Facilitator"
@@ -72,7 +77,7 @@ In the x402 protocol, a typical interaction between client and server proceeds a
   }}
 />
 
-The diagram shows the order the client observes: the resource arrives after settlement. Under the default `authorization` flow the server runs its handler before settling and releases the response only once settlement succeeds (step 5 above).
+For EVM `exact` with `upfront`, the server requests settlement before it runs the handler. EVM `auth-capture` defaults to `escrow`: the first settlement locks the funds before the handler runs. The default `sync` mode captures the payment after the handler succeeds. With `deferred` capture, the hold can be captured later.
 
 ---
 
@@ -82,8 +87,6 @@ Within the x402 protocol architecture:
 
 - **Client**: Initiates resource requests and provides a signed payment payload.
 - **Server**: Enforces payment policy, verifies transaction validity, and delivers resources upon successful payment confirmation.
-
-This interaction model is fully based on native HTTP, maintains a **stateless** architecture, and is compatible with both user-facing applications and autonomous agents.
 
 ---
 

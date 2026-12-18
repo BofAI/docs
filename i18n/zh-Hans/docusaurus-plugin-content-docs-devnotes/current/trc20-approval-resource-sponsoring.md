@@ -9,7 +9,7 @@ description: '只持有 USDT 的 Agent 钱包首次通过 Permit2 付款时，�
 
 TRC-20 授权资源赞助让服务方承担这次授权所需的资源，付款钱包无需预先持有 TRX。前提是账户已经激活，使用的代币和支付方案受支持，服务端与 Facilitator 已开启赞助，赞助方也有足够的资源和额度。账户激活仍需单独完成。
 
-下面从首次支付讲起，再看 Facilitator 如何实现资源赞助。本文不涉及生产部署和安全评估，这部分请参阅 [Security considerations](https://github.com/BofAI/x402/blob/v1.2.0/specs/extensions/trc20_approval_resource_sponsoring.md#security-considerations)。
+下面从首次支付讲起，再看 Facilitator 如何实现资源赞助。本文不涉及生产部署和安全评估，这部分请参阅 [Security considerations](https://github.com/BofAI/x402/blob/v2.1.6/specs/extensions/trc20_approval_resource_sponsoring.md#security-considerations)。
 
 ## 1. 首次支付前的资源准备
 
@@ -38,7 +38,7 @@ approve 成功后，代币还没有付出去，要等结算完成才算付款成
 
 这项扩展在 SDK 中叫 `trc20ApprovalResourceSponsoring`。服务端通过 x402 支付要求告诉客户端：这次授权可以获得资源赞助。客户端发现需要 approve 时，会签好授权交易，连同付款凭证一起交给 Facilitator，不自行广播。
 
-Facilitator 检查授权交易和付款凭证，再协调 **Resource Owner**（资源账户）向付款账户临时委托能量，必要时补充带宽。等资源可用，就广播钱包签好的原始 approve。确认 allowance 生效后，才继续结算。
+Facilitator 检查授权交易和付款凭证，再协调 **Resource Owner**（资源账户）按付款账户的实际缺口临时委托能量或带宽。等资源可用，就广播钱包签好的原始 approve。确认 allowance 生效后，才继续结算。
 
 ![首次 Permit2 支付对比：自行准备授权资源，与由 Facilitator 协调资源赞助](/img/devnotes/trc20-sponsoring-before-after.svg)
 
@@ -46,13 +46,13 @@ Facilitator 检查授权交易和付款凭证，再协调 **Resource Owner**（�
 
 Resource Owner 的资源来自 Stake 2.0 质押。它把资源使用额度委托给付款账户，质押本金仍留在自己名下。这里的 Resource Owner 指提供链上资源的账户，提供数据或模型服务的业务服务端则叫 Resource Server。
 
-授权完成后，Facilitator 会发起资源撤回，尚未完成的撤回和恢复由后台继续处理，付款结算不必等它结束。赞助方承担了资源成本，因此会自行设定支持哪些资产、赞助多少额度等条件。
+授权确认后，Facilitator 会先记录需要撤回的资源并发起撤回，随后即可继续付款结算。后台任务负责跟踪撤回确认并重试未完成的操作。赞助方承担了资源成本，因此会自行设定支持哪些资产、赞助多少额度等条件。
 
 ## 4. 一笔 0.05 USDT 支付的完整过程
 
 回到前面购买数据的例子。使用 `exact` 固定金额付款时，从 Agent 发起请求到拿到数据，流程如下：
 
-![首次支付五步流程：获取报价、钱包签名、校验并提供资源、授权后结算、返回服务结果](/img/devnotes/trc20-sponsoring-payment-flow.svg)
+![首次支付五步流程：获取报价、钱包签名、只读校验、委托资源并完成授权与结算、返回服务结果](/img/devnotes/trc20-sponsoring-payment-flow.svg)
 
 *图 2：客户端沿用 x402 请求流程，不需要另行调用资源准备接口。*
 
@@ -75,16 +75,16 @@ Agent 接受 0.05 USDT 的报价，服务方按约定赞助首次授权所需的
 | 支付方案 | 资源赞助作用的位置 |
 | --- | --- |
 | `exact` | 固定金额付款需要 approve 时 |
-| `upto` | 授权支付上限、后续按实际金额结算的路径需要 approve 时 |
+| `upto` | 按实际用量结算正数金额、且需要授权时。结算金额为零时跳过赞助与授权。 |
 | `batch-settlement` | Permit2 通道存款或补款需要 approve 时；后续 Voucher、Claim 等操作不重复使用本扩展 |
 
 目前支持的付款账户是已激活、使用默认 owner 权限的单签普通账户。接入时，客户端要能签署扩展要求的交易，服务端和 Facilitator 也要支持同一组网络、资产和支付方案。`exact_gasfree` 使用另外的 GasFree 账户与中继流程，不在这里讨论的范围内。
 
-SDK v1.2.0 的 approve 会向指定的 canonical Permit2 授予 `MaxUint256` 额度，每笔付款或存款仍需单独签名。默认的 `zero-first` 策略适用于 allowance 为零的账户。如果已有额度但不足以支付，需要按代币的授权规则另行处理，详见[扩展规范](https://github.com/BofAI/x402/blob/v1.2.0/specs/extensions/trc20_approval_resource_sponsoring.md)。
+SDK 2.1.6 的赞助授权交易会向规范指定的 Permit2 合约授予 `MaxUint256` 额度，每笔付款或存款仍需单独签名。采用默认的 `zero-first` 策略时，已有额度为零才申请授权，额度充足则直接复用。如果已有额度大于零但不足以付款，客户端会报 `approval_reset_required`。详见[扩展规范](https://github.com/BofAI/x402/blob/v2.1.6/specs/extensions/trc20_approval_resource_sponsoring.md)。
 
 ## 6. Facilitator 的实现与扩展
 
-在 Facilitator 内，协议层负责检查授权交易和付款凭证，资源赞助的具体执行交给 runtime。runtime 负责安排资源、广播 approve、跟踪执行结果；Resource Owner 提供资源，并签署委托和撤回交易。授权完成后，再由对应的支付方案执行结算。
+在 Facilitator 内，协议层负责检查授权交易和付款凭证，资源赞助的具体执行交给 runtime。runtime 负责安排资源、广播 approve、跟踪执行结果；Resource Owner 提供资源，并签署委托和撤回交易。在默认的 `exact` 流程中，`/verify` 只做校验。业务处理成功后，`/settle` 才按需委托资源、广播授权并完成付款。
 
 ![Facilitator 内的 runtime 架构：verify、sponsor、reconcile，与 Resource Owner 和后台任务的关系](/img/devnotes/trc20-sponsoring-runtime-architecture.svg)
 
@@ -96,55 +96,64 @@ SDK v1.2.0 的 approve 会向指定的 canonical Permit2 授予 `MaxUint256` 额
 | `sponsor()` | 预留并委托资源，广播原始 approve，确认授权生效，记录并发起回收 |
 | `reconcile()` | 由后台任务调用，处理结果未知的交易以及未完成的资源撤回与恢复 |
 
-下面的**接入示例**展示了 runtime 如何注册到 Facilitator。运行前还需要补齐 `network`、签名器、协调器、资产地址和权限配置：
+下面的示例为 Nile USDT 的 `exact` 支付注册赞助扩展。传入 Nile 结算签名器，以及包含资源签名器 `resourceOwnerSigner`、持久化协调器 `coordinator` 和 Active 权限编号 `permissionId` 的配置。通过 `maxReplacementCost` 设置单次赞助成本上限。
 
 ```typescript
-import { x402Facilitator } from "@bankofai/x402-core/facilitator";
-import { createTrc20ApprovalResourceSponsoringExtension } from "@bankofai/x402-extensions";
-import { createTrc20ResourceSponsoringRuntime } from "@bankofai/x402-tron";
+import { x402Facilitator } from "@x402/core/facilitator";
+import { TRON_NILE, type FacilitatorTronSigner } from "@bankofai/x402-tron";
 import { ExactTronScheme } from "@bankofai/x402-tron/exact/facilitator";
+import {
+  createTrc20ApprovalResourceSponsoringExtension,
+  createTrc20ResourceSponsoringRuntime,
+  type CreateTrc20ResourceSponsoringRuntimeOptions,
+} from "@bankofai/x402-tron-extensions";
 
-const runtime = await createTrc20ResourceSponsoringRuntime({
-  network, resourceOwnerSigner, coordinator,
-  allowedAssets: [usdtAddress], permissionId,
-});
-const facilitator = new x402Facilitator()
-  .register(network, new ExactTronScheme(settlementSigner))
-  .registerExtension(
-    createTrc20ApprovalResourceSponsoringExtension(runtime),
-  );
-// 另由后台任务持续调用 runtime.reconcile()。
+export async function createNileFacilitator(
+  settlementSigner: FacilitatorTronSigner,
+  options: Omit<CreateTrc20ResourceSponsoringRuntimeOptions, "network" | "allowedAssets">,
+) {
+  const runtime = await createTrc20ResourceSponsoringRuntime({
+    ...options,
+    network: TRON_NILE,
+    allowedAssets: ["TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf"],
+  });
+  const facilitator = new x402Facilitator()
+    .register(TRON_NILE, new ExactTronScheme(settlementSigner))
+    .registerExtension(createTrc20ApprovalResourceSponsoringExtension(runtime));
+  return { facilitator, runtime };
+}
 ```
+
+启动时调用返回的 `runtime.reconcile()`，并安排后台任务定期调用。
 
 这里的 `permissionId` 是 Resource Owner 的非零 Active Permission ID，须允许资源委托与撤回操作。它与付款账户使用的默认 owner 权限无关。
 
-自托管时，可以按需要替换赞助策略 `policy`、资源协调器 `coordinator`、链交互层 `chain` 和资源账户签名器 `resourceOwnerSigner`。上述高层工厂支持配置 `coordinator` 和 `resourceOwnerSigner`；如需自定义 `policy` 或 `chain`，请使用底层的 `createTrc20ApprovalResourceSponsoringRuntime()`。持久化、恢复、远程签名与 HSM 接入见 [SDK Facilitator 接入文档](https://github.com/BofAI/x402/blob/v1.2.0/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/README.md#facilitator)与[模块接口](https://github.com/BofAI/x402/blob/v1.2.0/typescript/packages/mechanisms/tron/src/resource-sponsoring/types.ts)。多资源池调度和第三方能量供应商接入则需要自行实现。
+自托管时，可以按需要替换赞助策略 `policy`、资源协调器 `coordinator`、链交互层 `chain` 和资源账户签名器 `resourceOwnerSigner`。上述高层工厂支持配置 `coordinator` 和 `resourceOwnerSigner`；如需自定义 `policy` 或 `chain`，请使用底层的 `createTrc20ApprovalResourceSponsoringRuntime()`。持久化、恢复、远程签名与 HSM 接入见 [SDK Facilitator 接入文档](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/README.md#facilitator)与[模块接口](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/runtime/types.ts)。多资源池调度和第三方能量供应商接入则需要自行实现。
+
+示例里的高层工厂默认要求付款授权在开始赞助时至少还剩 285 秒。期限不足会返回 `payment_deadline_too_short`。如果只有 300 秒的付款窗口，签名和转发就会消耗其中一部分。两笔资源委托、授权确认和最终付款都可能需要等待，请为自托管服务的 HTTP 请求和网关留够时间。[耗时与配置](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/README.md#settlement-latency)
 
 ## 7. Nile 体验与自托管开发
 
-BANK OF AI 后续会在其运营的 Official Facilitator 上支持 TRON Nile 首次 Permit2 授权资源赞助。开放后，可以直接接入官方服务试一次完整支付，由官方准备授权资源，无需自己准备资源账户或部署 runtime。
+官方 Facilitator 的生产配置为 TRON Nile（`tron:3448148188`）的 USDT 启用了首次 Permit2 授权资源赞助。由官方提供资源，卖家需要有效的 Facilitator API Key。[官方服务说明](/zh-Hans/x402/core-concepts/OfficialFacilitator/)
 
 ### 接入官方 Nile 服务
 
-接入方式见 [Official Facilitator 文档](/x402/core-concepts/OfficialFacilitator/)。Nile 赞助开放后，可以按以下步骤体验：
-
-1. 准备一个已激活、尚未授权 Permit2 的 Nile 钱包，转入官方支持的测试代币。
-2. 将业务服务端接入 Official Facilitator，在支持的 TRON Permit2 路由上声明资源赞助扩展，客户端使用支持该扩展的 SDK。
-3. 发起请求并签名，观察 approve 生效、付款结算和服务返回结果的过程。
-
-满足赞助条件时，付款钱包无需预先准备 TRX。开放时间、支持的测试代币和赞助额度，以官方服务说明为准。
+1. 准备已激活、使用默认 Owner 权限的单签 Nile 钱包。转入 Nile USDT，并确认它对 Permit2 的授权额度为零。
+2. 从卖家服务查询 `GET /sponsoring/ready?network=tron:3448148188`。`200` 表示就绪，`503` 表示当前无法赞助。仅在 `/supported` 中看到扩展名称不足以判断就绪状态。
+3. 在卖家服务的 `HTTPFacilitatorClient` 中为 `/verify`、`/settle` 配置 `X-API-KEY`。在 Nile Permit2 路由的 `extensions` 中展开 `declareTrc20ApprovalResourceSponsoringExtension()`。买家使用 Nile 签名器调用 `client.registerExtension(createTrc20ApprovalResourceSponsoringClientExtension(signer))`。这两个辅助函数都来自 `@bankofai/x402-tron-extensions`。[接入示例](/zh-Hans/x402/sdk-features/#extensions)
+4. 在服务就绪时请求示例中的 0.05 USDT 资源。钱包签署授权交易和付款凭证。分别核对链上授权和付款结果。只有付款交易转移这 0.05 USDT。
 
 ### 搭建自己的 Facilitator
 
-如果要自己管理资源账户和赞助策略，可以按 [SDK Facilitator 接入说明](https://github.com/BofAI/x402/blob/v1.2.0/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/README.md#facilitator)，在 Nile 配置 Resource Owner 和 runtime。
+如果要自己管理资源账户和赞助策略，可以按 [SDK Facilitator 接入说明](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/README.md#facilitator)，在 Nile 配置 Resource Owner 和 runtime。
 
-首次授权、付款和资源回收该怎么验证，可以参考[公开的 Nile 集成测试源码](https://github.com/BofAI/x402/blob/v1.2.0/typescript/packages/mechanisms/tron/test/integrations/trc20-approval-resource-sponsoring.nile.test.ts)，在自己的环境中运行检查。
+首次授权、付款和资源回收该怎么验证，可以参考[公开的 Nile 集成测试源码](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/extensions/test/integrations/trc20-approval-resource-sponsoring.nile.test.ts)，在自己的环境中运行检查。
 
 ## 8. 参考文档
 
-本文基于 BANK OF AI x402 SDK **v1.2.0**，对应 `@bankofai/x402-tron@1.2.0` 与 `@bankofai/x402-extensions@1.2.0`。接口与支持范围见 [v1.2.0 发布说明](https://github.com/BofAI/x402/releases/tag/v1.2.0)。
+这项扩展在 SDK 1.2.0 中引入。本文示例使用 `@x402/core@2.32.0`、`@bankofai/x402-tron@2.1.6` 和 `@bankofai/x402-tron-extensions@2.1.6`。[SDK 2.1.6 发布说明](https://github.com/BofAI/x402/releases/tag/v2.1.6)
 
 - [BANK OF AI x402：面向 AI 智能体的稳定币支付方案](./x402-stablecoin-payments-for-agents.md)：协议背景与支付方案。
-- [TRC-20 Approval Resource Sponsoring 规范](https://github.com/BofAI/x402/blob/v1.2.0/specs/extensions/trc20_approval_resource_sponsoring.md)：支持范围与授权约束。
-- [SDK 接入说明](https://github.com/BofAI/x402/blob/v1.2.0/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/README.md)：客户端、服务端和 Facilitator 接入。
-- [Security considerations](https://github.com/BofAI/x402/blob/v1.2.0/specs/extensions/trc20_approval_resource_sponsoring.md#security-considerations)：生产安全评估需要考虑的协议边界。
+- [TRC-20 Approval Resource Sponsoring 规范](https://github.com/BofAI/x402/blob/v2.1.6/specs/extensions/trc20_approval_resource_sponsoring.md)：支持范围与授权约束。
+- [SDK 接入说明](https://github.com/BofAI/x402/blob/v2.1.6/typescript/packages/extensions/src/trc20-approval-resource-sponsoring/README.md)：客户端、服务端和 Facilitator 接入。
+- [Security considerations](https://github.com/BofAI/x402/blob/v2.1.6/specs/extensions/trc20_approval_resource_sponsoring.md#security-considerations)：生产安全评估需要考虑的协议边界。
