@@ -39,14 +39,14 @@ Applies to **MiniMax-H3-Image-Highspeed** and **MiniMax-H3-Image**.
 [View model details](./image-models/minimax-h3-image.md)
 </ModelDiscount>
 
-<ModelDiscount model="qwen3-8-flash">
-
-[View model details](./models/qwen3-8-flash.md)
-</ModelDiscount>
-
 <ModelDiscount model="glm-5-4">
 
 [View model details](./models/glm-5-4.md)
+</ModelDiscount>
+
+<ModelDiscount model="qwen3-8-flash">
+
+[View model details](./models/qwen3-8-flash.md)
 </ModelDiscount>
 
 <ModelDiscount model="qwen4-max">
