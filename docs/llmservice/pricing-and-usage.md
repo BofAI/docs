@@ -16,7 +16,7 @@ The platform uses a unified Credits system to measure and settle usage across al
 
 **Image generation pricing:** Image generation models may be billed by token usage or by each generated image. See [Image Generation Model Pricing](./image-models/pricing.md) for the applicable billing unit and rates.
 
-**Video generation pricing:** See [Video Generation Model Pricing](./video-models/pricing.md) for Seedance 2.0, Seedance 2.0 Fast, Seedance 2.0 Mini, and Seedance 2.5. Prices are shown in `USD / 1M Video Tokens`, not per second or per video. The video pricing table distinguishes tasks with and without video input and includes resolution-specific rates.
+**Video generation pricing:** See [Video Generation Model Pricing](./video-models/pricing.md) for Seedance 2.0, Seedance 2.0 Fast, Seedance 2.0 Mini, Seedance 2.5, and Seedance 2.6. Prices are shown in `USD / 1M Video Tokens`, not per second or per video. The video pricing table distinguishes tasks with and without video input and includes resolution-specific rates.
 
 ### Text-Output Model Standard Pricing
 
@@ -104,6 +104,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 | Claude Sonnet 4.5 | `$3.00` | `$3.75` | `$0.30` | `$15.00` | `$0.01` |
 | Claude Haiku 4.5 | `$1.00` | `$1.25` | `$0.10` | `$5.00` | `$0.01` |
 | Muse Spark 1.3 | `$1.25` | `$1.25` | `$0.15` | `$4.25` | - |
+| Gemini Helium | `$1.50` | `$1.50` | `$0.075` | `$7.50` | `$0.014` |
 | Gemini 4 Neon | `$3.00` | `$3.00` | `$0.15` | `$15.00` | `$0.014` |
 | Gemini 4 Hydrogen | `$1.50` | `$1.50` | `$0.075` | `$7.50` | `$0.014` |
 | Gemini 4 Carbon | `$4.00` | `$4.00` | `$0.20` | `$20.00` | `$0.014` |
