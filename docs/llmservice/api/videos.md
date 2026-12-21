@@ -33,7 +33,7 @@ Personal and Team API Keys are supported. Use the same identity that created the
 | Seedance 2.0 Mini | `seedance-2.0-mini` |
 | Seedance 2.5 | `seedance-2.5` |
 
-Available models depend on those enabled for your account.
+Available models depend on those enabled for your account. For [Seedance 2.6](../video-models/seedance-2.6.md), check the model ID and supported options shown in your B.AI account.
 
 The examples below use an environment variable:
 

@@ -33,7 +33,7 @@ Authorization: Bearer YOUR_API_KEY
 | Seedance 2.0 Mini | `seedance-2.0-mini` |
 | Seedance 2.5 | `seedance-2.5` |
 
-实际可调用的模型以当前账户开放范围为准。
+实际可调用的模型以当前账户开放范围为准。使用 [Seedance 2.6](../video-models/seedance-2.6.md) 时，请以 B.AI 账户中显示的模型 ID 和支持的参数为准。
 
 以下示例使用环境变量：
 

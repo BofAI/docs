@@ -231,6 +231,10 @@
     "message": "B.AI App 与服务可用性",
     "description": "The label for the app availability document in sidebar docsSidebar"
   },
+  "sidebar.docsSidebar.doc.Gemini Helium": {
+    "message": "Gemini Helium",
+    "description": "The label for the Gemini Helium model document in sidebar docsSidebar"
+  },
   "sidebar.docsSidebar.doc.Gemini 4 Neon": {
     "message": "Gemini 4 Neon",
     "description": "The label for the Gemini 4 Neon model document in sidebar docsSidebar"

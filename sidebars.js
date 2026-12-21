@@ -193,6 +193,7 @@ const sidebars = {
               label: 'Google (Gemini)',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/models/gemini-helium', label: 'Gemini Helium' },
                 { type: 'doc', id: 'llmservice/models/gemini-4-neon', label: 'Gemini 4 Neon' },
                 { type: 'doc', id: 'llmservice/models/gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
                 { type: 'doc', id: 'llmservice/models/gemini-4-carbon', label: 'Gemini 4 Carbon' },
@@ -351,6 +352,7 @@ const sidebars = {
               label: 'ByteDance (Seedance)',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/video-models/seedance-2.6', label: 'Seedance 2.6' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.5', label: 'Seedance 2.5' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.0', label: 'Seedance 2.0' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.0-fast', label: 'Seedance 2.0 Fast' },
