@@ -267,6 +267,8 @@ curl --fail --location \
 
 ## 用量与计费
 
+以下按视频 Token 计费的规则适用于 Seedance。[HappyWan 和 HappyWan Prime](../video-models/happywan.md) 按输入和输出视频的秒数分别计费。
+
 - 创建前预占额度，生成完成后按上游实际 `total_tokens` 结算。
 - 单价按**模型、分辨率、是否包含参考视频**匹配，并应用对应分组倍率。
 - 只有图片输入，属于“不含参考视频”；包含有效 `video_url`，属于“包含参考视频”。
