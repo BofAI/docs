@@ -107,6 +107,22 @@
     "message": "视频模型定价",
     "description": "The label for the Video Model Pricing document in sidebar docsSidebar"
   },
+  "sidebar.docsSidebar.category.Alibaba Cloud (HappyWan)": {
+    "message": "阿里云（HappyWan）",
+    "description": "The label for the Alibaba Cloud video model category in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.doc.Claude Opus 5.6": {
+    "message": "Claude Opus 5.6",
+    "description": "The label for the Claude Opus 5.6 model document in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.doc.Claude Sonnet 5.6": {
+    "message": "Claude Sonnet 5.6",
+    "description": "The label for the Claude Sonnet 5.6 model document in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.doc.Hy4.1 Flash": {
+    "message": "Hy4.1 Flash",
+    "description": "The label for the Hy4.1 Flash model document in sidebar docsSidebar"
+  },
   "sidebar.docsSidebar.category.ByteDance (Seedance)": {
     "message": "字节跳动（Seedance）",
     "description": "The label for the ByteDance video model category in sidebar docsSidebar"

@@ -171,6 +171,8 @@ const sidebars = {
               label: 'Anthropic (Claude)',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/models/claude-opus-5.6', label: 'Claude Opus 5.6' },
+                { type: 'doc', id: 'llmservice/models/claude-sonnet-5.6', label: 'Claude Sonnet 5.6' },
                 { type: 'doc', id: 'llmservice/models/claude-opus-5.5', label: 'Claude Opus 5.5' },
                 { type: 'doc', id: 'llmservice/models/claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
                 { type: 'doc', id: 'llmservice/models/claude-haiku-5-5', label: 'Claude Haiku 5.5' },
@@ -231,6 +233,7 @@ const sidebars = {
               label: 'Tencent Hunyuan (Hy)',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/models/hy4.1-flash', label: 'Hy4.1 Flash' },
                 { type: 'doc', id: 'llmservice/models/hy4-flash', label: 'Hy4 Flash' },
                 { type: 'doc', id: 'llmservice/models/hy4', label: 'Hy4' },
                 { type: 'doc', id: 'llmservice/models/hy4-preview', label: 'Hy4 Preview' },
@@ -357,6 +360,14 @@ const sidebars = {
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.0', label: 'Seedance 2.0' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.0-fast', label: 'Seedance 2.0 Fast' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.0-mini', label: 'Seedance 2.0 Mini' },
+              ],
+            },
+            {
+              type: 'category',
+              label: 'Alibaba Cloud (HappyWan)',
+              collapsed: true,
+              items: [
+                { type: 'doc', id: 'llmservice/video-models/happywan', label: 'HappyWan / HappyWan Prime' },
               ],
             },
           ],

@@ -32,16 +32,16 @@ import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 [查看模型详情](./models/glm-5-3-flash.md)
 </ModelDiscount>
 
+<ModelDiscount model="glm-5-4">
+
+[查看模型详情](./models/glm-5-4.md)
+</ModelDiscount>
+
 <ModelDiscount model="minimax-h3-image">
 
 适用于 **MiniMax-H3-Image-Highspeed** 和 **MiniMax-H3-Image**。
 
 [查看模型详情](./image-models/minimax-h3-image.md)
-</ModelDiscount>
-
-<ModelDiscount model="glm-5-4">
-
-[查看模型详情](./models/glm-5-4.md)
 </ModelDiscount>
 
 <ModelDiscount model="qwen3-8-flash">
@@ -52,6 +52,11 @@ import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 <ModelDiscount model="qwen4-max">
 
 [查看模型详情](./models/qwen4-max.md)
+</ModelDiscount>
+
+<ModelDiscount model="hy4.1-flash">
+
+[查看模型详情](./models/hy4.1-flash.md)
 </ModelDiscount>
 
 <ModelDiscount model="hy4-flash">

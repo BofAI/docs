@@ -4,7 +4,7 @@
 
 The platform uses a unified Credits system to measure and settle usage across all AI services.
 
-> **Price display:** For text-output models, input, cache write, cache read, and output prices are shown in USD per 1 million tokens. Web search prices are shown in USD per use. Image and video generation use the billing units shown in their respective pricing tables; Seedance prices are shown in `USD / 1M Video Tokens`.
+> **Price display:** For text-output models, input, cache write, cache read, and output prices are shown in USD per 1 million tokens. Web search prices are shown in USD per use. Image and video generation use the billing units shown in their respective pricing tables.
 >
 > **Credits settlement:** B.AI bills accounts in Credits at `1 USD = 1,000,000 Credits`. For example, an input price of `0.30` means `$0.30 / 1M input tokens`, which corresponds to `300,000 Credits` for 1 million input tokens.
 
@@ -12,11 +12,11 @@ The platform uses a unified Credits system to measure and settle usage across al
 
 **Token usage details:** The response details panel shows a breakdown of token usage, helping you understand where Credits are spent and optimize future usage.
 
-**Model pricing:** Different AI models use different billing structures based on their capabilities and output type. Text-output models are generally billed by input and output tokens, image generation models may be billed by token usage or by each generated image, and Seedance video generation models are billed by video tokens, with rates depending on output resolution and whether the input includes video. Cache-enabled text requests may incur separate cache write and cache read usage. Web search incurs an additional per-use charge. See the corresponding pricing tables for details.
+**Model pricing:** Different AI models use different billing structures based on their capabilities and output type. Text-output models are generally billed by input and output tokens. Image generation models may be billed by token usage or per image. Video generation models are billed by video tokens or duration. Cache-enabled text requests may incur separate cache write and cache read usage. Web search incurs an additional per-use charge. See the corresponding pricing tables for details.
 
 **Image generation pricing:** Image generation models may be billed by token usage or by each generated image. See [Image Generation Model Pricing](./image-models/pricing.md) for the applicable billing unit and rates.
 
-**Video generation pricing:** See [Video Generation Model Pricing](./video-models/pricing.md) for Seedance 2.0, Seedance 2.0 Fast, Seedance 2.0 Mini, Seedance 2.5, and Seedance 2.6. Prices are shown in `USD / 1M Video Tokens`, not per second or per video. The video pricing table distinguishes tasks with and without video input and includes resolution-specific rates.
+**Video generation pricing:** Seedance rates are per 1 million video tokens. [HappyWan and HappyWan Prime](./video-models/happywan.md) charge separately for input and output video seconds. See [Video Generation Model Pricing](./video-models/pricing.md) for rates by resolution.
 
 ### Text-Output Model Standard Pricing
 
@@ -45,6 +45,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 | Qwen3.7-Max | `$1.65` | `$1.65` | `$0.33` | `$4.951` | - |
 | Qwen3.7-Flash | `$0.03` | `$0.03` | `$0.006` | `$0.13` | - |
 | Qwen3.6-27B | `$0.19` | `$0.19` | `$0.019` | `$2.99` | - |
+| Hy4.1 Flash | `$0.07` | `$0.07` | `$0.003` | `$0.281` | - |
 | Hy4 Flash | `$0.07` | `$0.07` | `$0.003` | `$0.281` | - |
 | Hy4 | `$0.834` | `$0.834` | `$0.042` | `$2.501` | - |
 | Hy4 Preview | `$0.834` | `$0.834` | `$0.042` | `$2.501` | - |
@@ -87,6 +88,8 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 | GPT-5 Mini | `$0.25` | `$0.25` | `$0.025` | `$2.00` | `$0.01` |
 | GPT-5.4 Nano | `$0.20` | `$0.20` | `$0.02` | `$1.25` | `$0.01` |
 | GPT-5 Nano | `$0.05` | `$0.05` | `$0.005` | `$0.40` | - |
+| Claude Opus 5.6 | `$4.00` | `$5.00` | `$0.20` | `$20.00` | `$0.01` |
+| Claude Sonnet 5.6 | `$2.00` | `$2.50` | `$0.10` | `$10.00` | `$0.01` |
 | Claude Opus 5.5 | `$4.00` | `$5.00` | `$0.20` | `$20.00` | `$0.01` |
 | Claude Sonnet 5.5 | `$2.00` | `$2.50` | `$0.20` | `$10.00` | `$0.01` |
 | Claude Haiku 5.5<br/>Prompt up to 100,000 tokens | `$0.10` | `$0.125` | `$0.01` | `$0.50` | `$0.01` |
@@ -133,6 +136,8 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 **Qwen3.7-Flash:** The table shows implicit-cache prices for inputs up to 32,000 tokens. See the [model detail page](./models/qwen3.7-flash.md) for all three input-length tiers and explicit-cache prices.
 
 **Kimi K3.1 Pro / Highspeed:** The table shows the default 5-minute cache write rates. See the [model detail page](./models/kimi-k3.1-pro.md) for 1-hour cache write prices and cache renewal rules.
+
+**Claude 5.6:** The table shows 5-minute cache writes. For 1-hour cache writes, [Claude Opus 5.6](./models/claude-opus-5.6.md) costs `$8.00` and [Claude Sonnet 5.6](./models/claude-sonnet-5.6.md) costs `$4.00` per million tokens. Web search costs 10,000 Credits (`$0.01`) per search for both models.
 
 **Claude Haiku 5.5:** The table shows 5-minute cache write rates. Prompts over 100,000 tokens use the higher token rates for the entire request, including output and cached tokens. See the [model detail page](./models/claude-haiku-5-5.md) for 1-hour cache write prices and tier rules.
 

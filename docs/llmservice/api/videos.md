@@ -267,6 +267,8 @@ Downloads also require authentication. The platform proxies the upstream file an
 
 ## Usage and Billing
 
+The token-based rules below apply to Seedance. [HappyWan and HappyWan Prime](../video-models/happywan.md) are billed separately for input and output video seconds.
+
 - Quota is reserved before task creation. After generation completes, charges are settled using the upstream service's actual `total_tokens`.
 - The rate depends on **model, resolution, and whether reference video is included**, with the applicable group multiplier applied.
 - Image-only input is classified as having no reference video. Input containing a valid `video_url` is classified as including reference video.
