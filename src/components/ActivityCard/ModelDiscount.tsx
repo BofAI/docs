@@ -26,6 +26,7 @@ const offers = {
     zhTitle: 'MiniMax H3 图像模型',
     percentOff: 20,
   },
+  'seedance-2.6-flash': {title: 'Seedance 2.6 Flash', percentOff: 20},
   'qwen3-8-flash': {title: 'Qwen3.8-Flash', percentOff: 10},
   'qwen4-max': {title: 'Qwen4-Max', percentOff: 10},
   'hy4.1-flash': {title: 'Hy4.1 Flash', percentOff: 5},

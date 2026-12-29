@@ -278,6 +278,7 @@ const sidebars = {
               label: 'Moonshot AI (Kimi)',
               collapsed: true,
               items: [
+                { type: 'doc', id: 'llmservice/models/kimi-k3.2-flash', label: 'Kimi K3.2 Flash' },
                 { type: 'doc', id: 'llmservice/models/kimi-k3.1-pro', label: 'Kimi K3.1 Pro / Highspeed' },
                 { type: 'doc', id: 'llmservice/models/kimi-k3', label: 'Kimi K3' },
                 { type: 'doc', id: 'llmservice/models/kimi-k2.8-preview', label: 'Kimi K2.8 Preview' },
@@ -356,6 +357,7 @@ const sidebars = {
               collapsed: true,
               items: [
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.6', label: 'Seedance 2.6' },
+                { type: 'doc', id: 'llmservice/video-models/seedance-2.6-flash', label: 'Seedance 2.6 Flash' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.5', label: 'Seedance 2.5' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.0', label: 'Seedance 2.0' },
                 { type: 'doc', id: 'llmservice/video-models/seedance-2.0-fast', label: 'Seedance 2.0 Fast' },

@@ -44,6 +44,11 @@ Applies to **MiniMax-H3-Image-Highspeed** and **MiniMax-H3-Image**.
 [View model details](./image-models/minimax-h3-image.md)
 </ModelDiscount>
 
+<ModelDiscount model="seedance-2.6-flash">
+
+[View model details](./video-models/seedance-2.6-flash.md)
+</ModelDiscount>
+
 <ModelDiscount model="qwen3-8-flash">
 
 [View model details](./models/qwen3-8-flash.md)
