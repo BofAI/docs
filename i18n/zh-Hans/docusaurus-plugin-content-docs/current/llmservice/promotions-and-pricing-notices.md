@@ -44,6 +44,11 @@ import ModelDiscount from '@site/src/components/ActivityCard/ModelDiscount';
 [查看模型详情](./image-models/minimax-h3-image.md)
 </ModelDiscount>
 
+<ModelDiscount model="seedance-2.6-flash">
+
+[查看模型详情](./video-models/seedance-2.6-flash.md)
+</ModelDiscount>
+
 <ModelDiscount model="qwen3-8-flash">
 
 [查看模型详情](./models/qwen3-8-flash.md)

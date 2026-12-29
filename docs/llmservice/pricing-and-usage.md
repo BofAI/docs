@@ -32,6 +32,7 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 | MiniMax-M3.1-Flash | `$0.15` | `$0.15` | `$0.015` | `$0.60` | - |
 | MiniMax M3 | `$0.30` | `$0.30` | `$0.06` | `$1.20` | - |
 | MiniMax M2.7 | `$0.30` | `$0.375` | `$0.06` | `$1.20` | - |
+| Kimi K3.2 Flash | `$0.30` | `$0.30` | `$0.006` | `$1.20` | - |
 | Kimi K3.1 Pro | `$2.00` | `$2.00` | `$0.20` | `$10.00` | - |
 | Kimi K3.1 Pro Highspeed | `$4.00` | `$4.00` | `$0.20` | `$20.00` | - |
 | Kimi K3 | `$3.00` | `$3.00` | `$0.30` | `$15.00` | - |
@@ -134,6 +135,8 @@ The token prices below are shown in USD per 1 million tokens; web search is bill
 **Qwen4-Max:** Cache Write shows explicit-cache prices for 5-minute and 1-hour lifetimes. Implicit cache creation has no additional write fee and is billed at the ordinary input rate. See the [model detail page](./models/qwen4-max.md).
 
 **Qwen3.7-Flash:** The table shows implicit-cache prices for inputs up to 32,000 tokens. See the [model detail page](./models/qwen3.7-flash.md) for all three input-length tiers and explicit-cache prices.
+
+**[Kimi K3.2 Flash](./models/kimi-k3.2-flash.md):** The table shows the default 5-minute cache write rate of `$0.30` per million tokens. The 1-hour rate is `$0.60` per million tokens.
 
 **Kimi K3.1 Pro / Highspeed:** The table shows the default 5-minute cache write rates. See the [model detail page](./models/kimi-k3.1-pro.md) for 1-hour cache write prices and cache renewal rules.
 

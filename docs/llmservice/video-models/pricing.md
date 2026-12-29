@@ -22,6 +22,9 @@ To configure your B.AI API Key in a video creation tool, see the [Video Creation
 | [Seedance 2.6](./seedance-2.6.md) | 720p | `$11.70` | `$7.00` |
 | [Seedance 2.6](./seedance-2.6.md) | 1080p | `$12.80` | `$7.70` |
 | [Seedance 2.6](./seedance-2.6.md) | 4K | `$5.20` | `$3.20` |
+| [Seedance 2.6 Flash](./seedance-2.6-flash.md) | 480p | `$5.20` | `$3.20` |
+| [Seedance 2.6 Flash](./seedance-2.6-flash.md) | 720p | `$4.70` | `$2.80` |
+| [Seedance 2.6 Flash](./seedance-2.6-flash.md) | 1080p | `$4.20` | `$2.50` |
 
 :::info How to read this table
 - **Without video input** can still include image or audio references; it does not mean text-only input.
